@@ -1,0 +1,123 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
+  not fetch the full overview on every page.
+- Additive `truncated` metadata on character and faction detail sheets.
+- `Parchment` light preset and a locally bundled Source Sans body font.
+- Runtime Zod validation of UI API responses and a recoverable render error
+  boundary.
+- Coverage thresholds and type-aware ESLint rules in CI.
+- `skill_adjust` for delta mastery changes; `skill_assign` is now absolute-only.
+- Separate `stats_set` and `stats_adjust` input contracts.
+- `truncated` metadata on overview, campaign context, world and inventory reads.
+- Image attribution (credit/source) for item and skill cards.
+- Explicit `ROLEPLAY_ALLOW_INSECURE_WILDCARD` opt-in for unauthenticated
+  wildcard binds.
+- Indexes for media references and incoming faction relations.
+
+### Changed
+
+- Concurrent turn and domain deltas are serialized per campaign; malformed
+  pagination cursors return `400` instead of silently restarting at page one.
+- Image downloads now have a total wall-clock deadline covering DNS, redirects
+  and transfer; reused media rows repair missing variants.
+- Media pruning now locks references, skips recent rows and never removes a
+  concurrent upload's directory.
+- The campaign layout uses a lightweight shell and the overview returns character
+  summaries plus a section preview.
+- Roleplay agent file reads are scoped to `data/imports/**`; other filesystem and
+  network tools require approval.
+- Import reads use `O_NOFOLLOW`, and the HTTP server drains before the database
+  closes.
+- The web app composition is split into security, error, route and type modules.
+
+### Fixed
+
+- Lost updates from concurrent stats, inventory, skill, relationship and faction
+  deltas.
+- Empty faction turn changes, world-section key collisions and campaign slug
+  races now fail with validation/conflict errors instead of silent no-ops or 500s.
+- `If-None-Match` accepts weak validators and lists; recent events have a stable
+  id tiebreak; `coalesce` no longer defeats the event search index.
+- UI token errors surface the server message (`429`/`403`) instead of always
+  saying the token is invalid.
+- Settings preset/preview labels and the GIF upload accept list are localized and
+  aligned with server support.
+- Tailwind utilities retain link colors, underlines and status border colors
+  instead of being overridden by unlayered global CSS.
+- Missing `/assets/*` requests return 404 instead of cached SPA HTML; SPA HTML is
+  always `no-cache`.
+- Media pruning no longer races in-flight uploads; stat definitions serialize
+  range changes with campaign writes.
+- Malformed JSONC is rejected by the OpenCode installer instead of being rewritten.
+- Database lock/statement timeouts return a retryable service error; graceful
+  shutdown has a deadline and crashes exit non-zero.
+- Negative stat ranges render correct bars and ARIA values; oversized/null
+  session bodies return `400`; image uploads allow a longer client timeout.
+
+## [0.1.0] - 2026-12-10
+
+### Added
+
+- Campaign memory MCP server with 40 tools over stdio and stateless Streamable
+  HTTP.
+- PostgreSQL/Drizzle schema, migrations, atomic `turn_commit`, curated scene
+  events, factions, relationships, freeform stats, skills, items, inventory,
+  world state and in-world time.
+- React campaign codex with overview, character/item/skill/faction sheets,
+  timeline, world sections, theme editor and English/Spanish UI.
+- Media pipeline with `sharp` variants, uploads, agent-assisted image
+  attachments, global quota and pruning.
+- Transcript import prompt and the `roleplay-import` OpenCode skill.
+- Scoped OpenCode Roleplay agent, dry-run-first installer and optional
+  persistence enforcer plugin.
+
+### Changed
+
+- OpenCode uses local stdio by default; remote HTTP remains documented as an
+  alternative.
+- The optional enforcer plugin is installed through auto-discovery only.
+- Documentation is organized under `docs/` with append-only ADRs.
+
+### Fixed
+
+- The enforcer plugin no longer blocks OpenCode startup: setup is non-blocking
+  and every OpenCode call is bounded by a timeout.
+- The enforcer plugin guards malformed events and missing `system` arrays and
+  cleans up its hook and event stream.
+- The OpenCode installer detects a running service from the state file/PID
+  instead of invoking the OpenCode CLI, and reports stale URLs as stopped.
+- The installer copies the plugin runtime module, preserves JSONC comments and
+  secrets, and rolls back file copies on failure.
+
+### Security
+
+- Optional API token for API reads, media and `/mcp`, plus an HttpOnly session
+  cookie for the browser.
+- Host and mutation-origin allowlists, CSP, request IDs and redacted logs.
+- SSRF-safe image downloads with DNS pinning, private-address blocking and
+  raster-only re-encoding.
+- In-memory rate limits, 2 MB JSON / 25 MB upload / 20 MB image caps and a
+  512 MB global media quota.
+- Database integrity checks and bounded, paginated reads for large collections.
+
+### Documentation
+
+- Architecture, API, MCP tools, importing, theming, operations and OpenCode
+  integration guides.
+- MIT license, contributor guide, code of conduct, security policy, issue/PR
+  templates, agent instructions and Dependabot/CodeQL configuration.
+- Spanish README moved under `translations/es/`.
+
+[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.1.0

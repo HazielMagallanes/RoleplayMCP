@@ -1,0 +1,21 @@
+packages:
+  - packages/*
+  - integrations/opencode/plugins/roleplay-enforcer
+
+minimumReleaseAge: 10080
+
+overrides:
+  "@hono/node-server": "^2.1.3"
+  "esbuild": "^0.28.2"
+  "glob": "^14.0.6"
+
+peerDependencyRules:
+  allowedVersions:
+    "eslint-plugin-jsx-a11y>eslint": "10"
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

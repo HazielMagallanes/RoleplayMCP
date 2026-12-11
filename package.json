@@ -1,0 +1,64 @@
+{
+  "name": "roleplaymcp",
+  "version": "0.1.0",
+  "description": "Persistent campaign memory for tabletop-style roleplay with AI agents.",
+  "private": true,
+  "license": "MIT",
+  "author": "Haziel Magallanes",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HazielMagallanes/RoleplayMCP.git"
+  },
+  "homepage": "https://github.com/HazielMagallanes/RoleplayMCP#readme",
+  "bugs": {
+    "url": "https://github.com/HazielMagallanes/RoleplayMCP/issues"
+  },
+  "type": "module",
+  "packageManager": "pnpm@11.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "bootstrap": "mkdir -p data/media data/imports && docker compose up -d --wait db && pnpm db:migrate",
+    "dev": "concurrently -k -n web,ui -c blue,magenta \"pnpm --filter @roleplay/web dev\" \"pnpm --filter @roleplay/ui dev\"",
+    "dev:web": "pnpm --filter @roleplay/web dev",
+    "dev:ui": "pnpm --filter @roleplay/ui dev",
+    "build": "pnpm --filter @roleplay/core build && pnpm --filter @roleplay/ui build && pnpm --filter @roleplay/mcp build && pnpm --filter @roleplay/web build",
+    "start:mcp": "node packages/mcp/dist/index.js",
+    "start:web": "node packages/web/dist/index.js",
+    "db:generate": "pnpm --filter @roleplay/core db:generate",
+    "db:migrate": "pnpm --filter @roleplay/core db:migrate",
+    "db:studio": "pnpm --filter @roleplay/core db:studio",
+    "seed:demo": "pnpm --filter @roleplay/core seed:demo",
+    "media:prune": "pnpm --filter @roleplay/core media:prune",
+    "opencode:install": "tsx scripts/install-opencode-agent.ts",
+    "test": "pnpm -r test && pnpm test:installer",
+    "test:coverage": "pnpm -r exec vitest run --coverage && pnpm exec vitest run --coverage",
+    "test:installer": "vitest run",
+    "test:watch": "pnpm --filter @roleplay/core test -- --watch",
+    "test:e2e": "pnpm --filter @roleplay/ui test:e2e",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@types/node": "^26.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.0.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.0.0",
+    "jsonc-parser": "^3.3.1",
+    "prettier": "^3.10.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

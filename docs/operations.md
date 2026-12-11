@@ -1,0 +1,158 @@
+# Operations
+
+## Configuration
+
+Copy `.env.example` to `.env` and adjust:
+
+| Variable                           | Default                                                   | Purpose                                                        |
+| ---------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------- |
+| `DATABASE_URL`                     | `postgresql://roleplay:roleplay@127.0.0.1:55432/roleplay` | PostgreSQL connection                                          |
+| `ROLEPLAY_MEDIA_DIR`               | `./data/media`                                            | processed image variants                                       |
+| `ROLEPLAY_IMPORT_DIR`              | `./data/imports`                                          | allowed local path for agent image import                      |
+| `ROLEPLAY_DEFAULT_CAMPAIGN`        | —                                                         | campaign slug for single-campaign agents                       |
+| `ROLEPLAY_WEB_HOST`                | `127.0.0.1`                                               | HTTP bind address                                              |
+| `ROLEPLAY_WEB_PORT`                | `4317`                                                    | HTTP port                                                      |
+| `ROLEPLAY_API_TOKEN`               | —                                                         | optional on loopback; required for specific non-loopback hosts |
+| `ROLEPLAY_ALLOW_INSECURE_WILDCARD` | `false`                                                   | allow an unauthenticated wildcard bind (Compose sets it)       |
+| `ROLEPLAY_ALLOWED_HOSTS`           | —                                                         | extra proxy Host names, comma separated                        |
+| `ROLEPLAY_ALLOWED_ORIGINS`         | —                                                         | exact mutation origins, comma separated                        |
+| `ROLEPLAY_TRUST_PROXY`             | `false`                                                   | trust `X-Forwarded-For` from a reverse proxy                   |
+| `LOG_LEVEL`                        | `info`                                                    | pino level                                                     |
+
+The default port is `55432` to avoid conflicting with an existing local Postgres
+on `5432`.
+
+## Local run
+
+```bash
+pnpm install
+pnpm bootstrap       # compose db + migrations
+pnpm seed:demo       # optional
+pnpm dev             # API + Vite
+```
+
+Production-style:
+
+```bash
+pnpm build
+pnpm start:web       # API + static UI + HTTP MCP
+pnpm start:mcp       # stdio MCP (spawned by the agent)
+```
+
+## Migrations
+
+```bash
+pnpm db:generate     # after a schema change
+pnpm db:migrate
+```
+
+Host-run web and MCP processes do not auto-migrate; a stale schema fails with an
+actionable database error. The Docker entrypoint applies migrations under an
+advisory lock before starting the web process. Application connections use a
+30-second statement timeout and a 5-second lock timeout; a busy database returns
+`503 SERVICE_UNAVAILABLE` and the client should retry.
+
+## Backup and restore
+
+Database:
+
+```bash
+docker exec roleplaymcp-db pg_dump -U roleplay -d roleplay -Fc > roleplay.dump
+docker exec -i roleplaymcp-db pg_restore -U roleplay -d roleplay --clean --if-exists < roleplay.dump
+```
+
+Media: back up `data/media` (or the configured media directory) alongside the
+database. The quota counts all variants and all campaigns; duplicate hashes are
+shared only within the same media kind. For a deployment, use object storage behind the `MediaStore` interface
+(S3 adapter is future work). If entities are deleted directly in SQL, remove
+their unreferenced image rows/files with `pnpm media:prune`. Prune takes the
+media-reference lock, skips rows and unknown directories younger than one hour,
+and removes old rows whose variants disappeared. It is safe to run while the
+server accepts uploads; recent in-flight rows are left for a later run. Remote image downloads
+have a 20-second total deadline covering DNS, redirects and transfer; slow-drip
+hosts are aborted instead of holding a tool call. The web process stops accepting
+connections, closes idle keep-alives and waits for the HTTP server before closing
+the database on SIGINT/SIGTERM.
+
+## Docker
+
+`docker-compose.yml` runs PostgreSQL by default. The optional app profile builds
+a production-only runtime (dev dependencies and source are not shipped), applies
+migrations under a Postgres advisory lock, exposes a container healthcheck and
+persists media through bind mounts:
+
+```bash
+docker compose --profile app up -d --build
+docker compose --profile app logs -f app
+```
+
+The app binds to `0.0.0.0` inside the container but Compose publishes the port
+on `127.0.0.1:4317` and sets `ROLEPLAY_ALLOW_INSECURE_WILDCARD=true`. A direct
+`docker run -p 4317:4317` without a token is refused; pass a token or opt in
+explicitly only for a loopback-published port. Keep it behind a private network
+or reverse proxy for any non-local use. The stdio MCP process still runs on the
+host and points at the same `DATABASE_URL` and media directory.
+
+## Security
+
+- **Localhost by default.** Do not expose the app publicly: multiplayer auth and
+  campaign membership are not implemented. If you put it behind a reverse proxy,
+  use TLS and a real auth layer in addition to `ROLEPLAY_API_TOKEN`.
+- Report vulnerabilities privately per [SECURITY.md](../SECURITY.md); never open
+  a public issue for an unfixed vulnerability.
+- Set `ROLEPLAY_API_TOKEN` when crossing a machine boundary. When it is set,
+  API, media and `/mcp` requests require it; agents send
+  `Authorization: Bearer <token>`, and the codex exchanges the token for an
+  HttpOnly `roleplay_session` cookie. JavaScript never stores the token; the
+  server-set cookie carries it. A specific non-loopback
+  `ROLEPLAY_WEB_HOST` refuses to start without a token. A wildcard bind without
+  a token requires `ROLEPLAY_ALLOW_INSECURE_WILDCARD=true`; Compose sets it
+  because it publishes the port on `127.0.0.1`. A direct `docker run -p` without
+  a token is refused. `/api/health`, `/api/session`, `/api/docs` and the
+  OpenAPI document remain public.
+- Host headers are restricted to localhost, the configured bind host and
+  `ROLEPLAY_ALLOWED_HOSTS` (ports are stripped). Mutation origins use the same
+  hostname allowlist or exact normalized `ROLEPLAY_ALLOWED_ORIGINS` URLs
+  (default ports such as `:443` are normalized). A TLS proxy may set
+  `X-Forwarded-Proto: https` so the session cookie is marked `Secure`, even when
+  proxy trust is disabled for rate limiting.
+- `ROLEPLAY_TRUST_PROXY=true` only when a trusted reverse proxy sets
+  `X-Forwarded-For`; otherwise rate limits use the direct socket address.
+- In-memory rate limits guard API, session unlock, uploads, MCP and media;
+  restart clears them.
+- Media storage is capped globally at 512 MB; individual images are capped at
+  20 MB. JSON request bodies are capped at 2 MB and image uploads at 25 MB;
+  oversized bodies return `413 PAYLOAD_TOO_LARGE`; wrong media types return
+  `415 UNSUPPORTED_MEDIA_TYPE`.
+- Mutating API requests reject origins outside the allowlist.
+- Image import allows only `https` public URLs or files under
+  `ROLEPLAY_IMPORT_DIR`; private IPs, redirects to private hosts, SVG and
+  oversized images are rejected. Images are re-encoded through `sharp`.
+- Logs are structured, redact database SQL/parameters, and exclude campaign
+  prose and secrets.
+- Never commit `.env` or `data/`.
+
+## Testing
+
+```bash
+pnpm test            # Testcontainers PostgreSQL + MCP + API + UI
+pnpm lint
+pnpm typecheck
+pnpm build
+```
+
+Core, MCP and web integration tests use `postgres:18-alpine` via Testcontainers;
+Docker must be available. CI uses the same image.
+
+## OpenAPI
+
+- Spec: `/api/openapi.json`
+- Scalar UI: `/api/docs`
+
+## Known limitations
+
+- Agent-driven persistence: the server cannot observe chat turns; it relies on
+  `turn_commit` and the optional OpenCode enforcer plugin.
+- No multiplayer authentication, realtime UI push or dice/VTT features.
+- No server-side Google image API; the agent supplies URLs through `image_attach`.
+- Bulk transcript import is prompt-driven; bundle import/export is future work.

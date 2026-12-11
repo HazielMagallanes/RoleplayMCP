@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security report
+    url: https://github.com/HazielMagallanes/RoleplayMCP/security/advisories/new
+    about: Report vulnerabilities privately. Do not open a public issue.
+  - name: Contributing guide
+    url: https://github.com/HazielMagallanes/RoleplayMCP/blob/main/CONTRIBUTING.md
+    about: Read the workflow and checks before opening a pull request.
+  - name: Documentation translations
+    url: https://github.com/HazielMagallanes/RoleplayMCP/blob/main/translations/README.md
+    about: How to add or update a translation.

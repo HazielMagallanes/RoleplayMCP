@@ -1,0 +1,41 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "roleplay": {
+        "type": "local",
+        "command": ["node", "/absolute/path/to/RoleplayMCP/packages/mcp/dist/index.js"],
+        "cwd": "/absolute/path/to/RoleplayMCP",
+        "codemode": false,
+        "environment": {
+          "LOG_LEVEL": "warn",
+        },
+      },
+    },
+  },
+  "permissions": [
+    {
+      "action": "roleplay_*",
+      "resource": "*",
+      "effect": "deny",
+    },
+    {
+      "action": "opencode_list_mcp_resources",
+      "resource": "roleplay",
+      "effect": "deny",
+    },
+    {
+      "action": "opencode_read_mcp_resource",
+      "resource": "roleplay:*",
+      "effect": "deny",
+    },
+    {
+      "action": "skill",
+      "resource": "roleplay-import",
+      "effect": "deny",
+    },
+  ],
+  // The enforcer is auto-discovered from ./plugins/roleplay-enforcer when
+  // installed with `pnpm opencode:install --apply --with-plugin`. Do not also
+  // add a plugins entry: loading it twice would register duplicate hooks.
+}

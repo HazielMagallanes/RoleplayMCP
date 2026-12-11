@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+data/*
+!data/.gitkeep
+*.log
+.DS_Store
+.vite/
+playwright-report/
+test-results/
+.turbo/
+packages/*/drizzle/meta/_journal.json.tmp

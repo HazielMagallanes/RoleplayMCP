@@ -1,0 +1,14 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "index.ts",
+    "logic.ts",
+    "logic.test.ts",
+    "runtime.ts",
+    "runtime.test.ts",
+    "types.d.ts"
+  ]
+}

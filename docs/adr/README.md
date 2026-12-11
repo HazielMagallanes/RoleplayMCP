@@ -1,0 +1,24 @@
+# Architecture Decision Records
+
+ADRs are append-only. Supersede a decision with a new ADR and mark the old one as
+superseded rather than rewriting history.
+
+| ADR                                                                 | Status                       | Decision                                                              |
+| ------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------- |
+| [0001](0001-typescript-postgres-drizzle/README.md)                  | Accepted                     | TypeScript workspace, PostgreSQL, Drizzle, Hono, React                |
+| [0002](0002-turn-commit-and-scene-events/README.md)                 | Accepted                     | `turn_commit`, hidden turn log, curated scene events                  |
+| [0003](0003-media-pipeline/README.md)                               | Accepted                     | Disk media store, `sharp` variants, agent-assisted art                |
+| [0004](0004-theming-and-i18n/README.md)                             | Accepted                     | Per-campaign palette, accessible contrast, EN/ES UI                   |
+| [0005](0005-agent-persistence-and-opencode-enforcer/README.md)      | Accepted                     | Agent-driven persistence and optional OpenCode enforcer               |
+| [0006](0006-slate-default-and-flat-overview/README.md)              | Accepted                     | Slate default, flat overview hero, quieter navigation                 |
+| [0007](0007-local-boundary-and-http-hardening/README.md)            | Accepted                     | Host/token boundary, SSRF pinning, rate limits, CSP and DB integrity  |
+| [0008](0008-proxy-origins-idempotency-and-media/README.md)          | Accepted                     | Proxy origins, retry-safe turns, global media quota and stricter a11y |
+| [0009](0009-second-audit-hardening/README.md)                       | Accepted                     | Bounded reads, canonical retries and media maintenance                |
+| [0010](0010-scoped-opencode-roleplay-agent/README.md)               | Accepted                     | Scoped Roleplay agent and local-stdio OpenCode installer              |
+| [0011](0011-public-distribution-license-and-translations/README.md) | Accepted                     | MIT license, translations layout and community files                  |
+| [0012](0012-serialized-campaign-writes/README.md)                   | Accepted                     | Serialized campaign writes and atomic deltas                          |
+| [0013](0013-api-cursor-and-bounded-read-contract/README.md)         | Accepted                     | Cursor errors, bounded-read metadata and campaign shell               |
+| [0014](0014-media-fetch-deadlines-and-reference-safety/README.md)   | Partially superseded by 0016 | Media fetch deadlines, variant repair and reference locking           |
+| [0015](0015-read-model-granularity/README.md)                       | Accepted                     | Campaign shell and card-oriented overview read models                 |
+| [0016](0016-media-prune-grace-and-locking/README.md)                | Accepted                     | Media prune grace period and reference locking                        |
+| [0017](0017-agent-filesystem-and-network-scope/README.md)           | Accepted                     | Roleplay agent filesystem/network permission scope                    |

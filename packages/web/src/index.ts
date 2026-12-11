@@ -1,0 +1,76 @@
+import {
+  LocalMediaStore,
+  createDatabase,
+  createLogger,
+  loadConfig,
+  loadEnvFiles,
+} from "@roleplay/core";
+import { serve } from "@hono/node-server";
+import { createWebApp } from "./app.js";
+
+loadEnvFiles();
+const config = loadConfig();
+const logger = createLogger(config.logLevel, 1);
+const database = createDatabase(config.databaseUrl, { max: 10 });
+const mediaStore = new LocalMediaStore(config.mediaDir);
+const { app } = createWebApp({
+  db: database.db,
+  config,
+  mediaStore,
+  logger,
+});
+
+const server = serve(
+  {
+    fetch: app.fetch,
+    hostname: config.webHost,
+    port: config.webPort,
+  },
+  (info) => {
+    logger.info(
+      {
+        host: config.webHost,
+        port: info.port,
+        ui: `http://${config.webHost}:${info.port}`,
+        mcp: `http://${config.webHost}:${info.port}/mcp`,
+        docs: `http://${config.webHost}:${info.port}/api/docs`,
+      },
+      "roleplay web listening",
+    );
+  },
+);
+
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+let shuttingDown = false;
+async function shutdown(signal: string, exitCode = 0): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, "shutting down roleplay web");
+  await Promise.race([
+    new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      if ("closeIdleConnections" in server) server.closeIdleConnections();
+    }),
+    new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, SHUTDOWN_TIMEOUT_MS);
+      timer.unref?.();
+    }),
+  ]);
+  try {
+    await database.close();
+  } catch (error) {
+    logger.error({ err: error }, "database close failed");
+  }
+  process.exit(exitCode);
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT", 0));
+process.on("SIGTERM", () => void shutdown("SIGTERM", 0));
+process.on("uncaughtException", (error) => {
+  logger.error({ err: error }, "uncaught exception");
+  void shutdown("uncaughtException", 1);
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error({ err: reason }, "unhandled rejection");
+  void shutdown("unhandledRejection", 1);
+});

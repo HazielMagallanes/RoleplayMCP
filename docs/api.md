@@ -1,0 +1,93 @@
+# HTTP API
+
+The web process exposes a JSON API for the codex plus media and MCP endpoints.
+The generated OpenAPI 3.1 document is the source of truth and documents the
+standard `400`/`401`/`403`/`404`/`413`/`415`/`429`/`500`/`503` responses:
+
+- `/api/openapi.json`
+- `/api/docs` (Scalar UI)
+
+## Reads
+
+| Endpoint                                             | Returns                                                                           |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET /api/health`                                    | DB health                                                                         |
+| `GET /api/campaigns`                                 | campaign summaries                                                                |
+| `GET /api/campaigns/:campaign`                       | overview: campaign, section preview, PC summaries, key NPCs, factions, events     |
+| `GET /api/campaigns/:campaign/meta`                  | campaign shell: name, slug, theme, world date and image policy                    |
+| `GET /api/campaigns/:campaign/characters`            | compact character page (`role`, `status`, `q`, `limit`, `cursor`)                 |
+| `GET /api/campaigns/:campaign/characters/:character` | full character sheet (name or id)                                                 |
+| `GET /api/campaigns/:campaign/items`                 | item catalog with holders (`q`, `type`, `rarity`, `limit`, `cursor`)              |
+| `GET /api/campaigns/:campaign/skills`                | skill catalog with holders/mastery (`limit`, `cursor`)                            |
+| `GET /api/campaigns/:campaign/factions`              | faction summaries (`q`, `status`, `limit`, `cursor`)                              |
+| `GET /api/campaigns/:campaign/factions/:faction`     | faction sheet + related events                                                    |
+| `GET /api/campaigns/:campaign/events`                | timeline (`character`, `faction`, `kind`, `q`, `includeTurns`, `limit`, `cursor`) |
+| `GET /api/campaigns/:campaign/world`                 | world sections                                                                    |
+
+Most lists use cursor pagination and cap `limit` at 200; campaign and world
+collections are bounded separately. A malformed cursor is a `400 BAD_REQUEST`
+(`Invalid cursor.`), not a silent reset to page one. Faction, item, skill,
+character, event and relationship lists have the shape `{ items, nextCursor }`
+(or `{ relationships, nextCursor }` for MCP). Detail sheets and the overview cap
+large child collections and include an additive `truncated: string[]` naming the
+capped collections when applicable. `GET /api/campaigns/:campaign/meta` returns
+a shell without the long description/story fields; the overview returns
+character summaries plus a short world-section preview.
+
+## Writes (UI scope)
+
+| Endpoint                                                     | Purpose                                                             |
+| ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `PATCH /api/campaigns/:campaign/theme`                       | validate and save a palette                                         |
+| `PATCH /api/campaigns/:campaign/settings`                    | toggle automatic agent art                                          |
+| `POST /api/images`                                           | multipart image upload (`campaign`, `entityType`, `entity`, `file`) |
+| `DELETE /api/campaigns/:campaign/images/:entityType/:entity` | remove an image (including PC portraits)                            |
+
+Image uploads are allowed for PCs; agent-side `image_attach` is not. Uploads are
+re-encoded to WebP, max 20 MB, and media storage is capped globally at 512 MB.
+SVG and PDF inputs are rejected.
+
+## Media
+
+`GET /media/:mediaId/:variant` (`full`, `card`, `thumb`) serves immutable WebP
+variants with ETag caching. When a token is configured the cache is `private`;
+without a token it is `public`. The upload/delete/media routes are included in
+the generated OpenAPI document.
+
+## MCP
+
+`POST /mcp` is a stateless Streamable HTTP endpoint. `GET`/`DELETE` return 405 in
+stateless mode. If `ROLEPLAY_API_TOKEN` is set, send
+`Authorization: Bearer <token>`.
+
+When a token is configured, all `/api/*` reads and `/media/*` also require it.
+The browser obtains an HttpOnly session cookie via `POST /api/session` with
+`{ "token": "..." }`; JavaScript never stores the token, although the server-set
+HttpOnly cookie carries it. `GET /api/session` reports
+`{ tokenRequired, authenticated }` so the codex can show an unlock gate without
+exposing the token. Agents should use the bearer header. `/api/health`,
+`/api/session`, `/api/docs` and `/api/openapi.json` are public.
+
+## Errors
+
+```json
+{
+  "error": {
+    "code": "AMBIGUOUS",
+    "message": "More than one character matches \"Mira\".",
+    "requestId": "…",
+    "candidates": [{ "id": "...", "name": "Mira Voss" }]
+  }
+}
+```
+
+Codes: `BAD_REQUEST`, `NOT_FOUND`, `AMBIGUOUS`, `CONFLICT`, `FORBIDDEN`,
+`UNSUPPORTED_MEDIA_TYPE`, `UNAUTHORIZED`, `RATE_LIMITED`, `PAYLOAD_TOO_LARGE`,
+`METHOD_NOT_ALLOWED`, `SERVICE_UNAVAILABLE`, `INTERNAL`.
+
+JSON bodies are capped at 2 MB; multipart image requests are capped at 25 MB and
+the decoded image at 20 MB. Exceeding a body limit returns `413` with
+`PAYLOAD_TOO_LARGE`. A write route with the wrong `Content-Type` returns `415`
+with `UNSUPPORTED_MEDIA_TYPE`. API responses are `Cache-Control: no-store`;
+SPA HTML is `no-cache`; only real hashed assets under `/assets/` are immutable.
+Missing assets return `404`, never the SPA HTML.

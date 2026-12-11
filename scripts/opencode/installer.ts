@@ -1,0 +1,429 @@
+import { existsSync, readFileSync } from "node:fs";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { applyEdits, modify, parse, printParseErrorCode, type ParseError } from "jsonc-parser";
+
+export const ROLEPLAY_SERVER_NAME = "roleplay";
+export const ROLEPLAY_PLUGIN_PACKAGE = "./plugins/roleplay-enforcer";
+export const ROLEPLAY_PLUGIN_DIR_NAME = "roleplay-enforcer";
+
+export interface PermissionRule {
+  action: string;
+  resource: string;
+  effect: "allow" | "ask" | "deny";
+}
+
+export const ROLEPLAY_PERMISSION_RULES: PermissionRule[] = [
+  { action: "roleplay_*", resource: "*", effect: "deny" },
+  { action: "opencode_list_mcp_resources", resource: ROLEPLAY_SERVER_NAME, effect: "deny" },
+  { action: "opencode_read_mcp_resource", resource: `${ROLEPLAY_SERVER_NAME}:*`, effect: "deny" },
+  { action: "skill", resource: "roleplay-import", effect: "deny" },
+];
+
+export interface ConfigPlan {
+  text: string;
+  changed: boolean;
+  server: Record<string, unknown>;
+  permissions: PermissionRule[];
+}
+
+export interface PlannedCopy {
+  kind: "agent" | "skill" | "plugin";
+  source: string;
+  destination: string;
+}
+
+export interface InstallPlan {
+  repoRoot: string;
+  configDir: string;
+  configFile: string;
+  originalText: string;
+  nextText: string;
+  configChanged: boolean;
+  copies: PlannedCopy[];
+  removals: string[];
+  withPlugin: boolean;
+  uninstall: boolean;
+}
+
+export interface ApplyOptions {
+  dryRun?: boolean;
+  forceRunning?: boolean;
+  isRunning?: () => boolean | Promise<boolean>;
+  timestamp?: string;
+}
+
+export interface ApplyResult {
+  written: string[];
+  backups: string[];
+  removed: string[];
+}
+
+type JsonObject = Record<string, unknown>;
+const formattingOptions = { insertSpaces: true, tabSize: 2, eol: "\n" };
+const PLUGIN_FILES = ["index.ts", "runtime.ts", "logic.ts", "package.json", "types.d.ts"] as const;
+
+function asObject(value: unknown): JsonObject | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as JsonObject)
+    : undefined;
+}
+
+function parseConfig(text: string): JsonObject {
+  const errors: ParseError[] = [];
+  const parsed = parse(text, errors, { allowTrailingComma: true });
+  if (errors.length > 0) {
+    const first = errors[0]!;
+    throw new Error(
+      `OpenCode config is invalid at offset ${first.offset}: ${printParseErrorCode(first.error)}`,
+    );
+  }
+  if (parsed === undefined) return {};
+  const object = asObject(parsed);
+  if (!object) throw new Error("OpenCode config must contain a JSON object.");
+  return object;
+}
+
+function editConfig(text: string, path: (string | number)[], value: unknown): string {
+  const edits = modify(text, path, value, { formattingOptions });
+  return applyEdits(text, edits);
+}
+
+function isRoleplayPlugin(entry: unknown): boolean {
+  if (typeof entry === "string") return entry === ROLEPLAY_PLUGIN_PACKAGE;
+  return asObject(entry)?.package === ROLEPLAY_PLUGIN_PACKAGE;
+}
+
+function sameRule(left: unknown, right: PermissionRule): boolean {
+  const record = asObject(left);
+  return (
+    record?.action === right.action &&
+    record.resource === right.resource &&
+    record.effect === right.effect
+  );
+}
+
+function removePluginEntries(text: string, config: JsonObject): string {
+  if (config.plugins !== undefined && !Array.isArray(config.plugins)) {
+    throw new Error("The OpenCode config has a non-array plugins field.");
+  }
+  const plugins = Array.isArray(config.plugins) ? config.plugins : [];
+  const filtered = plugins.filter((entry) => !isRoleplayPlugin(entry));
+  if (filtered.length === plugins.length) return text;
+  return editConfig(text, ["plugins"], filtered.length > 0 ? filtered : undefined);
+}
+
+function removePermissionRules(text: string, config: JsonObject): string {
+  if (config.permissions !== undefined && !Array.isArray(config.permissions)) {
+    throw new Error("The OpenCode config has a non-array permissions field.");
+  }
+  const permissions = Array.isArray(config.permissions) ? config.permissions : [];
+  const indices: number[] = [];
+  permissions.forEach((entry, index) => {
+    if (ROLEPLAY_PERMISSION_RULES.some((rule) => sameRule(entry, rule))) indices.push(index);
+  });
+  for (const index of indices.reverse()) {
+    text = editConfig(text, ["permissions", index], undefined);
+  }
+  if (indices.length > 0 && indices.length === permissions.length) {
+    text = editConfig(text, ["permissions"], undefined);
+  }
+  return text;
+}
+
+function addPermissionRules(text: string, config: JsonObject): string {
+  if (config.permissions !== undefined && !Array.isArray(config.permissions)) {
+    throw new Error("The OpenCode config has a non-array permissions field.");
+  }
+  if (!Array.isArray(config.permissions)) {
+    text = editConfig(text, ["permissions"], []);
+  }
+  const permissions = Array.isArray(config.permissions) ? [...config.permissions] : [];
+  for (const rule of ROLEPLAY_PERMISSION_RULES) {
+    if (permissions.some((entry) => sameRule(entry, rule))) continue;
+    text = editConfig(text, ["permissions", permissions.length], rule);
+    permissions.push(rule);
+  }
+  return text;
+}
+
+export function planConfigUpdate(
+  originalText: string,
+  options: { repoRoot: string; uninstall?: boolean },
+): ConfigPlan {
+  let text =
+    originalText.trim().length > 0
+      ? originalText
+      : `${JSON.stringify({ $schema: "https://opencode.ai/config.json" }, null, 2)}\n`;
+  let config = parseConfig(text);
+  if (!config.$schema) {
+    text = editConfig(text, ["$schema"], "https://opencode.ai/config.json");
+    config = parseConfig(text);
+  }
+
+  text = removePluginEntries(text, config);
+  config = parseConfig(text);
+
+  const existingServer = asObject(asObject(asObject(config.mcp)?.servers)?.[ROLEPLAY_SERVER_NAME]);
+  const server: JsonObject = {
+    ...(existingServer ?? {}),
+    type: "local",
+    command: ["node", join(options.repoRoot, "packages", "mcp", "dist", "index.js")],
+    cwd: options.repoRoot,
+    codemode: false,
+    environment: {
+      ...(asObject(existingServer?.environment) ?? {}),
+      LOG_LEVEL: "warn",
+    },
+  };
+  for (const key of ["url", "headers", "oauth", "protocol", "pool", "disabled", "enabled"]) {
+    delete server[key];
+  }
+
+  if (options.uninstall) {
+    text = editConfig(text, ["mcp", "servers", ROLEPLAY_SERVER_NAME], undefined);
+    config = parseConfig(text);
+    text = removePermissionRules(text, config);
+  } else {
+    text = editConfig(text, ["mcp", "servers", ROLEPLAY_SERVER_NAME], server);
+    config = parseConfig(text);
+    text = addPermissionRules(text, config);
+  }
+
+  return {
+    text,
+    changed: text !== originalText,
+    server,
+    permissions: options.uninstall ? [] : ROLEPLAY_PERMISSION_RULES,
+  };
+}
+
+export async function buildInstallPlan(input: {
+  repoRoot: string;
+  configDir: string;
+  configFile?: string;
+  configText?: string;
+  withPlugin?: boolean;
+  uninstall?: boolean;
+}): Promise<InstallPlan> {
+  const configFile = input.configFile ?? resolveConfigFile(input.configDir);
+  const originalText =
+    input.configText !== undefined
+      ? input.configText
+      : existsSync(configFile)
+        ? await readFile(configFile, "utf8")
+        : "";
+  const withPlugin = input.withPlugin === true;
+  const uninstall = input.uninstall === true;
+  const configPlan = planConfigUpdate(originalText, {
+    repoRoot: input.repoRoot,
+    uninstall,
+  });
+
+  const agentFile = join(input.configDir, "agents", "roleplay.md");
+  const skillFile = join(input.configDir, "skills", "roleplay-import", "SKILL.md");
+  const pluginDir = join(input.configDir, "plugins", ROLEPLAY_PLUGIN_DIR_NAME);
+
+  const copies: PlannedCopy[] = [];
+  if (!uninstall) {
+    copies.push({
+      kind: "agent",
+      source: join(input.repoRoot, "integrations/opencode/agents/roleplay.md"),
+      destination: agentFile,
+    });
+    copies.push({
+      kind: "skill",
+      source: join(input.repoRoot, "integrations/opencode/skills/roleplay-import/SKILL.md"),
+      destination: skillFile,
+    });
+    if (withPlugin) {
+      for (const file of PLUGIN_FILES) {
+        copies.push({
+          kind: "plugin",
+          source: join(input.repoRoot, "integrations/opencode/plugins/roleplay-enforcer", file),
+          destination: join(pluginDir, file),
+        });
+      }
+    }
+  }
+
+  const removals: string[] = [];
+  if (uninstall) {
+    removals.push(agentFile, join(input.configDir, "skills", "roleplay-import"), pluginDir);
+  } else if (!withPlugin) {
+    // A stale auto-discovered plugin would otherwise load even when the plugin
+    // is not enabled.
+    removals.push(pluginDir);
+  }
+
+  return {
+    repoRoot: input.repoRoot,
+    configDir: input.configDir,
+    configFile,
+    originalText,
+    nextText: configPlan.text,
+    configChanged: configPlan.changed,
+    copies,
+    removals,
+    withPlugin,
+    uninstall,
+  };
+}
+
+async function backupFile(
+  path: string,
+  timestamp: string,
+  backups: string[],
+): Promise<string | null> {
+  if (!existsSync(path)) return null;
+  const backup = `${path}.bak-${timestamp}`;
+  await copyFile(path, backup);
+  backups.push(backup);
+  return backup;
+}
+
+export async function applyInstallPlan(
+  plan: InstallPlan,
+  options: ApplyOptions = {},
+): Promise<ApplyResult> {
+  const dryRun = options.dryRun === true;
+  if (!dryRun && options.isRunning && (await options.isRunning()) && !options.forceRunning) {
+    throw new Error(
+      "OpenCode is running. Close it and retry with --apply, or pass --force-running.",
+    );
+  }
+  if (dryRun) return { written: [], backups: [], removed: [] };
+
+  const timestamp =
+    options.timestamp ?? new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+  const written: string[] = [];
+  const backups: string[] = [];
+  const removed: string[] = [];
+
+  const writeConfig = async (): Promise<void> => {
+    if (!plan.configChanged) return;
+    await mkdir(plan.configDir, { recursive: true });
+    await backupFile(plan.configFile, timestamp, backups);
+    const temporary = `${plan.configFile}.tmp-${process.pid}`;
+    try {
+      await writeFile(temporary, plan.nextText, "utf8");
+      await rename(temporary, plan.configFile);
+      written.push(plan.configFile);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
+  };
+
+  const created: string[] = [];
+  const replaced: Array<{ destination: string; backup: string }> = [];
+  const copyFiles = async (): Promise<void> => {
+    for (const copy of plan.copies) {
+      const content = await readFile(copy.source, "utf8");
+      if (existsSync(copy.destination)) {
+        const current = await readFile(copy.destination, "utf8");
+        if (current === content) continue;
+        const backup = await backupFile(copy.destination, timestamp, backups);
+        if (backup) replaced.push({ destination: copy.destination, backup });
+      } else {
+        created.push(copy.destination);
+      }
+      await mkdir(dirname(copy.destination), { recursive: true });
+      await writeFile(copy.destination, content, "utf8");
+      written.push(copy.destination);
+    }
+  };
+
+  const removeStale = async (): Promise<void> => {
+    for (const path of plan.removals) {
+      await rm(path, { recursive: true, force: true });
+      removed.push(path);
+    }
+  };
+
+  const rollbackCopies = async (): Promise<void> => {
+    for (const path of created) await rm(path, { force: true });
+    for (const entry of replaced) await copyFile(entry.backup, entry.destination);
+  };
+
+  try {
+    if (plan.uninstall) {
+      await writeConfig();
+      await removeStale();
+    } else {
+      await removeStale();
+      await copyFiles();
+      await writeConfig();
+    }
+  } catch (error) {
+    await rollbackCopies();
+    throw error;
+  }
+
+  return { written, backups, removed };
+}
+
+export function resolveConfigFile(configDir: string): string {
+  const jsonc = join(configDir, "opencode.jsonc");
+  const json = join(configDir, "opencode.json");
+  if (existsSync(jsonc)) return jsonc;
+  if (existsSync(json)) return json;
+  return jsonc;
+}
+
+export function detectConfigDir(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.OPENCODE_CONFIG_DIR) return resolve(env.OPENCODE_CONFIG_DIR);
+  const home = env.HOME ?? homedir();
+  if (env.XDG_CONFIG_HOME) return join(env.XDG_CONFIG_HOME, "opencode");
+  if (process.platform === "darwin") {
+    return join(home, "Library", "Application Support", "opencode");
+  }
+  if (process.platform === "win32") {
+    return join(env.APPDATA ?? join(home, "AppData", "Roaming"), "opencode");
+  }
+  return join(home, ".config", "opencode");
+}
+
+export function resolveStateDir(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.OPENCODE_STATE_DIR) return resolve(env.OPENCODE_STATE_DIR);
+  const home = env.HOME ?? homedir();
+  if (env.XDG_STATE_HOME) return join(env.XDG_STATE_HOME, "opencode");
+  if (process.platform === "darwin") {
+    return join(home, "Library", "Application Support", "opencode", "state");
+  }
+  if (process.platform === "win32") {
+    return join(env.LOCALAPPDATA ?? join(home, "AppData", "Local"), "opencode", "state");
+  }
+  return join(home, ".local", "state", "opencode");
+}
+
+function defaultPidCheck(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isOpenCodeRunning(
+  options: {
+    stateDir?: string;
+    isPidRunning?: (pid: number) => boolean;
+  } = {},
+): boolean {
+  const stateFile = join(options.stateDir ?? resolveStateDir(), "service.json");
+  if (!existsSync(stateFile)) return false;
+  try {
+    const state = JSON.parse(readFileSync(stateFile, "utf8")) as { pid?: unknown };
+    if (typeof state.pid !== "number" || !Number.isInteger(state.pid)) return false;
+    return (options.isPidRunning ?? defaultPidCheck)(state.pid);
+  } catch {
+    return false;
+  }
+}
+
+export function resolveConfigDir(configDir?: string): string {
+  return configDir ? resolve(configDir) : detectConfigDir();
+}

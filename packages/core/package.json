@@ -1,0 +1,46 @@
+{
+  "name": "@roleplay/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./schema": {
+      "types": "./src/db/schema.ts",
+      "import": "./src/db/schema.ts",
+      "default": "./src/db/schema.ts"
+    }
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:studio": "drizzle-kit studio",
+    "build": "tsup",
+    "seed:demo": "tsx src/seed/demo.ts",
+    "media:prune": "tsx src/media/prune.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@roleplay/contracts": "workspace:*",
+    "drizzle-orm": "^0.45.0",
+    "ipaddr.js": "^2.5.0",
+    "pino": "^10.4.0",
+    "postgres": "^4.2.0",
+    "sharp": "^0.35.0",
+    "uuidv7": "^1.2.0",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.0",
+    "drizzle-kit": "^0.31.0",
+    "testcontainers": "^12.2.0",
+    "tsx": "^4.23.0",
+    "vitest": "^5.1.0"
+  }
+}

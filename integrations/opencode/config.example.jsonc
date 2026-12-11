@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "roleplay": {
+        "type": "local",
+        "command": ["node", "/absolute/path/to/RoleplayMCP/packages/mcp/dist/index.js"],
+        "environment": {
+          "DATABASE_URL": "postgresql://roleplay:roleplay@127.0.0.1:55432/roleplay",
+          "ROLEPLAY_MEDIA_DIR": "/absolute/path/to/RoleplayMCP/data/media",
+          "ROLEPLAY_IMPORT_DIR": "/absolute/path/to/RoleplayMCP/data/imports",
+          "ROLEPLAY_DEFAULT_CAMPAIGN": "the-ashen-crown",
+        },
+      },
+    },
+  },
+  "plugins": [
+    {
+      "package": "/absolute/path/to/RoleplayMCP/integrations/opencode/plugins/roleplay-enforcer",
+      "options": {
+        "mode": "remind",
+        "maxRemindersPerSession": 6,
+        "cooldownMs": 20000,
+      },
+    },
+  ],
+}

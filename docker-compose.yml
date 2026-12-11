@@ -1,0 +1,53 @@
+name: roleplaymcp
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    container_name: roleplaymcp-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-roleplay}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-roleplay}
+      POSTGRES_DB: ${POSTGRES_DB:-roleplay}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - roleplaymcp_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    init: true
+
+  app:
+    build: .
+    profiles: ["app"]
+    container_name: roleplaymcp-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-roleplay}:${POSTGRES_PASSWORD:-roleplay}@db:5432/${POSTGRES_DB:-roleplay}
+      ROLEPLAY_MEDIA_DIR: /app/data/media
+      ROLEPLAY_IMPORT_DIR: /app/data/imports
+      ROLEPLAY_WEB_HOST: 0.0.0.0
+      ROLEPLAY_WEB_PORT: 4317
+      ROLEPLAY_DEFAULT_CAMPAIGN: ${ROLEPLAY_DEFAULT_CAMPAIGN:-}
+      ROLEPLAY_API_TOKEN: ${ROLEPLAY_API_TOKEN:-}
+      # Compose publishes this port on 127.0.0.1; direct docker run without
+      # this opt-in (or a token) is refused by config validation.
+      ROLEPLAY_ALLOW_INSECURE_WILDCARD: ${ROLEPLAY_ALLOW_INSECURE_WILDCARD:-true}
+      ROLEPLAY_ALLOWED_HOSTS: ${ROLEPLAY_ALLOWED_HOSTS:-}
+      ROLEPLAY_ALLOWED_ORIGINS: ${ROLEPLAY_ALLOWED_ORIGINS:-}
+      ROLEPLAY_TRUST_PROXY: ${ROLEPLAY_TRUST_PROXY:-false}
+    ports:
+      - "127.0.0.1:${ROLEPLAY_WEB_PORT:-4317}:4317"
+    volumes:
+      - ./data/media:/app/data/media
+      - ./data/imports:/app/data/imports
+    init: true
+
+volumes:
+  roleplaymcp_pgdata:

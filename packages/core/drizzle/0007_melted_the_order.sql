@@ -1,0 +1,2 @@
+UPDATE "inventory" SET "quantity" = 1000000 WHERE "quantity" > 1000000;--> statement-breakpoint
+ALTER TABLE "inventory" ADD CONSTRAINT "inventory_quantity_max" CHECK ("inventory"."quantity" <= 1000000);
