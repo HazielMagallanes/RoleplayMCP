@@ -28,7 +28,7 @@
     "@roleplay/contracts": "workspace:*",
     "@roleplay/core": "workspace:*",
     "@roleplay/mcp": "workspace:*",
-    "@scalar/hono-api-reference": "^0.12.0",
+    "@scalar/hono-api-reference": "^0.12.29",
     "drizzle-orm": "^0.45.0",
     "hono": "^4.13.0",
     "pino": "^10.4.0",
