@@ -16,11 +16,12 @@ export const textSchema = z.string().trim().max(50_000).optional();
 export const MAX_SEARCH_QUERY_LENGTH = 200;
 
 export function slugify(value: string): string {
-  return value
+  const slug = value
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-|-$/g, "")
     .slice(0, 80);
+  return slug.replace(/-$/, "");
 }

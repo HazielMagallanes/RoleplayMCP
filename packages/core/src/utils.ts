@@ -6,13 +6,7 @@ export function toIso(value: Date | string | null | undefined): string | null {
 }
 
 export function normalizeKey(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
+  return slugify(value);
 }
 
 export function deriveTitleFromSummary(summary: string): string {
