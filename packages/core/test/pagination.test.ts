@@ -3,6 +3,8 @@ import {
   createCampaign,
   createCharacter,
   createFaction,
+  createItem,
+  createSkill,
   listCharacters,
   listEvents,
   listFactionPage,
@@ -90,4 +92,81 @@ describe("pagination contracts", () => {
       await expect(call(campaign.id)).rejects.toThrow(/invalid cursor/i);
     },
   );
+
+  it("escapes LIKE wildcards in search filters", async () => {
+    const campaign = await fixture();
+    await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Mira Voss",
+      role: "npc",
+    });
+    await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Percent % Hero",
+      role: "npc",
+    });
+
+    const page = await listCharacters(testDb.handle.db, {
+      campaignId: campaign.id,
+      q: "%",
+    });
+    expect(page.items.map((item) => item.name)).toEqual(["Percent % Hero"]);
+  });
+
+  it("shortens long item and skill catalog text", async () => {
+    const campaign = await fixture();
+    const description = "d".repeat(5_000);
+    const lore = "l".repeat(5_000);
+    await createItem(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Long Relic",
+      description,
+      lore,
+    });
+    await createSkill(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Long Skill",
+      description,
+    });
+
+    const items = await listItemPage(testDb.handle.db, { campaign: campaign.id });
+    const item = items.items.find((entry) => entry.name === "Long Relic");
+    expect(item?.description?.length).toBeLessThan(description.length);
+    expect(item?.lore?.length).toBeLessThan(lore.length);
+    expect(item?.truncated).toEqual(expect.arrayContaining(["description", "lore"]));
+
+    const skills = await listSkillPage(testDb.handle.db, campaign.id);
+    const skill = skills.items.find((entry) => entry.name === "Long Skill");
+    expect(skill?.description?.length).toBeLessThan(description.length);
+    expect(skill?.truncated).toContain("description");
+  });
+
+  it("matches character status and item filters case-insensitively", async () => {
+    const campaign = await fixture();
+    await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Dead Hero",
+      role: "npc",
+      status: "Dead",
+    });
+    await createItem(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Crown",
+      rarity: "Rare",
+      type: "Relic",
+    });
+
+    const characters = await listCharacters(testDb.handle.db, {
+      campaignId: campaign.id,
+      status: "dead",
+    });
+    expect(characters.items.map((item) => item.name)).toContain("Dead Hero");
+
+    const items = await listItemPage(testDb.handle.db, {
+      campaign: campaign.id,
+      rarity: "rare",
+      type: "relic",
+    });
+    expect(items.items.map((item) => item.name)).toEqual(["Crown"]);
+  });
 });

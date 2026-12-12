@@ -20,7 +20,14 @@ import { badRequest, notFound } from "../errors.js";
 import { toImageAttribution } from "./media.js";
 import { mediaUrl } from "../media/urls.js";
 import { resolveCampaign, resolveCharacter, resolveSkill } from "../resolvers.js";
-import { capRows, clamp, decodeKeysetCursor, encodeKeysetCursor, masteryRank } from "../utils.js";
+import {
+  capRows,
+  clamp,
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+  masteryRank,
+  previewText,
+} from "../utils.js";
 
 export type { SkillHolder, SkillView };
 
@@ -94,6 +101,7 @@ export async function getSkillViews(
   campaignId: string,
   skillIds?: string[],
   limit = 200,
+  options: { maxTextChars?: number } = {},
 ): Promise<SkillView[]> {
   const conditions = [eq(skills.campaignId, campaignId)];
   if (skillIds) {
@@ -110,7 +118,7 @@ export async function getSkillViews(
   const imageIds = rows
     .map((row) => row.imageId)
     .filter((imageId): imageId is string => Boolean(imageId));
-  const [holderRows, imageRows] = await Promise.all([
+  const [holderRowsRaw, imageRows] = await Promise.all([
     db
       .select({
         skillId: characterSkills.skillId,
@@ -127,26 +135,36 @@ export async function getSkillViews(
           rows.map((row) => row.id),
         ),
       )
-      .limit(5000),
+      .orderBy(asc(characters.name), asc(characterSkills.skillId))
+      .limit(5001),
     imageIds.length > 0
       ? db.select().from(media).where(inArray(media.id, imageIds))
       : Promise.resolve([]),
   ]);
   const imageById = new Map(imageRows.map((row) => [row.id, row]));
-  const truncated = holderRows.length >= 5000 ? ["holders"] : [];
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    icon: row.icon,
-    category: row.category,
-    description: row.description,
-    imageUrl: mediaUrl(row.imageId, "card"),
-    imageAttribution: toImageAttribution(row.imageId ? imageById.get(row.imageId) : undefined),
-    holders: holderRows
-      .filter((holder) => holder.skillId === row.id)
-      .map((holder) => mapHolder(holder)),
-    ...(truncated.length > 0 ? { truncated } : {}),
-  }));
+  const holderRows = holderRowsRaw.slice(0, 5000);
+  const holderTruncated = holderRowsRaw.length > 5000;
+  return rows.map((row) => {
+    const truncated: string[] = holderTruncated ? ["holders"] : [];
+    const description =
+      options.maxTextChars === undefined
+        ? row.description
+        : previewText(row.description, options.maxTextChars);
+    if (description !== row.description) truncated.push("description");
+    return {
+      id: row.id,
+      name: row.name,
+      icon: row.icon,
+      category: row.category,
+      description,
+      imageUrl: mediaUrl(row.imageId, "card"),
+      imageAttribution: toImageAttribution(row.imageId ? imageById.get(row.imageId) : undefined),
+      holders: holderRows
+        .filter((holder) => holder.skillId === row.id)
+        .map((holder) => mapHolder(holder)),
+      ...(truncated.length > 0 ? { truncated } : {}),
+    };
+  });
 }
 
 export async function listSkillPage(
@@ -181,6 +199,8 @@ export async function listSkillPage(
     db,
     campaign.id,
     pageRows.map((row) => row.id),
+    200,
+    { maxTextChars: 4_000 },
   );
   const last = pageRows.at(-1);
   return {

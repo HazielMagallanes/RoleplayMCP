@@ -1,5 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { applyEdits, modify, parse, printParseErrorCode, type ParseError } from "jsonc-parser";
@@ -283,6 +294,31 @@ async function backupFile(
   return backup;
 }
 
+/** Follow a config symlink so an atomic rename replaces the target, not the link. */
+async function resolveWritePath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    try {
+      const info = await lstat(path);
+      if (info.isSymbolicLink()) {
+        return resolve(dirname(path), await readlink(path));
+      }
+    } catch {
+      // The file does not exist yet.
+    }
+    return path;
+  }
+}
+
+async function existingMode(path: string, fallback: number): Promise<number> {
+  try {
+    return (await stat(path)).mode & 0o777;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function applyInstallPlan(
   plan: InstallPlan,
   options: ApplyOptions = {},
@@ -300,15 +336,19 @@ export async function applyInstallPlan(
   const written: string[] = [];
   const backups: string[] = [];
   const removed: string[] = [];
+  const removedBackups: Array<{ original: string; backup: string }> = [];
 
   const writeConfig = async (): Promise<void> => {
     if (!plan.configChanged) return;
     await mkdir(plan.configDir, { recursive: true });
     await backupFile(plan.configFile, timestamp, backups);
-    const temporary = `${plan.configFile}.tmp-${process.pid}`;
+    const target = await resolveWritePath(plan.configFile);
+    const mode = await existingMode(target, 0o600);
+    const temporary = `${target}.tmp-${process.pid}`;
     try {
-      await writeFile(temporary, plan.nextText, "utf8");
-      await rename(temporary, plan.configFile);
+      // wx prevents following a pre-created temporary symlink.
+      await writeFile(temporary, plan.nextText, { encoding: "utf8", mode, flag: "wx" });
+      await rename(temporary, target);
       written.push(plan.configFile);
     } catch (error) {
       await rm(temporary, { force: true });
@@ -330,14 +370,22 @@ export async function applyInstallPlan(
         created.push(copy.destination);
       }
       await mkdir(dirname(copy.destination), { recursive: true });
-      await writeFile(copy.destination, content, "utf8");
+      const mode = await existingMode(copy.destination, 0o644);
+      await writeFile(copy.destination, content, { encoding: "utf8", mode });
       written.push(copy.destination);
     }
   };
 
   const removeStale = async (): Promise<void> => {
     for (const path of plan.removals) {
-      await rm(path, { recursive: true, force: true });
+      if (existsSync(path)) {
+        const backup = `${path}.removed-${timestamp}-${process.pid}-${Math.random()
+          .toString(36)
+          .slice(2, 8)}`;
+        await mkdir(dirname(path), { recursive: true });
+        await rename(path, backup);
+        removedBackups.push({ original: path, backup });
+      }
       removed.push(path);
     }
   };
@@ -345,6 +393,24 @@ export async function applyInstallPlan(
   const rollbackCopies = async (): Promise<void> => {
     for (const path of created) await rm(path, { force: true });
     for (const entry of replaced) await copyFile(entry.backup, entry.destination);
+  };
+
+  const restoreRemovals = async (): Promise<void> => {
+    for (const entry of removedBackups.reverse()) {
+      await rm(entry.original, { recursive: true, force: true });
+      await mkdir(dirname(entry.original), { recursive: true });
+      await rename(entry.backup, entry.original);
+    }
+  };
+
+  const discardRemovalBackups = async (): Promise<void> => {
+    for (const entry of removedBackups) {
+      try {
+        await rm(entry.backup, { recursive: true, force: true });
+      } catch {
+        // A leftover backup is safer than failing an otherwise applied install.
+      }
+    }
   };
 
   try {
@@ -357,9 +423,14 @@ export async function applyInstallPlan(
       await writeConfig();
     }
   } catch (error) {
-    await rollbackCopies();
+    try {
+      await rollbackCopies();
+    } finally {
+      await restoreRemovals();
+    }
     throw error;
   }
+  await discardRemovalBackups();
 
   return { written, backups, removed };
 }

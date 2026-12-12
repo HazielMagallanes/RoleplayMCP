@@ -88,3 +88,10 @@ export function imageSrcSet(imageUrl: string | null): string | undefined {
   if (base === imageUrl) return undefined;
   return `${base}/card 1x, ${base}/full 2x`;
 }
+
+export function imageThumbSrcSet(imageUrl: string | null): string | undefined {
+  if (!imageUrl) return undefined;
+  const base = imageUrl.replace(/\/card$/, "");
+  if (base === imageUrl) return undefined;
+  return `${base}/thumb 1x, ${base}/card 2x`;
+}

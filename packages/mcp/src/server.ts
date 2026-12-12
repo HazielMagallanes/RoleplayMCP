@@ -1,6 +1,5 @@
 import type { AppConfig, Database, LocalMediaStore, Logger } from "@roleplay/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import type { ToolContext } from "./context.js";
 import { toolOutputSchemas } from "./outputs.js";
 import { registerPrompts } from "./prompts.js";
@@ -57,21 +56,21 @@ export function createRoleplayServer(options: CreateRoleplayServerOptions): McpS
 
   // Resolve the field contract from the central registry so every registerTool
   // call gets a real, discoverable output schema without repeating it 40 times.
-  const fallbackOutput = z.object({}).passthrough();
+  // Fail at startup instead of silently exposing an empty output contract.
   const registerTool = server.registerTool.bind(server);
   server.registerTool = ((
     name: string,
     config: { outputSchema?: unknown } & Record<string, unknown>,
     callback: unknown,
-  ) =>
-    (registerTool as (...args: unknown[]) => unknown)(
+  ) => {
+    const outputSchema = config.outputSchema ?? toolOutputSchemas[name];
+    if (!outputSchema) throw new Error(`Missing output schema for MCP tool "${name}".`);
+    return (registerTool as (...args: unknown[]) => unknown)(
       name,
-      {
-        ...config,
-        outputSchema: config.outputSchema ?? toolOutputSchemas[name] ?? fallbackOutput,
-      },
+      { ...config, outputSchema },
       callback,
-    )) as typeof server.registerTool;
+    );
+  }) as typeof server.registerTool;
 
   const context: ToolContext = {
     db: options.db,

@@ -3,7 +3,6 @@ import {
   characterUpdateInputSchema,
   type CharacterCreateInput,
   type CharacterDetail,
-  type CharacterFaction,
   type CharacterPage,
   type CharacterSummary,
   type CharacterUpdateInput,
@@ -30,7 +29,14 @@ import { badRequest, notFound } from "../errors.js";
 import { mediaUrl } from "../media/urls.js";
 import { resolveCampaign, resolveCharacter, resolveCharacterRecord } from "../resolvers.js";
 import { toImageAttribution } from "./media.js";
-import { capRows, decodeKeysetCursor, encodeKeysetCursor, toIso } from "../utils.js";
+import {
+  capRows,
+  containsPattern,
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+  previewText,
+  toIso,
+} from "../utils.js";
 import { getEventsForCharacter, getEventsForCharacters } from "./events.js";
 import { getCharacterInventory } from "./items.js";
 import { listRelationships } from "./relationships.js";
@@ -38,7 +44,6 @@ import { getCharacterSkills } from "./skills.js";
 import { getCharacterStats } from "./stats.js";
 
 export type CharacterDetailView = CharacterDetail;
-export type CharacterFactionView = CharacterFaction;
 
 export interface CharacterListInput {
   campaign?: string;
@@ -165,9 +170,11 @@ export async function listCharacters(
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   const conditions = [eq(characters.campaignId, campaign.id)];
   if (input.role) conditions.push(eq(characters.role, input.role));
-  if (input.status) conditions.push(eq(characters.status, input.status));
+  if (input.status) {
+    conditions.push(sql`lower(${characters.status}) = ${input.status.trim().toLowerCase()}`);
+  }
   if (input.q?.trim()) {
-    const needle = `%${input.q.trim()}%`;
+    const needle = containsPattern(input.q.trim());
     conditions.push(or(ilike(characters.name, needle), ilike(characters.summary, needle))!);
   }
   const cursor = input.cursor ? decodeKeysetCursor(input.cursor) : null;
@@ -445,13 +452,31 @@ export async function getCharacterById(
  * round-trips of getCharacterById. Used by campaign_context, which runs on
  * every session start.
  */
+export interface CharacterBulkOptions {
+  /** Truncate long text fields and mark `characterText` in `truncated`. */
+  maxTextChars?: number;
+  maxRelationshipRows?: number;
+  maxChildRows?: number;
+}
+
 export async function getCharacterDetailsByIds(
   db: Database,
   campaignId: string,
   ids: string[],
   truncated: string[] = [],
+  options: CharacterBulkOptions = {},
 ): Promise<CharacterDetailView[]> {
   if (ids.length === 0) return [];
+  const childCap = Math.min(Math.max(options.maxChildRows ?? 5000, 1), 5000);
+  const relationshipCap = Math.min(Math.max(options.maxRelationshipRows ?? 5000, 1), 5000);
+  const preview = (value: string | null): string | null => {
+    if (options.maxTextChars === undefined) return value;
+    const shortened = previewText(value, options.maxTextChars);
+    if (shortened !== value && !truncated.includes("characterText")) {
+      truncated.push("characterText");
+    }
+    return shortened;
+  };
 
   const rows = await db
     .select()
@@ -495,7 +520,7 @@ export async function getCharacterDetailsByIds(
       .innerJoin(skills, eq(skills.id, characterSkills.skillId))
       .where(inArray(characterSkills.characterId, ids))
       .orderBy(asc(skills.name))
-      .limit(5001),
+      .limit(childCap + 1),
     db
       .select({
         characterId: inventory.characterId,
@@ -513,7 +538,7 @@ export async function getCharacterDetailsByIds(
       .innerJoin(items, eq(items.id, inventory.itemId))
       .where(inArray(inventory.characterId, ids))
       .orderBy(asc(items.name))
-      .limit(5001),
+      .limit(childCap + 1),
     db
       .select({
         relationship: relationships,
@@ -533,7 +558,7 @@ export async function getCharacterDetailsByIds(
         ),
       )
       .orderBy(asc(fromCharacter.name), asc(toCharacter.name), asc(relationships.kind))
-      .limit(5001),
+      .limit(relationshipCap + 1),
     db
       .select({
         characterId: factionMembers.characterId,
@@ -570,9 +595,9 @@ export async function getCharacterDetailsByIds(
   };
   const definitions = bound(definitionRows, 500, "stats");
   const statRows = bound(statRowsRaw, 5000, "stats");
-  const skillRows = bound(skillRowsRaw, 5000, "skills");
-  const inventoryRows = bound(inventoryRowsRaw, 5000, "inventory");
-  const relationshipRows = bound(relationshipRowsRaw, 5000, "relationships");
+  const skillRows = bound(skillRowsRaw, childCap, "skills");
+  const inventoryRows = bound(inventoryRowsRaw, childCap, "inventory");
+  const relationshipRows = bound(relationshipRowsRaw, relationshipCap, "relationships");
   const factionRows = bound(factionRowsRaw, 5000, "factions");
 
   const statByCharacter = new Map<string, Map<string, typeof characterStats.$inferSelect>>();
@@ -591,7 +616,7 @@ export async function getCharacterDetailsByIds(
       name: skill.name,
       icon: skill.icon,
       category: skill.category,
-      description: skill.description,
+      description: preview(skill.description),
       mastery: skill.mastery,
       rank: skill.rank,
       notes: skill.notes,
@@ -610,7 +635,7 @@ export async function getCharacterDetailsByIds(
       rarity: entry.rarity,
       quantity: entry.quantity,
       equipped: entry.equipped,
-      notes: entry.notes,
+      notes: preview(entry.notes),
       imageUrl: mediaUrl(entry.imageId, "card"),
     });
     inventoryByCharacter.set(entry.characterId, list);
@@ -626,7 +651,7 @@ export async function getCharacterDetailsByIds(
       kind: row.relationship.kind,
       affinity: row.relationship.affinity,
       trust: row.relationship.trust,
-      notes: row.relationship.notes,
+      notes: preview(row.relationship.notes),
       updatedAt: toIso(row.relationship.updatedAt) ?? new Date(0).toISOString(),
     };
     for (const characterId of [row.relationship.fromCharacterId, row.relationship.toCharacterId]) {
@@ -656,6 +681,11 @@ export async function getCharacterDetailsByIds(
     rows.map((row) => row.id),
     10,
   );
+  for (const events of eventsByCharacter.values()) {
+    for (const event of events) {
+      event.details = preview(event.details);
+    }
+  }
 
   return rows.map((row) => {
     const stats = (definitions ?? []).map((definition) => {
@@ -668,7 +698,7 @@ export async function getCharacterDetailsByIds(
         maxValue: storedMax == null ? null : Math.min(storedMax, definition.maxValue),
         minValue: definition.minValue,
         category: definition.category,
-        description: definition.description,
+        description: preview(definition.description),
         sortOrder: definition.sortOrder,
       };
     });
@@ -679,10 +709,10 @@ export async function getCharacterDetailsByIds(
     );
     return {
       ...summary,
-      description: row.description,
-      personality: row.personality,
-      backstory: row.backstory,
-      appearance: row.appearance,
+      description: preview(row.description),
+      personality: preview(row.personality),
+      backstory: preview(row.backstory),
+      appearance: preview(row.appearance),
       imageAttribution: toImageAttribution(image),
       stats,
       skills: skillsByCharacter.get(row.id) ?? [],

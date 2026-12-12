@@ -8,6 +8,7 @@ export * from "./media/processor.js";
 export * from "./media/store.js";
 export * from "./media/urls.js";
 export * from "./resolvers.js";
+export * from "./stat-rules.js";
 export * from "./services/campaigns.js";
 export * from "./services/characters.js";
 export * from "./services/context.js";

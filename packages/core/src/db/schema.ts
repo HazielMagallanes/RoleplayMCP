@@ -52,6 +52,7 @@ export const media = pgTable(
   },
   (table) => [
     uniqueIndex("media_sha256_kind_idx").on(table.sha256, table.kind),
+    index("media_storage_key_idx").on(table.storageKey),
     check("media_dimensions_positive", sql`${table.width} > 0 and ${table.height} > 0`),
     check("media_byte_size_positive", sql`${table.byteSize} > 0`),
   ],
@@ -128,6 +129,7 @@ export const characters = pgTable(
     index("characters_campaign_idx").on(table.campaignId),
     index("characters_campaign_name_idx").on(table.campaignId, table.name),
     index("characters_campaign_role_idx").on(table.campaignId, table.role),
+    index("characters_campaign_lower_status_idx").on(table.campaignId, sql`lower(${table.status})`),
     index("characters_image_idx").on(table.imageId),
     check("characters_importance_check", sql`${table.importance} between 1 and 5`),
   ],
@@ -159,6 +161,7 @@ export const factions = pgTable(
   (table) => [
     index("factions_campaign_idx").on(table.campaignId),
     index("factions_campaign_name_idx").on(table.campaignId, table.name),
+    index("factions_campaign_lower_status_idx").on(table.campaignId, sql`lower(${table.status})`),
     index("factions_campaign_importance_idx").on(
       table.campaignId,
       table.importance,
@@ -275,6 +278,7 @@ export const relationships = pgTable(
     ),
     index("relationships_from_idx").on(table.fromCharacterId),
     index("relationships_to_idx").on(table.toCharacterId),
+    index("relationships_campaign_created_idx").on(table.campaignId, table.createdAt, table.id),
     check("relationships_not_self", sql`${table.fromCharacterId} <> ${table.toCharacterId}`),
     check("relationships_affinity_check", sql`${table.affinity} between -100 and 100`),
     check("relationships_trust_check", sql`${table.trust} between 0 and 100`),
@@ -327,6 +331,7 @@ export const characterStats = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.characterId, table.statId] }),
+    index("character_stats_stat_value_idx").on(table.statId, table.value),
     check(
       "character_stats_max_value_check",
       sql`${table.maxValue} is null or ${table.maxValue} >= ${table.value}`,
@@ -399,6 +404,8 @@ export const items = pgTable(
   },
   (table) => [
     index("items_campaign_name_idx").on(table.campaignId, table.name),
+    index("items_campaign_lower_type_idx").on(table.campaignId, sql`lower(${table.type})`),
+    index("items_campaign_lower_rarity_idx").on(table.campaignId, sql`lower(${table.rarity})`),
     index("items_image_idx").on(table.imageId),
   ],
 );
@@ -502,9 +509,7 @@ export type Faction = typeof factions.$inferSelect;
 export type Relationship = typeof relationships.$inferSelect;
 export type Event = typeof events.$inferSelect;
 export type Media = typeof media.$inferSelect;
-export type StatDefinition = typeof statDefinitions.$inferSelect;
 export type CharacterStat = typeof characterStats.$inferSelect;
 export type Skill = typeof skills.$inferSelect;
 export type CharacterSkill = typeof characterSkills.$inferSelect;
 export type Item = typeof items.$inferSelect;
-export type InventoryRow = typeof inventory.$inferSelect;

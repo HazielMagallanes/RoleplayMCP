@@ -27,7 +27,7 @@ export function registerSessionRoutes(app: App, options: WebAppOptions): void {
       return apiError(c, 400, "BAD_REQUEST", "A JSON body is required.");
     }
     if (!config.apiToken) return c.json({ ok: true as const });
-    const parsed = z.object({ token: z.string().min(1) }).safeParse(body);
+    const parsed = z.object({ token: z.string().trim().min(1).max(1_024) }).safeParse(body);
     if (!parsed.success) {
       return apiError(c, 400, "BAD_REQUEST", "A JSON body with a token is required.");
     }
@@ -47,6 +47,9 @@ export function registerSessionRoutes(app: App, options: WebAppOptions): void {
   });
 
   app.delete("/api/session", (c) => {
+    if (!isAllowedOrigin(c, config)) {
+      return apiError(c, 403, "FORBIDDEN", "Cross-origin session requests are not allowed.");
+    }
     deleteCookie(c, "roleplay_session", { path: "/" });
     return c.json({ ok: true as const });
   });

@@ -15,13 +15,35 @@ import type { Database } from "../db/client.js";
 import { lockCampaign } from "../db/locks.js";
 import { campaigns, characters, events, factions, items, skills } from "../db/schema.js";
 import { badRequest, conflict, notFound } from "../errors.js";
-import { resolveCampaign } from "../resolvers.js";
+import {
+  resolveCampaign,
+  resolveCampaignRecord,
+  resolveCampaignShell,
+  type ResolvedCampaignShell,
+} from "../resolvers.js";
 import { buildTheme } from "../theme.js";
 import { capRows, slugForCampaign, isUniqueViolation, toIso } from "../utils.js";
 
 export type { CampaignDetail };
 
-function mapSummary(row: typeof campaigns.$inferSelect): CampaignSummary {
+type CampaignSummaryRow = Pick<
+  typeof campaigns.$inferSelect,
+  | "id"
+  | "slug"
+  | "name"
+  | "system"
+  | "genre"
+  | "tone"
+  | "premise"
+  | "worldYear"
+  | "worldDateLabel"
+  | "worldTimeOfDay"
+  | "autoImagesEnabled"
+  | "lastPlayedAt"
+  | "updatedAt"
+>;
+
+function mapSummary(row: CampaignSummaryRow): CampaignSummary {
   return {
     id: row.id,
     slug: row.slug,
@@ -48,7 +70,7 @@ export function toCampaignDetail(row: typeof campaigns.$inferSelect): CampaignDe
   };
 }
 
-export function toCampaignShell(row: typeof campaigns.$inferSelect): CampaignShell {
+export function toCampaignShell(row: ResolvedCampaignShell): CampaignShell {
   return {
     ...mapSummary(row),
     theme: row.theme,
@@ -60,7 +82,7 @@ export async function getCampaignShell(
   campaignRef?: string,
   defaultRef?: string,
 ): Promise<CampaignShell> {
-  return toCampaignShell(await resolveCampaign(db, campaignRef, defaultRef));
+  return toCampaignShell(await resolveCampaignShell(db, campaignRef, defaultRef));
 }
 
 async function uniqueSlug(db: Database, desired: string): Promise<string> {
@@ -120,7 +142,7 @@ export async function getCampaignDetail(
   campaignRef?: string,
   defaultRef?: string,
 ): Promise<CampaignDetail> {
-  return toCampaignDetail(await resolveCampaign(db, campaignRef, defaultRef));
+  return toCampaignDetail(await resolveCampaignRecord(db, campaignRef, defaultRef));
 }
 
 export async function listCampaigns(
@@ -128,7 +150,21 @@ export async function listCampaigns(
   truncated: string[] = [],
 ): Promise<CampaignSummary[]> {
   const rows = await db
-    .select()
+    .select({
+      id: campaigns.id,
+      slug: campaigns.slug,
+      name: campaigns.name,
+      system: campaigns.system,
+      genre: campaigns.genre,
+      tone: campaigns.tone,
+      premise: campaigns.premise,
+      worldYear: campaigns.worldYear,
+      worldDateLabel: campaigns.worldDateLabel,
+      worldTimeOfDay: campaigns.worldTimeOfDay,
+      autoImagesEnabled: campaigns.autoImagesEnabled,
+      lastPlayedAt: campaigns.lastPlayedAt,
+      updatedAt: campaigns.updatedAt,
+    })
     .from(campaigns)
     .orderBy(
       sql`${campaigns.lastPlayedAt} desc nulls last`,

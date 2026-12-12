@@ -23,3 +23,4 @@ superseded rather than rewriting history.
 | [0016](0016-media-prune-grace-and-locking/README.md)                | Accepted                     | Media prune grace period and reference locking                        |
 | [0017](0017-agent-filesystem-and-network-scope/README.md)           | Accepted                     | Roleplay agent filesystem/network permission scope                    |
 | [0018](0018-audit-hardening/README.md)                              | Accepted                     | Nullable updates, serialized theme writes and media key locking       |
+| [0019](0019-audit-hardening-responsive-reads/README.md)             | Accepted                     | Partial stat updates, bounded text, media errors and installer safety |

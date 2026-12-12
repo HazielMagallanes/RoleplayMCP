@@ -1,5 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { campaignDetailSchema, imageEntityTypeSchema, paletteSchema } from "@roleplay/contracts";
+import {
+  campaignDetailSchema,
+  imageEntityTypeSchema,
+  paletteSchema,
+  referenceSchema,
+} from "@roleplay/contracts";
 import {
   removeEntityImage,
   setCampaignTheme,
@@ -79,15 +84,20 @@ export function registerWriteRoutes(app: App, options: WebAppOptions): void {
     if (!parsedType.success) {
       return apiError(c, 400, "BAD_REQUEST", "Unknown image entity type.");
     }
-    const entity = typeof body.entity === "string" ? body.entity : "";
-    const campaign =
-      typeof body.campaign === "string" ? body.campaign : (config.defaultCampaign ?? "");
-    if (!entity) {
+    const parsedEntity = referenceSchema.safeParse(body.entity);
+    if (!parsedEntity.success) {
       return apiError(c, 400, "BAD_REQUEST", "Entity is required.");
     }
-    if (!campaign) {
+    const campaignValue =
+      typeof body.campaign === "string" && body.campaign.trim()
+        ? body.campaign
+        : (config.defaultCampaign ?? "");
+    const parsedCampaign = referenceSchema.safeParse(campaignValue);
+    if (!parsedCampaign.success) {
       return apiError(c, 400, "BAD_REQUEST", "Campaign is required.");
     }
+    const entity = parsedEntity.data;
+    const campaign = parsedCampaign.data;
     const buffer = Buffer.from(await file.arrayBuffer());
     const image = await uploadEntityImage(
       db,
@@ -99,12 +109,17 @@ export function registerWriteRoutes(app: App, options: WebAppOptions): void {
   });
 
   app.delete("/api/campaigns/:campaign/images/:entityType/:entity", async (c) => {
-    const campaign = c.req.param("campaign");
+    const parsedCampaign = referenceSchema.safeParse(c.req.param("campaign"));
+    const parsedEntity = referenceSchema.safeParse(c.req.param("entity"));
+    if (!parsedCampaign.success || !parsedEntity.success) {
+      return apiError(c, 400, "BAD_REQUEST", "Campaign and entity are required.");
+    }
     const parsedType = imageEntityTypeSchema.safeParse(c.req.param("entityType"));
     if (!parsedType.success) {
       return apiError(c, 400, "BAD_REQUEST", "Unknown image entity type.");
     }
-    const entity = c.req.param("entity");
+    const campaign = parsedCampaign.data;
+    const entity = parsedEntity.data;
     await removeEntityImage(
       db,
       { mediaStore, importDir: config.importDir },

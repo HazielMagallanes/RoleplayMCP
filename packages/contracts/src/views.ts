@@ -173,6 +173,7 @@ export const characterPageSchema = z.object({
 export const eventPageSchema = z.object({
   items: z.array(eventSchema),
   nextCursor: z.string().nullable(),
+  truncated: z.array(z.string()).optional(),
 });
 
 export type CharacterPage = z.output<typeof characterPageSchema>;

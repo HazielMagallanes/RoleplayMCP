@@ -12,6 +12,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { ZodError } from "zod";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { apiError, validationMessage } from "./http/errors.js";
+import { RateLimiter } from "./http/rate-limit.js";
 import { checkToken, clientAddress, isAllowedHost, isAllowedOrigin } from "./http/security.js";
 import { PUBLIC_API_PATHS } from "./public-paths.js";
 import { registerRoutes } from "./routes.js";
@@ -110,31 +111,10 @@ export function createWebApp(options: WebAppOptions) {
     await next();
   });
 
-  const MAX_RATE_BUCKETS = 10_000;
-  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-  const pruneRateBuckets = (now: number): void => {
-    for (const [entryKey, entry] of rateBuckets) {
-      if (entry.resetAt <= now) rateBuckets.delete(entryKey);
-    }
-    while (rateBuckets.size >= MAX_RATE_BUCKETS) {
-      const oldest = rateBuckets.keys().next().value;
-      if (!oldest) break;
-      rateBuckets.delete(oldest);
-    }
-  };
+  const rateLimiter = new RateLimiter();
   const allowRequest = (c: Context, bucket: string, limit: number, windowMs: number): boolean => {
     const client = clientAddress(c, config);
-    const key = `${bucket}:${client}`;
-    const now = Date.now();
-    const current = rateBuckets.get(key);
-    if (!current || current.resetAt <= now) {
-      if (rateBuckets.size >= 1000) pruneRateBuckets(now);
-      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return true;
-    }
-    if (current.count >= limit) return false;
-    current.count += 1;
-    return true;
+    return rateLimiter.allow(`${bucket}:${client}`, limit, windowMs);
   };
   const rateLimited = (c: Context, retryAfterSeconds: number) => {
     c.header("retry-after", String(retryAfterSeconds));

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cn, imageSrcSet } from "@/lib/format";
+import { cn, imageThumbSrcSet } from "@/lib/format";
 
 interface IconTileProps {
   icon: string;
@@ -22,7 +22,7 @@ export function IconTile({ icon, imageUrl, alt, className, emojiClassName }: Ico
       {imageUrl && !failed ? (
         <img
           src={imageUrl}
-          srcSet={imageSrcSet(imageUrl)}
+          srcSet={imageThumbSrcSet(imageUrl)}
           sizes="96px"
           alt={alt}
           loading="lazy"

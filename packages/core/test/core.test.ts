@@ -809,6 +809,51 @@ describe("factions", () => {
 });
 
 describe("stat definitions", () => {
+  it("preserves omitted fields when updating an existing definition", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    await defineStats(db, [
+      {
+        campaign: campaign.id,
+        key: "hp",
+        name: "Health",
+        description: "Physical resilience.",
+        category: "Vitals",
+        minValue: 0,
+        maxValue: 20,
+        defaultValue: 18,
+        sortOrder: 3,
+      },
+    ]);
+
+    const [updated] = await defineStats(db, [
+      { campaign: campaign.id, key: "hp", name: "Health", maxValue: 25 },
+    ]);
+    expect(updated).toMatchObject({
+      key: "hp",
+      name: "Health",
+      description: "Physical resilience.",
+      category: "Vitals",
+      minValue: 0,
+      maxValue: 25,
+      defaultValue: 18,
+      sortOrder: 3,
+    });
+  });
+
+  it("rejects a batch that references different campaigns", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    const other = await createCampaign(db, { name: "Other Crown" });
+
+    await expect(
+      defineStats(db, [
+        { campaign: campaign.id, key: "hp", name: "Health" },
+        { campaign: other.id, key: "mana", name: "Mana" },
+      ]),
+    ).rejects.toThrow(/same campaign/i);
+  });
+
   it("rejects a range change that would strand existing values", async () => {
     const db = testDb.handle.db;
     const campaign = await campaignFixture();
@@ -1180,6 +1225,29 @@ describe("media", () => {
     await store.put("portrait/ff/orphan/full.webp", Buffer.from("orphan"));
     await pruneOrphanedMedia(db, store, { graceMs: 0 });
     expect(await store.exists("portrait/ff/orphan/full.webp")).toBe(false);
+  });
+
+  it("counts a pruned media row once, not once per directory", async () => {
+    const db = testDb.handle.db;
+    const store = new LocalMediaStore(mediaDir);
+    const [row] = await db
+      .insert(media)
+      .values({
+        sha256: "d".repeat(64),
+        storageKey: "portrait/dd/prune-count",
+        kind: "portrait",
+        origin: "upload",
+        mimeType: "image/webp",
+        width: 10,
+        height: 10,
+        byteSize: 100,
+        variants: {},
+      })
+      .returning({ id: media.id });
+    expect(row).toBeDefined();
+
+    const removed = await pruneOrphanedMedia(db, store, { graceMs: 0 });
+    expect(removed).toBe(1);
   });
 
   it("does not treat a future mtime as grace when grace is disabled", async () => {

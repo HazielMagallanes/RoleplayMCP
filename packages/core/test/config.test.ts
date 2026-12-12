@@ -27,6 +27,13 @@ describe("config", () => {
     expect(config.apiToken).toBe("secret");
   });
 
+  it("trims the API token and treats blank values as unset", () => {
+    expect(loadConfig({ ROLEPLAY_API_TOKEN: "  secret  " } as NodeJS.ProcessEnv).apiToken).toBe(
+      "secret",
+    );
+    expect(loadConfig({ ROLEPLAY_API_TOKEN: "   " } as NodeJS.ProcessEnv).apiToken).toBeUndefined();
+  });
+
   it("requires an explicit opt-in for an unauthenticated wildcard bind", () => {
     expect(() => loadConfig({ ROLEPLAY_WEB_HOST: "0.0.0.0" } as NodeJS.ProcessEnv)).toThrow(
       /ROLEPLAY_ALLOW_INSECURE_WILDCARD/,

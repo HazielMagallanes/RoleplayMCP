@@ -6,7 +6,7 @@ import type {
   WorldSection,
 } from "@roleplay/contracts";
 import type { Database } from "../db/client.js";
-import { resolveCampaign } from "../resolvers.js";
+import { resolveCampaignRecord } from "../resolvers.js";
 import {
   campaignCounts,
   getCampaignDetail,
@@ -22,6 +22,11 @@ import {
 import { getLatestTurn, getRecentEvents } from "./events.js";
 import { listFactionPage } from "./factions.js";
 import { listWorldSectionsForCampaign } from "./world.js";
+import { previewText } from "../utils.js";
+
+const CONTEXT_TEXT_CHARS = 1_000;
+const CONTEXT_RELATIONSHIP_ROWS = 1_000;
+const CONTEXT_CHILD_ROWS = 500;
 
 export interface CampaignContext {
   campaign: CampaignDetail;
@@ -55,14 +60,29 @@ export async function getCampaignContext(
   defaultRef?: string,
   options: ContextOptions = {},
 ): Promise<CampaignContext> {
-  const campaign = toCampaignDetail(await resolveCampaign(db, campaignRef, defaultRef));
+  const campaign = toCampaignDetail(await resolveCampaignRecord(db, campaignRef, defaultRef));
   const truncated: string[] = [];
-  const [sections, counts, recentEvents, latestTurn] = await Promise.all([
+  const note = (name: string): void => {
+    if (!truncated.includes(name)) truncated.push(name);
+  };
+  const previewEvent = (event: EventRecord): EventRecord => {
+    const details = previewText(event.details, CONTEXT_TEXT_CHARS);
+    if (details !== event.details) note("eventDetails");
+    return { ...event, details };
+  };
+  const [sectionRows, counts, recentEventRows, latestTurnRow] = await Promise.all([
     listWorldSectionsForCampaign(db, campaign.id, 200, truncated),
     campaignCounts(db, campaign.id),
     getRecentEvents(db, campaign.id, options.recentEvents ?? 10, false),
     options.includeLatestTurn === false ? Promise.resolve(null) : getLatestTurn(db, campaign.id),
   ]);
+  const sections = sectionRows.map((section) => {
+    const content = previewText(section.content, CONTEXT_TEXT_CHARS) ?? section.content;
+    if (content !== section.content) note("worldSectionContent");
+    return { ...section, content };
+  });
+  const recentEvents = recentEventRows.map(previewEvent);
+  const latestTurn = latestTurnRow ? previewEvent(latestTurnRow) : null;
 
   const pcsPage =
     options.includePcs === false
@@ -73,7 +93,15 @@ export async function getCampaignContext(
     campaign.id,
     pcsPage.items.map((pc) => pc.id),
     truncated,
+    {
+      maxTextChars: CONTEXT_TEXT_CHARS,
+      maxRelationshipRows: CONTEXT_RELATIONSHIP_ROWS,
+      maxChildRows: CONTEXT_CHILD_ROWS,
+    },
   );
+  if ("nextCursor" in pcsPage && pcsPage.nextCursor) {
+    truncated.push("playerCharacters");
+  }
 
   let keyNpcs: CharacterSummary[] = [];
   if (options.includeKeyNpcs !== false) {
@@ -117,7 +145,7 @@ export async function getCampaignOverview(
   // section for agents, which is unnecessary payload for the UI.
   const campaign = await getCampaignDetail(db, campaignRef, defaultRef);
   const truncated: string[] = [];
-  const [sections, counts, recentEvents, pcsPage] = await Promise.all([
+  const [sectionRows, counts, recentEventRows, pcsPage] = await Promise.all([
     listWorldSectionsForCampaign(db, campaign.id, OVERVIEW_SECTION_LIMIT, truncated),
     campaignCounts(db, campaign.id),
     getRecentEvents(db, campaign.id, 4, false),
@@ -132,6 +160,20 @@ export async function getCampaignOverview(
     listFactionPage(db, { campaignId: campaign.id, limit: 10, sort: "importance" }, defaultRef),
   ]);
   if (pcsPage.nextCursor) truncated.push("playerCharacters");
+  const sections = sectionRows.map((section) => {
+    const content = previewText(section.content, 4_000) ?? section.content;
+    if (content !== section.content && !truncated.includes("worldSectionContent")) {
+      truncated.push("worldSectionContent");
+    }
+    return { ...section, content };
+  });
+  const recentEvents = recentEventRows.map((event) => {
+    const details = previewText(event.details, 4_000);
+    if (details !== event.details && !truncated.includes("eventDetails")) {
+      truncated.push("eventDetails");
+    }
+    return { ...event, details };
+  });
 
   return {
     campaign,

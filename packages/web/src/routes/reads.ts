@@ -11,6 +11,7 @@ import {
   factionPageSchema,
   itemPageSchema,
   MAX_SEARCH_QUERY_LENGTH,
+  referenceSchema,
   skillPageSchema,
   worldSectionSchema,
 } from "@roleplay/contracts";
@@ -59,7 +60,7 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}",
     tags: ["campaigns"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
     },
     responses: {
       200: json(campaignOverviewSchema),
@@ -76,7 +77,7 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/meta",
     tags: ["campaigns"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
     },
     responses: {
       200: json(campaignShellSchema),
@@ -93,10 +94,10 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/characters",
     tags: ["characters"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
       query: z.object({
         role: z.enum(["pc", "npc"]).optional(),
-        status: z.string().optional(),
+        status: z.string().trim().max(40).optional(),
         q: z.string().max(MAX_SEARCH_QUERY_LENGTH).optional(),
         limit: z.coerce.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
@@ -129,7 +130,7 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/characters/{character}",
     tags: ["characters"],
     request: {
-      params: z.object({ campaign: z.string(), character: z.string() }),
+      params: z.object({ campaign: referenceSchema, character: referenceSchema }),
     },
     responses: {
       200: json(z.object({ character: characterDetailSchema })),
@@ -147,11 +148,11 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/items",
     tags: ["items"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
       query: z.object({
         q: z.string().max(MAX_SEARCH_QUERY_LENGTH).optional(),
-        type: z.string().optional(),
-        rarity: z.string().optional(),
+        type: z.string().trim().max(80).optional(),
+        rarity: z.string().trim().max(40).optional(),
         limit: z.coerce.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
@@ -172,7 +173,7 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/skills",
     tags: ["skills"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
       query: z.object({
         limit: z.coerce.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
@@ -194,10 +195,10 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/factions",
     tags: ["factions"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
       query: z.object({
         q: z.string().max(MAX_SEARCH_QUERY_LENGTH).optional(),
-        status: z.string().optional(),
+        status: z.string().trim().max(40).optional(),
         limit: z.coerce.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
@@ -218,7 +219,7 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/factions/{faction}",
     tags: ["factions"],
     request: {
-      params: z.object({ campaign: z.string(), faction: z.string() }),
+      params: z.object({ campaign: referenceSchema, faction: referenceSchema }),
     },
     responses: {
       200: json(z.object({ faction: factionDetailSchema, events: z.array(eventSchema) })),
@@ -237,10 +238,10 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/events",
     tags: ["events"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
       query: z.object({
-        character: z.string().optional(),
-        faction: z.string().optional(),
+        character: referenceSchema.optional(),
+        faction: referenceSchema.optional(),
         kind: z.enum(["turn", "scene", "milestone", "session"]).optional(),
         q: z.string().max(MAX_SEARCH_QUERY_LENGTH).optional(),
         includeTurns: z
@@ -280,7 +281,7 @@ export function registerReadRoutes(app: App, options: WebAppOptions): void {
     path: "/api/campaigns/{campaign}/world",
     tags: ["world"],
     request: {
-      params: z.object({ campaign: z.string() }),
+      params: z.object({ campaign: referenceSchema }),
     },
     responses: {
       200: json(

@@ -60,5 +60,4 @@ export const characterSummarySchema = z.object({
 
 export type CharacterCreateInput = z.input<typeof characterCreateInputSchema>;
 export type CharacterUpdateInput = z.input<typeof characterUpdateInputSchema>;
-export type CharacterRole = z.output<typeof characterRoleSchema>;
 export type CharacterSummary = z.output<typeof characterSummarySchema>;

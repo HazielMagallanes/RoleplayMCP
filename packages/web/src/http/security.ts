@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { getCookie } from "hono/cookie";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -6,9 +6,10 @@ import type { Context } from "hono";
 import type { AppConfig } from "@roleplay/core";
 
 export function safeEqual(left: string, right: string): boolean {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-  if (a.length !== b.length) return false;
+  // Compare fixed-size digests so the comparison time does not reveal the
+  // configured token length.
+  const a = createHash("sha256").update(left).digest();
+  const b = createHash("sha256").update(right).digest();
   return timingSafeEqual(a, b);
 }
 

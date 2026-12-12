@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "jsonc-parser";
@@ -9,6 +9,7 @@ import {
   detectConfigDir,
   isOpenCodeRunning,
   planConfigUpdate,
+  resolveConfigDir,
   resolveStateDir,
   ROLEPLAY_PLUGIN_PACKAGE,
 } from "./installer.js";
@@ -230,12 +231,22 @@ describe("OpenCode environment detection", () => {
     ).toBe(join("/home/test/.state-custom", "opencode"));
   });
 
+  it("resolves explicit configuration directories", () => {
+    expect(resolveConfigDir("/tmp/opencode-config")).toBe(join("/tmp", "opencode-config"));
+  });
+
   it("detects a live service from the state file and PID, not a stale URL", async () => {
     const stateDir = await tempConfigDir();
     const serviceFile = join(stateDir, "service.json");
     await writeFile(serviceFile, JSON.stringify({ pid: 4242, url: "http://stale.example" }));
     expect(isOpenCodeRunning({ stateDir, isPidRunning: (pid) => pid === 4242 })).toBe(true);
     expect(isOpenCodeRunning({ stateDir, isPidRunning: () => false })).toBe(false);
+  });
+
+  it("uses the process check by default", async () => {
+    const stateDir = await tempConfigDir();
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: process.pid }), "utf8");
+    expect(isOpenCodeRunning({ stateDir })).toBe(true);
   });
 
   it("treats missing or malformed service state as stopped", async () => {
@@ -299,6 +310,37 @@ describe("OpenCode roleplay installation", () => {
     await expect(stat(`${configFile}.tmp-${process.pid}`)).rejects.toThrow();
   });
 
+  it("preserves the config file mode", async () => {
+    const configDir = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, configWith(), { encoding: "utf8", mode: 0o600 });
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile });
+
+    await applyInstallPlan(plan, {
+      isRunning: () => false,
+      timestamp: "20261209000005",
+    });
+    expect((await stat(configFile)).mode & 0o777).toBe(0o600);
+  });
+
+  it("keeps a symlinked config linked", async () => {
+    const configDir = await tempConfigDir();
+    const dotfiles = await tempConfigDir();
+    const target = join(dotfiles, "opencode.jsonc");
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(target, configWith(), "utf8");
+    await symlink(target, configFile);
+
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile });
+    await applyInstallPlan(plan, {
+      isRunning: () => false,
+      timestamp: "20261209000006",
+    });
+
+    expect((await lstat(configFile)).isSymbolicLink()).toBe(true);
+    expect(parse(await readFile(target, "utf8")).mcp.servers.roleplay).toBeDefined();
+  });
+
   it("leaves the config unchanged when a copy fails", async () => {
     const configDir = await tempConfigDir();
     const missingRepo = await tempConfigDir();
@@ -315,6 +357,27 @@ describe("OpenCode roleplay installation", () => {
       applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000004" }),
     ).rejects.toThrow();
     expect(await readFile(configFile, "utf8")).toBe(original);
+  });
+
+  it("restores stale paths when a later copy fails", async () => {
+    const configDir = await tempConfigDir();
+    const missingRepo = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    const pluginDir = join(configDir, "plugins", "roleplay-enforcer");
+    await writeFile(configFile, configWith(), "utf8");
+    await mkdir(pluginDir, { recursive: true });
+    await writeFile(join(pluginDir, "index.ts"), "// old plugin", "utf8");
+
+    const plan = await buildInstallPlan({
+      repoRoot: missingRepo,
+      configDir,
+      configFile,
+    });
+    await expect(
+      applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000007" }),
+    ).rejects.toThrow();
+
+    expect(await readFile(join(pluginDir, "index.ts"), "utf8")).toBe("// old plugin");
   });
 
   it("uninstalls only the roleplay files and config entries", async () => {

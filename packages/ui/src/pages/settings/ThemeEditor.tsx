@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Check, Palette, Save } from "lucide-react";
@@ -39,14 +39,23 @@ export function ThemeEditor({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
+  const savedTimer = useRef<number | undefined>(undefined);
   const setTheme = onThemeChange;
+
+  useEffect(
+    () => () => {
+      if (savedTimer.current !== undefined) window.clearTimeout(savedTimer.current);
+    },
+    [],
+  );
 
   const themeMutation = useMutation({
     mutationFn: () => updateTheme(campaign, theme),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["campaign", campaign] });
       setSaved(true);
-      window.setTimeout(() => setSaved(false), 2500);
+      if (savedTimer.current !== undefined) window.clearTimeout(savedTimer.current);
+      savedTimer.current = window.setTimeout(() => setSaved(false), 2500);
     },
   });
 

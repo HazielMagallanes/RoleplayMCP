@@ -10,7 +10,31 @@ export interface ResolvedEntity {
   name: string;
 }
 
-export type ResolvedCampaign = typeof campaigns.$inferSelect;
+export type ResolvedCampaign = Pick<typeof campaigns.$inferSelect, "id" | "name" | "slug">;
+export type ResolvedCampaignRecord = typeof campaigns.$inferSelect;
+export type ResolvedCampaignShell = Pick<
+  typeof campaigns.$inferSelect,
+  | "id"
+  | "slug"
+  | "name"
+  | "system"
+  | "genre"
+  | "tone"
+  | "premise"
+  | "worldYear"
+  | "worldDateLabel"
+  | "worldTimeOfDay"
+  | "autoImagesEnabled"
+  | "lastPlayedAt"
+  | "updatedAt"
+  | "theme"
+>;
+
+const campaignRefColumns = {
+  id: campaigns.id,
+  name: campaigns.name,
+  slug: campaigns.slug,
+};
 
 export async function resolveCampaign(
   db: Executor,
@@ -20,12 +44,16 @@ export async function resolveCampaign(
   const requested = ref?.trim() || defaultRef?.trim();
   if (requested) {
     if (isUuid(requested)) {
-      const [byId] = await db.select().from(campaigns).where(eq(campaigns.id, requested)).limit(1);
+      const [byId] = await db
+        .select(campaignRefColumns)
+        .from(campaigns)
+        .where(eq(campaigns.id, requested))
+        .limit(1);
       if (byId) return byId;
     }
     const needle = requested.toLowerCase();
     const matches = await db
-      .select()
+      .select(campaignRefColumns)
       .from(campaigns)
       .where(
         or(sql`lower(${campaigns.slug}) = ${needle}`, sql`lower(${campaigns.name}) = ${needle}`),
@@ -41,7 +69,7 @@ export async function resolveCampaign(
     throw notFound("Campaign", requested);
   }
 
-  const rows = await db.select().from(campaigns);
+  const rows = await db.select(campaignRefColumns).from(campaigns);
   if (rows.length === 0) {
     throw notFound("Campaign", "the active campaign");
   }
@@ -51,6 +79,47 @@ export async function resolveCampaign(
     "the active campaign",
     rows.map((row) => ({ id: row.id, name: `${row.name} (${row.slug})` })),
   );
+}
+
+export async function resolveCampaignRecord(
+  db: Executor,
+  ref?: string,
+  defaultRef?: string,
+): Promise<ResolvedCampaignRecord> {
+  const resolved = await resolveCampaign(db, ref, defaultRef);
+  const [row] = await db.select().from(campaigns).where(eq(campaigns.id, resolved.id)).limit(1);
+  if (!row) throw notFound("Campaign", resolved.id);
+  return row;
+}
+
+export async function resolveCampaignShell(
+  db: Executor,
+  ref?: string,
+  defaultRef?: string,
+): Promise<ResolvedCampaignShell> {
+  const resolved = await resolveCampaign(db, ref, defaultRef);
+  const [row] = await db
+    .select({
+      id: campaigns.id,
+      slug: campaigns.slug,
+      name: campaigns.name,
+      system: campaigns.system,
+      genre: campaigns.genre,
+      tone: campaigns.tone,
+      premise: campaigns.premise,
+      worldYear: campaigns.worldYear,
+      worldDateLabel: campaigns.worldDateLabel,
+      worldTimeOfDay: campaigns.worldTimeOfDay,
+      autoImagesEnabled: campaigns.autoImagesEnabled,
+      lastPlayedAt: campaigns.lastPlayedAt,
+      updatedAt: campaigns.updatedAt,
+      theme: campaigns.theme,
+    })
+    .from(campaigns)
+    .where(eq(campaigns.id, resolved.id))
+    .limit(1);
+  if (!row) throw notFound("Campaign", resolved.id);
+  return row;
 }
 
 function candidatesFor(rows: { id: string; name: string }[]): Candidate[] {

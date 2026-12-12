@@ -20,7 +20,13 @@ import { badRequest, notFound } from "../errors.js";
 import { toImageAttribution } from "./media.js";
 import { mediaUrl } from "../media/urls.js";
 import { resolveCampaign, resolveCharacter, resolveItem } from "../resolvers.js";
-import { capRows, decodeKeysetCursor, encodeKeysetCursor } from "../utils.js";
+import {
+  capRows,
+  containsPattern,
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+  previewText,
+} from "../utils.js";
 
 export type { ItemView };
 
@@ -93,6 +99,7 @@ export async function getItemViews(
   db: Database,
   campaignId: string,
   itemIds?: string[],
+  options: { maxTextChars?: number } = {},
 ): Promise<ItemView[]> {
   const conditions = [eq(items.campaignId, campaignId)];
   if (itemIds) {
@@ -109,7 +116,7 @@ export async function getItemViews(
   const imageIds = rows
     .map((row) => row.imageId)
     .filter((imageId): imageId is string => Boolean(imageId));
-  const [holderRows, imageRows] = await Promise.all([
+  const [holderRowsRaw, imageRows] = await Promise.all([
     db
       .select({
         itemId: inventory.itemId,
@@ -126,34 +133,47 @@ export async function getItemViews(
           rows.map((row) => row.id),
         ),
       )
-      .limit(5000),
+      .orderBy(asc(characters.name), asc(inventory.itemId))
+      .limit(5001),
     imageIds.length > 0
       ? db.select().from(media).where(inArray(media.id, imageIds))
       : Promise.resolve([]),
   ]);
   const imageById = new Map(imageRows.map((row) => [row.id, row]));
-  const truncated = holderRows.length >= 5000 ? ["holders"] : [];
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    icon: row.icon,
-    type: row.type,
-    rarity: row.rarity,
-    description: row.description,
-    lore: row.lore,
-    modifiers: row.modifiers,
-    imageUrl: mediaUrl(row.imageId, "card"),
-    imageAttribution: toImageAttribution(row.imageId ? imageById.get(row.imageId) : undefined),
-    holders: holderRows
-      .filter((holder) => holder.itemId === row.id)
-      .map((holder) => ({
-        characterId: holder.characterId,
-        characterName: holder.characterName,
-        quantity: holder.quantity,
-        equipped: holder.equipped,
-      })),
-    ...(truncated.length > 0 ? { truncated } : {}),
-  }));
+  const holderRows = holderRowsRaw.slice(0, 5000);
+  const holderTruncated = holderRowsRaw.length > 5000;
+  return rows.map((row) => {
+    const truncated: string[] = holderTruncated ? ["holders"] : [];
+    const description =
+      options.maxTextChars === undefined
+        ? row.description
+        : previewText(row.description, options.maxTextChars);
+    const lore =
+      options.maxTextChars === undefined ? row.lore : previewText(row.lore, options.maxTextChars);
+    if (description !== row.description) truncated.push("description");
+    if (lore !== row.lore) truncated.push("lore");
+    return {
+      id: row.id,
+      name: row.name,
+      icon: row.icon,
+      type: row.type,
+      rarity: row.rarity,
+      description,
+      lore,
+      modifiers: row.modifiers,
+      imageUrl: mediaUrl(row.imageId, "card"),
+      imageAttribution: toImageAttribution(row.imageId ? imageById.get(row.imageId) : undefined),
+      holders: holderRows
+        .filter((holder) => holder.itemId === row.id)
+        .map((holder) => ({
+          characterId: holder.characterId,
+          characterName: holder.characterName,
+          quantity: holder.quantity,
+          equipped: holder.equipped,
+        })),
+      ...(truncated.length > 0 ? { truncated } : {}),
+    };
+  });
 }
 
 export interface ItemListInput {
@@ -174,11 +194,15 @@ export async function listItemPage(
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   const conditions = [eq(items.campaignId, campaign.id)];
   if (input.q?.trim()) {
-    const needle = `%${input.q.trim()}%`;
+    const needle = containsPattern(input.q.trim());
     conditions.push(or(ilike(items.name, needle), ilike(items.description, needle))!);
   }
-  if (input.type?.trim()) conditions.push(eq(items.type, input.type.trim()));
-  if (input.rarity?.trim()) conditions.push(eq(items.rarity, input.rarity.trim()));
+  if (input.type?.trim()) {
+    conditions.push(sql`lower(${items.type}) = ${input.type.trim().toLowerCase()}`);
+  }
+  if (input.rarity?.trim()) {
+    conditions.push(sql`lower(${items.rarity}) = ${input.rarity.trim().toLowerCase()}`);
+  }
   const cursor = input.cursor ? decodeKeysetCursor(input.cursor) : null;
   if (input.cursor && !cursor) throw badRequest("Invalid cursor.");
   if (cursor) {
@@ -198,6 +222,7 @@ export async function listItemPage(
     db,
     campaign.id,
     pageRows.map((row) => row.id),
+    { maxTextChars: 4_000 },
   );
   const last = pageRows.at(-1);
   return {

@@ -30,7 +30,10 @@ collections are bounded separately. A malformed cursor is a `400 BAD_REQUEST`
 character, event and relationship lists have the shape `{ items, nextCursor }`
 (or `{ relationships, nextCursor }` for MCP). Detail sheets and the overview cap
 large child collections and include an additive `truncated: string[]` naming the
-capped collections when applicable. `GET /api/campaigns/:campaign/meta` returns
+capped collections when applicable. Event pages may also report `truncated`
+when long details were previewed. Context, event, item, skill and overview read
+models preview long prose; detail and update responses keep the full text.
+`GET /api/campaigns/:campaign/meta` returns
 a shell without the long description/story fields; the overview returns
 character summaries plus a short world-section preview.
 
@@ -45,7 +48,8 @@ character summaries plus a short world-section preview.
 
 Image uploads are allowed for PCs; agent-side `image_attach` is not. Uploads are
 re-encoded to WebP, max 20 MB, and media storage is capped globally at 512 MB.
-SVG and PDF inputs are rejected.
+SVG and PDF inputs are rejected. Campaign and entity references are capped at
+200 characters; session tokens are capped at 1,024 characters.
 
 Partial updates accept `null` to clear long-text fields (campaign premise,
 description and story, character bio sections and relationship notes). Omitting

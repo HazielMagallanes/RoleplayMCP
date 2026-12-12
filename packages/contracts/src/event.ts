@@ -56,5 +56,4 @@ export const eventSchema = z.object({
 
 export type EventRecordInput = z.input<typeof eventRecordInputSchema>;
 export type EventUpdateInput = z.input<typeof eventUpdateInputSchema>;
-export type EventKind = z.output<typeof eventKindSchema>;
 export type EventRecord = z.output<typeof eventSchema>;

@@ -10,6 +10,9 @@ export function TruncatedNotice({
 }) {
   const { t } = useTranslation();
   if (!collections || collections.length === 0) return null;
+  const labels = collections.map((collection) =>
+    t(`common.collectionNames.${collection}`, { defaultValue: collection }),
+  );
   return (
     <p
       role="status"
@@ -18,7 +21,7 @@ export function TruncatedNotice({
         className,
       )}
     >
-      {t("common.truncated", { collections: collections.join(", ") })}
+      {t("common.truncated", { collections: labels.join(", ") })}
     </p>
   );
 }

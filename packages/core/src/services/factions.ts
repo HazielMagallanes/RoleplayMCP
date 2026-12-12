@@ -39,7 +39,14 @@ import {
 } from "../resolvers.js";
 import { listEvents } from "./events.js";
 import { toImageAttribution } from "./media.js";
-import { decodeKeysetCursor, encodeKeysetCursor, capRows, isUuid, toIso } from "../utils.js";
+import {
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+  capRows,
+  containsPattern,
+  isUuid,
+  toIso,
+} from "../utils.js";
 
 export type FactionMemberView = FactionMember;
 export type FactionRelationView = FactionRelation;
@@ -232,7 +239,7 @@ export async function listFactionPage(
     conditions.push(sql`lower(${factions.status}) = ${input.status.trim().toLowerCase()}`);
   }
   if (input.q?.trim()) {
-    const needle = `%${input.q.trim()}%`;
+    const needle = containsPattern(input.q.trim());
     conditions.push(
       or(
         ilike(factions.name, needle),
@@ -457,6 +464,7 @@ export async function getFactionEvents(
     campaignId,
     factionId,
     includeTurns: false,
+    fullDetails: true,
     limit,
   });
   return page.items;

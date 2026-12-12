@@ -34,9 +34,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { failed: true };
   }
 
-  override componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Rendering failures are surfaced to the user; detailed diagnostics stay
-    // out of the browser console to avoid leaking campaign content.
+  override componentDidCatch(error: Error, _info: ErrorInfo): void {
+    // Keep diagnostics out of the browser console to avoid leaking campaign
+    // content, but leave a sanitized marker for support.
+    console.error("[roleplay] render error", error.name);
   }
 
   override render(): ReactNode {

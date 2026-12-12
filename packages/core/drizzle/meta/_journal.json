@@ -64,6 +64,13 @@
       "when": 1796955215749,
       "tag": "0008_skinny_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797106774899,
+      "tag": "0009_rich_venus",
+      "breakpoints": true
     }
   ]
 }

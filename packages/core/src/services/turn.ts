@@ -35,6 +35,7 @@ import {
   resolveSkill,
   type ResolvedEntity,
 } from "../resolvers.js";
+import { resolveStatChange } from "../stat-rules.js";
 import {
   assertNever,
   clamp,
@@ -174,60 +175,21 @@ async function applyChange(
           ),
         )
         .limit(1);
-      const base = current?.value ?? definition.defaultValue;
-      if (
-        change.maxValue !== undefined &&
-        change.maxValue !== null &&
-        (change.maxValue < definition.minValue || change.maxValue > definition.maxValue)
-      ) {
-        throw badRequest(
-          `Stat "${change.key}" maxValue must be within ${definition.minValue}..${definition.maxValue}.`,
-        );
-      }
-      const effectiveMax =
-        change.maxValue !== undefined
-          ? (change.maxValue ?? definition.maxValue)
-          : (current?.maxValue ?? definition.maxValue);
-      const requested = change.value ?? base + (change.delta ?? 0);
-      if (
-        change.maxValue !== undefined &&
-        change.maxValue !== null &&
-        change.maxValue < requested
-      ) {
-        throw badRequest(`Stat "${change.key}" maxValue cannot be below its value.`);
-      }
-      const next = clamp(
-        requested,
-        definition.minValue,
-        Math.min(definition.maxValue, effectiveMax),
-      );
-      if (next < definition.minValue || next > definition.maxValue) {
-        throw badRequest(
-          `Stat "${change.key}" value ${next} is outside ${definition.minValue}..${definition.maxValue}.`,
-        );
-      }
-      const storedMax =
-        change.maxValue !== undefined
-          ? change.maxValue
-          : current?.maxValue !== undefined && current.maxValue !== null
-            ? Math.min(definition.maxValue, Math.max(definition.minValue, current.maxValue, next))
-            : null;
+      const resolved = resolveStatChange(change.key, definition, current, change);
       await tx
         .insert(characterStats)
         .values({
           characterId: character.id,
           statId: definition.id,
-          value: next,
-          maxValue: storedMax,
+          value: resolved.value,
+          maxValue: resolved.maxValue,
           notes: change.notes ?? current?.notes ?? null,
         })
         .onConflictDoUpdate({
           target: [characterStats.characterId, characterStats.statId],
           set: {
-            value: next,
-            ...(change.maxValue !== undefined || storedMax !== (current?.maxValue ?? null)
-              ? { maxValue: storedMax }
-              : {}),
+            value: resolved.value,
+            ...(resolved.writeMaxValue ? { maxValue: resolved.maxValue } : {}),
             ...(change.notes !== undefined ? { notes: change.notes } : {}),
             updatedAt: now,
           },

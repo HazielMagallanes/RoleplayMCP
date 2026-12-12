@@ -77,11 +77,11 @@ Without a session id, identical payloads are deduplicated for five minutes; pass
 
 ## Stats
 
-| Tool           | Purpose                                              |
-| -------------- | ---------------------------------------------------- |
-| `stats_define` | Define/update stat keys, names, ranges and defaults  |
-| `stats_set`    | Set absolute character values/max values; idempotent |
-| `stats_adjust` | Apply clamped deltas (damage, healing, resources)    |
+| Tool           | Purpose                                                                  |
+| -------------- | ------------------------------------------------------------------------ |
+| `stats_define` | Define stats; omitted range/default/order fields are preserved on update |
+| `stats_set`    | Set absolute character values/max values; idempotent                     |
+| `stats_adjust` | Apply clamped deltas (damage, healing, resources)                        |
 
 ## Skills
 
@@ -146,10 +146,12 @@ per-tool `outputSchema`, so clients can discover and validate the result fields.
 Read tools are bounded: list tools use `limit`/`cursor`, and detail sheets cap
 large child collections (200 relationships, 500 members/reputations/inventory
 entries and 200 world sections) so one response cannot grow without limit.
-Detail, context and world responses expose an additive `truncated: string[]`
-when a collection was shortened; use `character_get`, `faction_get`, `world_get`
-or paginated lists for depth. Errors are actionable and include candidate
-names/IDs when resolution is ambiguous.
+`campaign_context`, event pages, item/skill lists and the overview also preview
+long prose (for example `eventDetails`, `characterText`,
+`worldSectionContent`, `description` and `lore`) and add the field name to
+`truncated`. Detail and update tools keep the full text. Use `character_get`,
+`faction_get`, `world_get` or paginated lists for depth. Errors are actionable
+and include candidate names/IDs when resolution is ambiguous.
 
 Logs go to stderr (stdout stays clean for stdio JSON-RPC) and never contain
 campaign prose.

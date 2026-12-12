@@ -13,7 +13,8 @@ import { lockCampaign } from "../db/locks.js";
 import { characterStats, characters, statDefinitions } from "../db/schema.js";
 import { badRequest, notFound } from "../errors.js";
 import { resolveCampaign, resolveCharacter } from "../resolvers.js";
-import { capRows, clamp } from "../utils.js";
+import { resolveStatChange } from "../stat-rules.js";
+import { capRows } from "../utils.js";
 
 export interface StatDefinitionView {
   id: string;
@@ -34,18 +35,18 @@ export async function defineStats(
 ): Promise<StatDefinitionView[]> {
   if (inputs.length === 0) throw badRequest("Provide at least one stat definition.");
   const parsed = inputs.map((input) => statDefinitionInputSchema.parse(input));
-  const campaign = await resolveCampaign(db, parsed[0]?.campaign, defaultRef);
-  for (const definition of parsed) {
-    if (definition.minValue > definition.maxValue) {
-      throw badRequest(`Stat "${definition.key}" has minValue greater than maxValue.`);
-    }
-    if (
-      definition.defaultValue < definition.minValue ||
-      definition.defaultValue > definition.maxValue
-    ) {
-      throw badRequest(`Stat "${definition.key}" has a default value outside its range.`);
-    }
+  const campaignRefs = [
+    ...new Set(
+      parsed.map((definition) => definition.campaign).filter((ref): ref is string => Boolean(ref)),
+    ),
+  ];
+  const resolvedCampaigns = await Promise.all(
+    campaignRefs.map((ref) => resolveCampaign(db, ref, defaultRef)),
+  );
+  if (new Set(resolvedCampaigns.map((resolved) => resolved.id)).size > 1) {
+    throw badRequest("All stat definitions in one batch must belong to the same campaign.");
   }
+  const campaign = resolvedCampaigns[0] ?? (await resolveCampaign(db, undefined, defaultRef));
 
   return db.transaction(async (tx) => {
     // Range validation and character-value repair must not race a concurrent
@@ -60,38 +61,41 @@ export async function defineStats(
     const results: StatDefinitionView[] = [];
     for (const definition of parsed) {
       const existing = existingByKey.get(definition.key);
-      if (
-        existing &&
-        (existing.minValue !== definition.minValue || existing.maxValue !== definition.maxValue)
-      ) {
+      const minValue = definition.minValue ?? existing?.minValue ?? 0;
+      const maxValue = definition.maxValue ?? existing?.maxValue ?? 100;
+      const defaultValue = definition.defaultValue ?? existing?.defaultValue ?? 0;
+      const sortOrder = definition.sortOrder ?? existing?.sortOrder ?? 0;
+
+      if (minValue > maxValue) {
+        throw badRequest(`Stat "${definition.key}" has minValue greater than maxValue.`);
+      }
+      if (defaultValue < minValue || defaultValue > maxValue) {
+        throw badRequest(`Stat "${definition.key}" has a default value outside its range.`);
+      }
+
+      if (existing && (existing.minValue !== minValue || existing.maxValue !== maxValue)) {
         const [outside] = await tx
           .select({ characterId: characterStats.characterId })
           .from(characterStats)
           .where(
             and(
               eq(characterStats.statId, existing.id),
-              or(
-                lt(characterStats.value, definition.minValue),
-                gt(characterStats.value, definition.maxValue),
-              ),
+              or(lt(characterStats.value, minValue), gt(characterStats.value, maxValue)),
             ),
           )
           .limit(1);
         if (outside) {
           throw badRequest(
-            `Stat "${definition.key}" has existing character values outside the new ${definition.minValue}..${definition.maxValue} range.`,
+            `Stat "${definition.key}" has existing character values outside the new ${minValue}..${maxValue} range.`,
           );
         }
         // Per-character max bars cannot exceed the definition range. Repair
         // legacy rows when the definition maximum shrinks.
         await tx
           .update(characterStats)
-          .set({ maxValue: definition.maxValue, updatedAt: new Date() })
+          .set({ maxValue, updatedAt: new Date() })
           .where(
-            and(
-              eq(characterStats.statId, existing.id),
-              gt(characterStats.maxValue, definition.maxValue),
-            ),
+            and(eq(characterStats.statId, existing.id), gt(characterStats.maxValue, maxValue)),
           );
       }
 
@@ -103,21 +107,23 @@ export async function defineStats(
           name: definition.name,
           description: definition.description ?? null,
           category: definition.category ?? null,
-          minValue: definition.minValue,
-          maxValue: definition.maxValue,
-          defaultValue: definition.defaultValue,
-          sortOrder: definition.sortOrder,
+          minValue,
+          maxValue,
+          defaultValue,
+          sortOrder,
         })
         .onConflictDoUpdate({
           target: [statDefinitions.campaignId, statDefinitions.key],
           set: {
             name: definition.name,
-            description: definition.description ?? null,
-            category: definition.category ?? null,
-            minValue: definition.minValue,
-            maxValue: definition.maxValue,
-            defaultValue: definition.defaultValue,
-            sortOrder: definition.sortOrder,
+            ...(definition.description !== undefined
+              ? { description: definition.description }
+              : {}),
+            ...(definition.category !== undefined ? { category: definition.category } : {}),
+            minValue,
+            maxValue,
+            defaultValue,
+            sortOrder,
             updatedAt: new Date(),
           },
         })
@@ -138,32 +144,6 @@ export async function defineStats(
     }
     return results;
   });
-}
-
-export async function listStatDefinitions(
-  db: Database,
-  campaignRef?: string,
-  defaultRef?: string,
-  truncated: string[] = [],
-): Promise<StatDefinitionView[]> {
-  const campaign = await resolveCampaign(db, campaignRef, defaultRef);
-  const rows = await db
-    .select()
-    .from(statDefinitions)
-    .where(eq(statDefinitions.campaignId, campaign.id))
-    .orderBy(asc(statDefinitions.sortOrder), asc(statDefinitions.name))
-    .limit(501);
-  return capRows(rows, 500, "statDefinitions", truncated).map((row) => ({
-    id: row.id,
-    key: row.key,
-    name: row.name,
-    description: row.description,
-    category: row.category,
-    minValue: row.minValue,
-    maxValue: row.maxValue,
-    defaultValue: row.defaultValue,
-    sortOrder: row.sortOrder,
-  }));
 }
 
 export async function getCharacterStats(
@@ -253,45 +233,12 @@ async function applyStats(
         );
       }
       const current = currentByStat.get(definition.id);
-      const base = current?.value ?? definition.defaultValue;
-      if (
-        entry.maxValue !== undefined &&
-        entry.maxValue !== null &&
-        (entry.maxValue < definition.minValue || entry.maxValue > definition.maxValue)
-      ) {
-        throw badRequest(
-          `Stat "${entry.key}" maxValue must be within ${definition.minValue}..${definition.maxValue}.`,
-        );
-      }
-      const effectiveMax =
-        entry.maxValue !== undefined
-          ? (entry.maxValue ?? definition.maxValue)
-          : (current?.maxValue ?? definition.maxValue);
-      const requested = "value" in entry ? entry.value : base + entry.delta;
-      if (entry.maxValue !== undefined && entry.maxValue !== null && entry.maxValue < requested) {
-        throw badRequest(`Stat "${entry.key}" maxValue cannot be below its value.`);
-      }
-      const next = clamp(
-        requested,
-        definition.minValue,
-        Math.min(definition.maxValue, effectiveMax),
-      );
-      if (next < definition.minValue || next > definition.maxValue) {
-        throw badRequest(
-          `Stat "${entry.key}" value ${next} is outside ${definition.minValue}..${definition.maxValue}.`,
-        );
-      }
-      const storedMax =
-        entry.maxValue !== undefined
-          ? entry.maxValue
-          : current?.maxValue !== undefined && current.maxValue !== null
-            ? Math.min(definition.maxValue, Math.max(definition.minValue, current.maxValue, next))
-            : null;
+      const resolved = resolveStatChange(entry.key, definition, current, entry);
       updates.push({
         statId: definition.id,
-        value: next,
-        maxValue: storedMax,
-        writeMaxValue: entry.maxValue !== undefined || storedMax !== (current?.maxValue ?? null),
+        value: resolved.value,
+        maxValue: resolved.maxValue,
+        writeMaxValue: resolved.writeMaxValue,
         notes: entry.notes,
       });
     }

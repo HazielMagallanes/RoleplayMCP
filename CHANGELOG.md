@@ -26,8 +26,12 @@ and this project adheres to
 - Indexes for media references and incoming faction relations.
 - Page-level UI tests and full-source coverage includes for every package;
   `pnpm test:coverage` now measures the real source surface.
-- `listStatDefinitions` accepts truncation metadata like other bounded reads.
+- `truncated` metadata on event pages and long read-model text previews.
+- Indexes for campaign relationship lists, media storage keys, stat range checks
+  and case-insensitive status/type/rarity filters.
 - ADR 0018 records the audit hardening decisions.
+- ADR 0019 records partial stat updates, bounded text, media error propagation
+  and installer safety decisions.
 
 ### Changed
 
@@ -48,6 +52,20 @@ and this project adheres to
   route registration is split by responsibility and the settings page composes
   smaller theme, sidebar and connection components.
 - UI API list helpers share one query-string builder.
+- `stats_define` treats omitted range/default/order fields as “keep the current
+  value” and defaults them only when creating a definition.
+- Long read-model text is previewed with explicit truncation markers while
+  detail and update paths keep the full text.
+- Media database failures propagate as retryable server errors instead of being
+  converted to `400` responses with raw SQL text.
+- The HTTP rate limiter sweeps and trims buckets in batches instead of scanning
+  the whole map for every new client.
+- The OpenCode installer preserves config permissions and symlinks and restores
+  removed paths when a later step fails.
+- Search filters escape LIKE metacharacters and treat character/item status,
+  type and rarity filters case-insensitively.
+- Campaign resolution selects only reference columns; detail, shell and context
+  reads fetch the fields they consume instead of long story text on every write.
 
 ### Fixed
 
@@ -85,6 +103,17 @@ and this project adheres to
   unique React IDs, and the duplicated reduced-motion CSS block is gone.
 - The Spanish README documents the architecture, current scripts and the
   `data/imports/**` agent scope.
+- Media prune counts each removed row once and uploads re-check the row before
+  attaching it, so a prune cannot surface as an FK error.
+- Reusing content-addressed media fills missing attribution instead of dropping
+  the second caller's credit.
+- Config and session tokens are trimmed/length-bounded, token comparison uses
+  fixed-size digests, and cross-origin session deletion is rejected.
+- Faction member status is announced to screen readers, truncated collection
+  labels are localized, storage access failures no longer break language
+  switching, and item/skill thumbnail variants are used.
+- The installer no longer replaces a symlinked config or resets its permissions,
+  and package test scripts no longer pass with zero tests.
 
 ## [0.1.0] - 2026-12-10
 

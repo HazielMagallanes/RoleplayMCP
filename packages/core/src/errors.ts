@@ -65,8 +65,3 @@ export function badRequest(message: string, details?: unknown): AppError {
 export function conflict(message: string, details?: unknown): AppError {
   return new AppError("CONFLICT", message, { details });
 }
-
-export function assertFound<T>(value: T | undefined, entity: string, ref: string): T {
-  if (value === undefined) throw notFound(entity, ref);
-  return value;
-}

@@ -9,6 +9,17 @@ export function normalizeKey(value: string): string {
   return slugify(value);
 }
 
+/** Build a case-insensitive contains pattern with LIKE metacharacters escaped. */
+export function containsPattern(value: string): string {
+  return `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/** Shorten a nullable text field for bounded read models. */
+export function previewText(value: string | null, maxChars: number): string | null {
+  if (value === null || value.length <= maxChars) return value;
+  return `${value.slice(0, Math.max(0, maxChars - 1))}…`;
+}
+
 export function deriveTitleFromSummary(summary: string): string {
   const firstLine = summary.split(/\r?\n/)[0]?.trim() ?? "Turn";
   if (firstLine.length <= 120) return firstLine || "Turn";

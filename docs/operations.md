@@ -70,7 +70,8 @@ media-reference lock, skips rows and unknown directories younger than one hour,
 and removes old rows whose variants disappeared. Directory removal re-checks the
 `media` table under a per-storage-key advisory lock, so a concurrent upload of
 the same content is not deleted. It is safe to run while the server accepts
-uploads; recent in-flight rows are left for a later run. Remote image downloads
+uploads; recent in-flight rows are left for a later run, and the reported count
+is one per removed media row (not one per row plus directory). Remote image downloads
 have a 20-second total deadline covering DNS, redirects and transfer; slow-drip
 hosts are aborted instead of holding a tool call. The web process stops accepting
 connections, closes idle keep-alives and waits for the HTTP server before closing
@@ -121,7 +122,8 @@ host and points at the same `DATABASE_URL` and media directory.
 - `ROLEPLAY_TRUST_PROXY=true` only when a trusted reverse proxy sets
   `X-Forwarded-For`; otherwise rate limits use the direct socket address.
 - In-memory rate limits guard API, session unlock, uploads, MCP and media;
-  restart clears them.
+  restart clears them. Expired buckets are swept periodically and the map is
+  trimmed in batches at its cap, so a new client does not force a full scan.
 - Media storage is capped globally at 512 MB; individual images are capped at
   20 MB. JSON request bodies are capped at 2 MB and image uploads at 25 MB;
   oversized bodies return `413 PAYLOAD_TOO_LARGE`; wrong media types return

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { eq } from "drizzle-orm";
 import {
+  AppError,
   LocalMediaStore,
   createCampaign,
   createCharacter,
@@ -48,6 +49,46 @@ async function imageBuffer() {
 }
 
 describe("media robustness", () => {
+  it("does not turn database failures into client validation errors", async () => {
+    const campaign = await createCampaign(testDb.handle.db, { name: "Media Crown" });
+    const pc = await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Kael",
+      role: "pc",
+    });
+    let selects = 0;
+    const databaseError = Object.assign(new Error("canceling statement due to lock timeout"), {
+      code: "55P03",
+      cause: { code: "55P03" },
+    });
+    const flakyDb = new Proxy(testDb.handle.db, {
+      get(target, property, receiver) {
+        if (property === "select") {
+          return (...args: Parameters<typeof target.select>) => {
+            selects += 1;
+            if (selects === 4) throw databaseError;
+            return (target.select as (...selectArgs: unknown[]) => unknown)(...args);
+          };
+        }
+        return Reflect.get(target, property, receiver) as unknown;
+      },
+    });
+
+    const error = await uploadEntityImage(
+      flakyDb,
+      { mediaStore, importDir: mediaDir },
+      {
+        campaign: campaign.id,
+        entityType: "character",
+        entity: pc.id,
+        buffer: await imageBuffer(),
+      },
+    ).catch((caught: unknown) => caught);
+
+    expect(error).not.toBeInstanceOf(AppError);
+    expect(error).toBe(databaseError);
+  });
+
   it("rewrites missing variants when reusing a stored media row", async () => {
     const campaign = await createCampaign(testDb.handle.db, { name: "Media Crown" });
     const pc = await createCharacter(testDb.handle.db, {
@@ -79,6 +120,44 @@ describe("media robustness", () => {
     const file = await getMediaFile(testDb.handle.db, mediaStore, second.id, "card");
     expect(file).not.toBeNull();
     expect(file?.data.byteLength).toBeGreaterThan(0);
+  });
+
+  it("fills missing attribution when the same content is reused", async () => {
+    const campaign = await createCampaign(testDb.handle.db, { name: "Media Crown" });
+    const pc = await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Kael",
+      role: "pc",
+    });
+    const npc = await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Mira",
+      role: "npc",
+    });
+    const buffer = await imageBuffer();
+    const first = await uploadEntityImage(
+      testDb.handle.db,
+      { mediaStore, importDir: mediaDir },
+      { campaign: campaign.id, entityType: "character", entity: pc.id, buffer },
+    );
+    await uploadEntityImage(
+      testDb.handle.db,
+      { mediaStore, importDir: mediaDir },
+      {
+        campaign: campaign.id,
+        entityType: "character",
+        entity: npc.id,
+        buffer,
+        credit: "Example Artist",
+      },
+    );
+
+    const [row] = await testDb.handle.db
+      .select({ credit: media.credit })
+      .from(media)
+      .where(eq(media.id, first.id))
+      .limit(1);
+    expect(row?.credit).toBe("Example Artist");
   });
 
   it("keeps recent unreferenced media inside the prune grace period", async () => {

@@ -37,6 +37,13 @@ function ImagePolicy({ campaign, enabled }: { campaign: string; enabled: boolean
           </span>
         </span>
       </label>
+      {settingsMutation.isError && (
+        <p role="alert" className="mt-3 text-xs text-[var(--text)]">
+          {settingsMutation.error instanceof Error
+            ? settingsMutation.error.message
+            : t("common.error")}
+        </p>
+      )}
     </section>
   );
 }

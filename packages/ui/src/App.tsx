@@ -61,7 +61,11 @@ export function App() {
 
   useEffect(() => {
     // Tokens from pre-cookie builds must not remain readable by scripts.
-    localStorage.removeItem("roleplay.apiToken");
+    try {
+      localStorage.removeItem("roleplay.apiToken");
+    } catch {
+      // Storage may be blocked; the app still uses the HttpOnly cookie.
+    }
     let cancelled = false;
     void (async () => {
       try {

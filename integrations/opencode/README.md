@@ -17,7 +17,9 @@ pnpm opencode:install --apply
 
 The installer adds a global `roleplay` MCP server, a **Roleplay** primary agent,
 global permission denies for every other agent, and the import skill. It preserves
-existing OpenCode settings and backs up the config before changing it. It refuses
+existing OpenCode settings, backs up the config before changing it, keeps the
+config file mode (default `0600`), follows config symlinks instead of replacing
+them, and restores removed paths if a later copy fails. It refuses
 to apply while the OpenCode service PID is alive. It never invokes the `opencode`
 CLI, so it cannot start the service or trigger a reload while writing.
 

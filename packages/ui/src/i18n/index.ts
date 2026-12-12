@@ -10,8 +10,16 @@ export const SUPPORTED_LANGUAGES = [
 
 export type LanguageCode = (typeof SUPPORTED_LANGUAGES)[number]["code"];
 
+function storedLanguage(): string | null {
+  try {
+    return localStorage.getItem("roleplay.lang");
+  } catch {
+    return null;
+  }
+}
+
 function detectLanguage(): LanguageCode {
-  const stored = localStorage.getItem("roleplay.lang");
+  const stored = storedLanguage();
   if (stored === "en" || stored === "es") return stored;
   return navigator.language.toLowerCase().startsWith("es") ? "es" : "en";
 }
@@ -31,7 +39,11 @@ document.documentElement.lang = i18n.language;
 
 export async function setLanguage(code: LanguageCode): Promise<void> {
   await i18n.changeLanguage(code);
-  localStorage.setItem("roleplay.lang", code);
+  try {
+    localStorage.setItem("roleplay.lang", code);
+  } catch {
+    // Language switching still works when storage is blocked.
+  }
   document.documentElement.lang = code;
 }
 

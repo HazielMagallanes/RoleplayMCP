@@ -160,8 +160,12 @@ export function FactionDetailPage() {
                       <span className="flex items-center gap-1.5">
                         {member.rank && <span className="badge">{member.rank}</span>}
                         <span
+                          aria-hidden="true"
                           className={cn("h-1.5 w-1.5 rounded-full", statusDot(member.status))}
                         />
+                        <span className="sr-only">
+                          {t(`status.${member.status}`, member.status)}
+                        </span>
                       </span>
                     </Link>
                   </li>

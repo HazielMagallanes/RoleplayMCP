@@ -12,7 +12,11 @@ const envSchema = z.object({
   ROLEPLAY_DEFAULT_CAMPAIGN: z.string().trim().optional(),
   ROLEPLAY_WEB_HOST: z.string().min(1).default("127.0.0.1"),
   ROLEPLAY_WEB_PORT: z.coerce.number().int().min(1).max(65535).default(4317),
-  ROLEPLAY_API_TOKEN: z.string().optional(),
+  ROLEPLAY_API_TOKEN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => value || undefined),
   ROLEPLAY_ALLOW_INSECURE_WILDCARD: z.enum(["true", "false"]).default("false"),
   ROLEPLAY_ALLOWED_HOSTS: z.string().optional(),
   ROLEPLAY_ALLOWED_ORIGINS: z.string().optional(),

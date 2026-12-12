@@ -143,6 +143,9 @@ Key choices:
    unknown directories for one hour, and removes old rows with missing variants.
    Directory deletion is serialized per content key and re-checked after the
    database transaction, so concurrent uploads of the same content are safe.
+   Uploads re-check the row under the reference lock before attaching it and
+   return a retryable conflict if prune won the race; prune reports rows, not
+   rows plus directories.
 
 PCs are deliberately excluded from agent attachment; the UI upload endpoint is
 the only path for their portraits. Missing portraits render the interrogation
@@ -160,7 +163,8 @@ rules.
 
 `roleplay-web` uses `@hono/zod-openapi`; the spec is served at
 `/api/openapi.json`, Scalar at `/api/docs`. Read collections use cursor
-pagination and detail sheets cap large child collections. The spec documents
+pagination, detail sheets cap large child collections, and context/list read
+models preview long prose so one response cannot grow without bound. The spec documents
 image upload/delete, media serving, session state, auth schemes and the standard
 error envelope, including `401`/`403`/`413`/`415`/`429` responses. MCP remains
 outside the JSON API.

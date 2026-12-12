@@ -14,7 +14,7 @@ import { resolve, sep } from "node:path";
 import type { Database, Executor } from "../db/client.js";
 import { lockMediaReferences, lockMediaStorageKey } from "../db/locks.js";
 import { campaigns, characters, factions, items, media, skills } from "../db/schema.js";
-import { AppError, badRequest, notFound } from "../errors.js";
+import { AppError, badRequest, conflict, notFound } from "../errors.js";
 import {
   resolveCampaign,
   resolveCharacter,
@@ -244,7 +244,14 @@ async function persistImage(
   },
 ): Promise<ImageInfo> {
   const kind = kindForEntity(entityType);
-  const processed = await processImage(input.buffer, kind);
+  let processed: ProcessedImage;
+  try {
+    processed = await processImage(input.buffer, kind);
+  } catch (error) {
+    throw badRequest(
+      `Image could not be processed: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+  }
   const base = `${kind}/${processed.sha256.slice(0, 2)}/${processed.sha256}`;
   const variants: Record<string, string> = {};
   for (const variant of ["full", "card", "thumb"] as const) {
@@ -323,6 +330,25 @@ async function persistImage(
   const previousImageId = target.imageId;
   const previousDirectory = await db.transaction(async (tx) => {
     await lockMediaReferences(tx);
+    const [still] = await tx
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.id, row.id))
+      .limit(1);
+    if (!still) {
+      throw conflict("The image was pruned before it could be attached; retry.");
+    }
+    if (input.sourceUrl || input.sourcePage || input.credit || input.query) {
+      await tx
+        .update(media)
+        .set({
+          sourceUrl: sql`coalesce(${media.sourceUrl}, ${input.sourceUrl ?? null})`,
+          sourcePage: sql`coalesce(${media.sourcePage}, ${input.sourcePage ?? null})`,
+          credit: sql`coalesce(${media.credit}, ${input.credit ?? null})`,
+          query: sql`coalesce(${media.query}, ${input.query ?? null})`,
+        })
+        .where(eq(media.id, row.id));
+    }
     await updateEntityImage(tx, entityType, target.id, row.id);
     if (previousImageId && previousImageId !== row.id) {
       return pruneIfUnreferenced(tx, previousImageId);
@@ -408,21 +434,14 @@ export async function attachImage(
     );
   }
 
-  try {
-    return await persistImage(db, options.mediaStore, parsed.entityType, target, {
-      buffer,
-      origin,
-      sourceUrl,
-      sourcePage,
-      credit: parsed.credit ?? null,
-      query: parsed.query ?? null,
-    });
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw badRequest(
-      `Image could not be processed: ${error instanceof Error ? error.message : "unknown error"}`,
-    );
-  }
+  return persistImage(db, options.mediaStore, parsed.entityType, target, {
+    buffer,
+    origin,
+    sourceUrl,
+    sourcePage,
+    credit: parsed.credit ?? null,
+    query: parsed.query ?? null,
+  });
 }
 
 export async function uploadEntityImage(
@@ -442,18 +461,11 @@ export async function uploadEntityImage(
   if (input.buffer.byteLength > MAX_IMAGE_BYTES) {
     throw badRequest("Image is larger than 20 MB.");
   }
-  try {
-    return await persistImage(db, options.mediaStore, input.entityType, target, {
-      buffer: input.buffer,
-      origin: "upload",
-      credit: input.credit ?? null,
-    });
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw badRequest(
-      `Image could not be processed: ${error instanceof Error ? error.message : "unknown error"}`,
-    );
-  }
+  return persistImage(db, options.mediaStore, input.entityType, target, {
+    buffer: input.buffer,
+    origin: "upload",
+    credit: input.credit ?? null,
+  });
 }
 
 export async function removeEntityImage(
@@ -547,7 +559,7 @@ export async function pruneOrphanedMedia(
   });
 
   for (const directory of directoriesToRemove) {
-    if (await removeUnreferencedDirectory(db, mediaStore, directory)) removed += 1;
+    await removeUnreferencedDirectory(db, mediaStore, directory);
   }
 
   if (mediaStore.listDirectories) {

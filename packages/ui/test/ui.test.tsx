@@ -13,6 +13,7 @@ import {
   formatDate,
   formatWorldDate,
   imageSrcSet,
+  imageThumbSrcSet,
   rarityClasses,
   relationshipTone,
   statusDot,
@@ -61,6 +62,8 @@ describe("format helpers", () => {
     expect(imageSrcSet("/media/abc/card")).toBe("/media/abc/card 1x, /media/abc/full 2x");
     expect(imageSrcSet("/media/abc/full")).toBeUndefined();
     expect(imageSrcSet(null)).toBeUndefined();
+    expect(imageThumbSrcSet("/media/abc/card")).toBe("/media/abc/thumb 1x, /media/abc/card 2x");
+    expect(imageThumbSrcSet(null)).toBeUndefined();
     expect(rarityClasses("legendary")).toContain("amber");
     expect(rarityClasses("unknown")).toContain("stone");
     expect(statusDot("dead")).toBe("bg-red-400");
@@ -90,7 +93,7 @@ describe("attribution and truncation notices", () => {
   it("renders a shortened-collection notice", () => {
     render(<TruncatedNotice collections={["sections", "playerCharacters"]} />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Some collections were shortened: sections, playerCharacters.",
+      "Some collections were shortened: sections, player characters.",
     );
   });
 });

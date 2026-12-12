@@ -6,6 +6,7 @@ import { useCampaign } from "@/components/CampaignLayout";
 import { EventCard } from "@/components/cards/EventCard";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, ErrorState, PageLoading } from "@/components/States";
+import { TruncatedNotice } from "@/components/TruncatedNotice";
 import { listEvents } from "@/lib/api";
 
 export function TimelinePage() {
@@ -28,6 +29,9 @@ export function TimelinePage() {
   });
 
   const events = eventsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const truncated = [
+    ...new Set(eventsQuery.data?.pages.flatMap((page) => page.truncated ?? []) ?? []),
+  ];
   const grouped = new Map<number | "undated", typeof events>();
   for (const event of events) {
     const key = event.worldYear ?? "undated";
@@ -43,6 +47,7 @@ export function TimelinePage() {
         title={t("timeline.title")}
         subtitle={t("timeline.subtitle")}
       />
+      <TruncatedNotice collections={truncated} className="mb-5" />
       <div className="panel mb-6 flex flex-wrap items-center gap-4 p-4">
         <label className="inline-flex items-center gap-2 text-sm text-[var(--muted)]">
           <span>{t("timeline.kindFilter")}</span>

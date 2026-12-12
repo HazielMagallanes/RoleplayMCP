@@ -18,9 +18,11 @@ import {
   resolveFactions,
 } from "../resolvers.js";
 import {
+  containsPattern,
   decodeTimestampCursor,
   encodeTimestampCursor,
   isUniqueViolation,
+  previewText,
   toIso,
 } from "../utils.js";
 
@@ -37,13 +39,23 @@ export interface EventListInput {
   includeTurns?: boolean;
   limit?: number;
   cursor?: string;
+  /** Detail views opt out of the list-page text preview. */
+  fullDetails?: boolean;
 }
 
 export type { EventPage };
 
+const LIST_EVENT_TEXT_CHARS = 4_000;
+
+interface HydrateOptions {
+  maxDetailsChars?: number;
+  truncated?: string[];
+}
+
 async function hydrateEvents(
   db: Database | Transaction,
   rows: (typeof events.$inferSelect)[],
+  options: HydrateOptions = {},
 ): Promise<EventRecord[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
@@ -67,30 +79,43 @@ async function hydrateEvents(
     .innerJoin(factions, eq(factions.id, eventFactions.factionId))
     .where(inArray(eventFactions.eventId, ids));
 
-  return rows.map((row) => ({
-    id: row.id,
-    kind: row.kind,
-    title: row.title,
-    summary: row.summary,
-    details: row.details,
-    worldYear: row.worldYear,
-    worldDateLabel: row.worldDateLabel,
-    worldTimeOfDay: row.worldTimeOfDay,
-    location: row.location,
-    importance: row.importance,
-    tags: row.tags,
-    participants: participantRows
-      .filter((participant) => participant.eventId === row.id)
-      .map((participant) => ({
-        id: participant.id,
-        name: participant.name,
-        role: participant.role,
-      })),
-    factions: factionRows
-      .filter((faction) => faction.eventId === row.id)
-      .map((faction) => ({ id: faction.id, name: faction.name })),
-    createdAt: toIso(row.createdAt) ?? new Date(0).toISOString(),
-  }));
+  return rows.map((row) => {
+    const details =
+      options.maxDetailsChars === undefined
+        ? row.details
+        : previewText(row.details, options.maxDetailsChars);
+    if (
+      details !== row.details &&
+      options.truncated &&
+      !options.truncated.includes("eventDetails")
+    ) {
+      options.truncated.push("eventDetails");
+    }
+    return {
+      id: row.id,
+      kind: row.kind,
+      title: row.title,
+      summary: row.summary,
+      details,
+      worldYear: row.worldYear,
+      worldDateLabel: row.worldDateLabel,
+      worldTimeOfDay: row.worldTimeOfDay,
+      location: row.location,
+      importance: row.importance,
+      tags: row.tags,
+      participants: participantRows
+        .filter((participant) => participant.eventId === row.id)
+        .map((participant) => ({
+          id: participant.id,
+          name: participant.name,
+          role: participant.role,
+        })),
+      factions: factionRows
+        .filter((faction) => faction.eventId === row.id)
+        .map((faction) => ({ id: faction.id, name: faction.name })),
+      createdAt: toIso(row.createdAt) ?? new Date(0).toISOString(),
+    };
+  });
 }
 
 export async function recordEvent(
@@ -226,7 +251,7 @@ export async function listEvents(
     );
   }
   if (input.q?.trim()) {
-    const needle = `%${input.q.trim()}%`;
+    const needle = containsPattern(input.q.trim());
     conditions.push(
       or(
         sql`${events.title} ilike ${needle}`,
@@ -254,11 +279,16 @@ export async function listEvents(
     .limit(limit + 1);
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const items = await hydrateEvents(db, pageRows);
+  const truncated: string[] = [];
+  const items = await hydrateEvents(db, pageRows, {
+    ...(input.fullDetails ? {} : { maxDetailsChars: LIST_EVENT_TEXT_CHARS }),
+    truncated,
+  });
   const last = pageRows.at(-1);
   return {
     items,
     nextCursor: hasMore && last ? encodeTimestampCursor(last) : null,
+    ...(truncated.length > 0 ? { truncated } : {}),
   };
 }
 

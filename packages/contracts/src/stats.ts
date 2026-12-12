@@ -13,10 +13,10 @@ export const statDefinitionInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
   description: z.string().trim().max(2_000).optional(),
   category: z.string().trim().max(60).optional(),
-  minValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).default(0),
-  maxValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).default(100),
-  defaultValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).default(0),
-  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  minValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).optional(),
+  maxValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).optional(),
+  defaultValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).optional(),
+  sortOrder: z.number().int().min(0).max(10_000).optional(),
 });
 
 const statTargetFields = {
@@ -59,7 +59,6 @@ export const characterStatSchema = z.object({
 });
 
 export type StatDefinitionInput = z.input<typeof statDefinitionInputSchema>;
-export type StatValueSetInput = z.input<typeof statValueSetInputSchema>;
 export type StatsSetInput = z.input<typeof statsSetInputSchema>;
 export type StatsAdjustInput = z.input<typeof statsAdjustInputSchema>;
 export type CharacterStat = z.output<typeof characterStatSchema>;

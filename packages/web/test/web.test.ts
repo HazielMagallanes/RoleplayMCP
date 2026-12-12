@@ -272,6 +272,14 @@ describe("web API", () => {
     expect(body.error?.code).toBe("BAD_REQUEST");
   });
 
+  it("rejects cross-origin session deletion", async () => {
+    const response = await app.request("/api/session", {
+      method: "DELETE",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(response.status).toBe(403);
+  });
+
   it("reports session state without requiring a token", async () => {
     const response = await app.request("/api/session");
     expect(response.status).toBe(200);

@@ -16,6 +16,7 @@ export default defineConfig({
     proxy: {
       "/api": "http://127.0.0.1:4317",
       "/media": "http://127.0.0.1:4317",
+      "/mcp": "http://127.0.0.1:4317",
     },
   },
   build: {
