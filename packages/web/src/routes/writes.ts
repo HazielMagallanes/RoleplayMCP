@@ -1,0 +1,117 @@
+import { createRoute, z } from "@hono/zod-openapi";
+import { campaignDetailSchema, imageEntityTypeSchema, paletteSchema } from "@roleplay/contracts";
+import {
+  removeEntityImage,
+  setCampaignTheme,
+  updateCampaign,
+  uploadEntityImage,
+} from "@roleplay/core";
+import { apiError, json } from "../http/errors.js";
+import type { App, WebAppOptions } from "../types.js";
+
+export function registerWriteRoutes(app: App, options: WebAppOptions): void {
+  const { db, config, mediaStore } = options;
+
+  const themeRoute = createRoute({
+    method: "patch",
+    path: "/api/campaigns/{campaign}/theme",
+    tags: ["campaigns"],
+    request: {
+      params: z.object({ campaign: z.string() }),
+      body: {
+        content: {
+          "application/json": { schema: z.object({ theme: paletteSchema.partial() }) },
+        },
+      },
+    },
+    responses: {
+      200: json(z.object({ campaign: campaignDetailSchema })),
+    },
+  });
+  app.openapi(themeRoute, async (c) => {
+    const { campaign } = c.req.valid("param");
+    const { theme } = c.req.valid("json");
+    const updated = await setCampaignTheme(db, { campaign, theme }, config.defaultCampaign);
+    return c.json({ campaign: updated }, 200);
+  });
+
+  const settingsRoute = createRoute({
+    method: "patch",
+    path: "/api/campaigns/{campaign}/settings",
+    tags: ["campaigns"],
+    request: {
+      params: z.object({ campaign: z.string() }),
+      body: {
+        content: {
+          "application/json": {
+            schema: z.object({ autoImagesEnabled: z.boolean() }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: json(z.object({ campaign: campaignDetailSchema })),
+    },
+  });
+  app.openapi(settingsRoute, async (c) => {
+    const { campaign } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const updated = await updateCampaign(
+      db,
+      { campaign, autoImagesEnabled: body.autoImagesEnabled },
+      config.defaultCampaign,
+    );
+    return c.json({ campaign: updated }, 200);
+  });
+
+  app.post("/api/images", async (c) => {
+    let body: Record<string, string | File>;
+    try {
+      body = await c.req.parseBody();
+    } catch {
+      return apiError(c, 400, "BAD_REQUEST", "Invalid multipart body.");
+    }
+    const file = body.file;
+    if (!(file instanceof File)) {
+      return apiError(c, 400, "BAD_REQUEST", "A multipart file named 'file' is required.");
+    }
+    const parsedType = imageEntityTypeSchema.safeParse(body.entityType);
+    if (!parsedType.success) {
+      return apiError(c, 400, "BAD_REQUEST", "Unknown image entity type.");
+    }
+    const entity = typeof body.entity === "string" ? body.entity : "";
+    const campaign =
+      typeof body.campaign === "string" ? body.campaign : (config.defaultCampaign ?? "");
+    if (!entity) {
+      return apiError(c, 400, "BAD_REQUEST", "Entity is required.");
+    }
+    if (!campaign) {
+      return apiError(c, 400, "BAD_REQUEST", "Campaign is required.");
+    }
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const image = await uploadEntityImage(
+      db,
+      { mediaStore, importDir: config.importDir },
+      { campaign, entityType: parsedType.data, entity, buffer },
+      config.defaultCampaign,
+    );
+    return c.json({ image }, 201);
+  });
+
+  app.delete("/api/campaigns/:campaign/images/:entityType/:entity", async (c) => {
+    const campaign = c.req.param("campaign");
+    const parsedType = imageEntityTypeSchema.safeParse(c.req.param("entityType"));
+    if (!parsedType.success) {
+      return apiError(c, 400, "BAD_REQUEST", "Unknown image entity type.");
+    }
+    const entity = c.req.param("entity");
+    await removeEntityImage(
+      db,
+      { mediaStore, importDir: config.importDir },
+      { campaign, entityType: parsedType.data, entity },
+      config.defaultCampaign,
+      true,
+    );
+    return c.json({ ok: true });
+  });
+}

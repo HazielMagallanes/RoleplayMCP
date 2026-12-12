@@ -60,7 +60,7 @@ const relationshipChangeSchema = z
     affinityDelta: z.number().int().min(-200).max(200).optional(),
     trust: z.number().int().min(0).max(100).optional(),
     trustDelta: z.number().int().min(-100).max(100).optional(),
-    notes: z.string().trim().max(10_000).optional(),
+    notes: z.string().trim().max(10_000).nullable().optional(),
   })
   .refine(
     (value) =>

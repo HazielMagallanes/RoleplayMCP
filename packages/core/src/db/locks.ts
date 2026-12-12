@@ -26,3 +26,14 @@ export async function lockCampaign(tx: Transaction, campaignId: string): Promise
 export async function lockMediaReferences(tx: Transaction): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('roleplay_media_references'))`);
 }
+
+/**
+ * Serialize file writes and directory removal for one content-addressed media
+ * key. This closes the window where a prune could delete a directory that a
+ * concurrent upload is about to reference.
+ */
+export async function lockMediaStorageKey(tx: Transaction, storageKey: string): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('roleplay_media_key'), hashtext(${storageKey}))`,
+  );
+}

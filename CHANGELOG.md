@@ -24,6 +24,10 @@ and this project adheres to
 - Explicit `ROLEPLAY_ALLOW_INSECURE_WILDCARD` opt-in for unauthenticated
   wildcard binds.
 - Indexes for media references and incoming faction relations.
+- Page-level UI tests and full-source coverage includes for every package;
+  `pnpm test:coverage` now measures the real source surface.
+- `listStatDefinitions` accepts truncation metadata like other bounded reads.
+- ADR 0018 records the audit hardening decisions.
 
 ### Changed
 
@@ -32,19 +36,32 @@ and this project adheres to
 - Image downloads now have a total wall-clock deadline covering DNS, redirects
   and transfer; reused media rows repair missing variants.
 - Media pruning now locks references, skips recent rows and never removes a
-  concurrent upload's directory.
+  concurrent upload's directory. Directory deletion is serialized per content
+  key and re-checked after the database transaction.
 - The campaign layout uses a lightweight shell and the overview returns character
   summaries plus a section preview.
 - Roleplay agent file reads are scoped to `data/imports/**`; other filesystem and
   network tools require approval.
 - Import reads use `O_NOFOLLOW`, and the HTTP server drains before the database
   closes.
-- The web app composition is split into security, error, route and type modules.
+- The web app composition is split into security, error, route and type modules;
+  route registration is split by responsibility and the settings page composes
+  smaller theme, sidebar and connection components.
+- UI API list helpers share one query-string builder.
 
 ### Fixed
 
 - Lost updates from concurrent stats, inventory, skill, relationship and faction
-  deltas.
+  deltas, including concurrent partial theme updates.
+- Explicit `null` per-character stat maxima now clear the cap, and `stats_set`
+  and `turn_commit` share the same clamp/validation order.
+- Character and campaign long-text fields (and relationship notes) can be
+  cleared with `null` as the service layer already supported.
+- Media directory deletion no longer runs inside database transactions, and
+  prune grace no longer depends on filesystem timestamps being in the past.
+- Bulk character detail reads no longer report truncation when a collection is
+  exactly at its cap; demo seeding queries the slug directly instead of the
+  bounded campaign list.
 - Empty faction turn changes, world-section key collisions and campaign slug
   races now fail with validation/conflict errors instead of silent no-ops or 500s.
 - `If-None-Match` accepts weak validators and lists; recent events have a stable
@@ -64,6 +81,10 @@ and this project adheres to
   shutdown has a deadline and crashes exit non-zero.
 - Negative stat ranges render correct bars and ARIA values; oversized/null
   session bodies return `400`; image uploads allow a longer client timeout.
+- The home skip-link target is focusable, portrait placeholder gradients use
+  unique React IDs, and the duplicated reduced-motion CSS block is gone.
+- The Spanish README documents the architecture, current scripts and the
+  `data/imports/**` agent scope.
 
 ## [0.1.0] - 2026-12-10
 

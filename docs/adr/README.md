@@ -22,3 +22,4 @@ superseded rather than rewriting history.
 | [0015](0015-read-model-granularity/README.md)                       | Accepted                     | Campaign shell and card-oriented overview read models                 |
 | [0016](0016-media-prune-grace-and-locking/README.md)                | Accepted                     | Media prune grace period and reference locking                        |
 | [0017](0017-agent-filesystem-and-network-scope/README.md)           | Accepted                     | Roleplay agent filesystem/network permission scope                    |
+| [0018](0018-audit-hardening/README.md)                              | Accepted                     | Nullable updates, serialized theme writes and media key locking       |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slugSchema, slugify } from "../src/index.js";
+import { slugSchema, slugify, textSchema } from "../src/index.js";
 
 describe("slugify", () => {
   it("normalizes unicode, separators and case", () => {
@@ -39,5 +39,13 @@ describe("slugify", () => {
       const slug = slugify(input);
       if (slug.length > 0) expect(slugSchema.safeParse(slug).success).toBe(true);
     }
+  });
+});
+
+describe("text updates", () => {
+  it("accepts null so update payloads can clear long text", () => {
+    expect(textSchema.safeParse(null).success).toBe(true);
+    expect(textSchema.safeParse(undefined).success).toBe(true);
+    expect(textSchema.safeParse("Azotea").success).toBe(true);
   });
 });

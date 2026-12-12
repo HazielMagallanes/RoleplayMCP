@@ -12,7 +12,7 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import type { Database, Executor } from "../db/client.js";
-import { lockMediaReferences } from "../db/locks.js";
+import { lockMediaReferences, lockMediaStorageKey } from "../db/locks.js";
 import { campaigns, characters, factions, items, media, skills } from "../db/schema.js";
 import { AppError, badRequest, notFound } from "../errors.js";
 import {
@@ -152,11 +152,7 @@ export function toImageInfo(row: typeof media.$inferSelect): ImageInfo {
   };
 }
 
-async function pruneIfUnreferenced(
-  db: Executor,
-  mediaStore: MediaStore,
-  mediaId: string,
-): Promise<void> {
+async function pruneIfUnreferenced(db: Executor, mediaId: string): Promise<string | null> {
   const [characterRef] = await db
     .select({ id: characters.id })
     .from(characters)
@@ -177,12 +173,30 @@ async function pruneIfUnreferenced(
     .from(skills)
     .where(eq(skills.imageId, mediaId))
     .limit(1);
-  if (characterRef || factionRef || itemRef || skillRef) return;
+  if (characterRef || factionRef || itemRef || skillRef) return null;
 
   const [row] = await db.select().from(media).where(eq(media.id, mediaId)).limit(1);
-  if (!row) return;
+  if (!row) return null;
   await db.delete(media).where(eq(media.id, mediaId));
-  await mediaStore.removeDirectory(`${row.kind}/${row.sha256.slice(0, 2)}/${row.sha256}`);
+  return `${row.kind}/${row.sha256.slice(0, 2)}/${row.sha256}`;
+}
+
+async function removeUnreferencedDirectory(
+  db: Database,
+  mediaStore: MediaStore,
+  storageKey: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await lockMediaStorageKey(tx, storageKey);
+    const [row] = await tx
+      .select({ id: media.id })
+      .from(media)
+      .where(eq(media.storageKey, storageKey))
+      .limit(1);
+    if (row) return false;
+    await mediaStore.removeDirectory(storageKey);
+    return true;
+  });
 }
 
 const MAX_MEDIA_BYTES = 512 * 1024 * 1024;
@@ -248,20 +262,23 @@ async function persistImage(
     // A previous prune or manual cleanup may have left the row without files.
     // Rewrite the variants instead of serving broken image URLs.
     if (!(await variantsExist(mediaStore, row.variants))) {
-      await writeVariants(mediaStore, variants, processed.variants);
+      const current = row;
+      await db.transaction(async (tx) => {
+        await lockMediaReferences(tx);
+        await lockMediaStorageKey(tx, current.storageKey);
+        const [still] = await tx.select().from(media).where(eq(media.id, current.id)).limit(1);
+        if (!still)
+          throw badRequest("The image record changed while it was being repaired; retry.");
+        await writeVariants(mediaStore, variants, processed.variants);
+      });
     }
   }
   if (!row) {
-    // Write files before taking the quota lock; slow disk I/O must not block
-    // other uploads. Failed/incomplete writes are intentionally left for
-    // `pruneOrphanedMedia` (after its grace period) instead of removing a
-    // directory that a concurrent upload of the same content may own.
-    await writeVariants(mediaStore, variants, processed.variants);
-
     row = await db.transaction(async (tx) => {
-      // Serialize quota checks and inserts across web/MCP processes. The lock
-      // is transaction-scoped, so a failed insert releases it automatically.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('roleplay_media_quota'))`);
+      // Same-content uploads and prune removal share this key lock. The quota
+      // lock is taken after the slow disk writes, so it only covers the sum
+      // and insert rather than blocking unrelated uploads during I/O.
+      await lockMediaStorageKey(tx, base);
       const [existing] = await tx
         .select()
         .from(media)
@@ -269,6 +286,11 @@ async function persistImage(
         .limit(1);
       if (existing) return existing;
 
+      await writeVariants(mediaStore, variants, processed.variants);
+
+      // Serialize quota checks and inserts across web/MCP processes. The lock
+      // is transaction-scoped, so a failed insert releases it automatically.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('roleplay_media_quota'))`);
       const usedBytes = await totalMediaBytes(tx);
       if (usedBytes + processed.byteSize > MAX_MEDIA_BYTES) {
         throw badRequest("Media storage limit (512 MB) reached.");
@@ -299,13 +321,17 @@ async function persistImage(
   }
 
   const previousImageId = target.imageId;
-  await db.transaction(async (tx) => {
+  const previousDirectory = await db.transaction(async (tx) => {
     await lockMediaReferences(tx);
     await updateEntityImage(tx, entityType, target.id, row.id);
     if (previousImageId && previousImageId !== row.id) {
-      await pruneIfUnreferenced(tx, mediaStore, previousImageId);
+      return pruneIfUnreferenced(tx, previousImageId);
     }
+    return null;
   });
+  if (previousDirectory) {
+    await removeUnreferencedDirectory(db, mediaStore, previousDirectory);
+  }
   return toImageInfo(row);
 }
 
@@ -448,11 +474,14 @@ export async function removeEntityImage(
   }
   const imageId = target.imageId;
   if (!imageId) return;
-  await db.transaction(async (tx) => {
+  const directory = await db.transaction(async (tx) => {
     await lockMediaReferences(tx);
     await updateEntityImage(tx, parsed.entityType, target.id, null);
-    await pruneIfUnreferenced(tx, options.mediaStore, imageId);
+    return pruneIfUnreferenced(tx, imageId);
   });
+  if (directory) {
+    await removeUnreferencedDirectory(db, options.mediaStore, directory);
+  }
 }
 
 export async function pruneOrphanedMedia(
@@ -462,6 +491,8 @@ export async function pruneOrphanedMedia(
 ): Promise<number> {
   const graceMs = options.graceMs ?? 60 * 60 * 1000;
   const now = Date.now();
+  const withinGrace = (timestamp: Date): boolean =>
+    graceMs > 0 && now - timestamp.getTime() < graceMs;
   const directoriesToRemove: string[] = [];
   let removed = 0;
 
@@ -492,7 +523,7 @@ export async function pruneOrphanedMedia(
         )`,
       );
     for (const row of orphanRows) {
-      if (now - row.createdAt.getTime() < graceMs) continue;
+      if (withinGrace(row.createdAt)) continue;
       await tx.delete(media).where(eq(media.id, row.id));
       directoriesToRemove.push(`${row.kind}/${row.sha256.slice(0, 2)}/${row.sha256}`);
       removed += 1;
@@ -502,7 +533,7 @@ export async function pruneOrphanedMedia(
     // skipped because a concurrent upload may be rewriting missing variants.
     const remainingRows = await tx.select().from(media);
     for (const row of remainingRows) {
-      if (now - row.createdAt.getTime() < graceMs) continue;
+      if (withinGrace(row.createdAt)) continue;
       const paths = Object.values(row.variants);
       const exists =
         paths.length > 0 &&
@@ -516,7 +547,7 @@ export async function pruneOrphanedMedia(
   });
 
   for (const directory of directoriesToRemove) {
-    await mediaStore.removeDirectory(directory);
+    if (await removeUnreferencedDirectory(db, mediaStore, directory)) removed += 1;
   }
 
   if (mediaStore.listDirectories) {
@@ -527,9 +558,8 @@ export async function pruneOrphanedMedia(
       if (knownKeys.has(directory.path)) continue;
       // Do not delete a directory that an in-flight upload just wrote but has
       // not inserted into `media` yet.
-      if (now - directory.modifiedAt.getTime() < graceMs) continue;
-      await mediaStore.removeDirectory(directory.path);
-      removed += 1;
+      if (withinGrace(directory.modifiedAt)) continue;
+      if (await removeUnreferencedDirectory(db, mediaStore, directory.path)) removed += 1;
     }
   }
   return removed;

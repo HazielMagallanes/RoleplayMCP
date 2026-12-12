@@ -3,7 +3,9 @@ import {
   createCampaign,
   createCharacter,
   createFaction,
+  defineStats,
   getCharacterById,
+  getCharacterDetailsByIds,
   getFactionById,
 } from "../src/index.js";
 import { characters, factionMembers, relationships } from "../src/db/schema.js";
@@ -84,5 +86,35 @@ describe("bounded read metadata", () => {
     const detail = await getFactionById(testDb.handle.db, campaign.id, faction.id);
     expect(detail.members).toHaveLength(500);
     expect(detail.truncated).toContain("members");
+  });
+
+  it("does not report truncation when a bulk collection is exactly at its cap", async () => {
+    const campaign = await createCampaign(testDb.handle.db, { name: "Exact Crown" });
+    const pc = await createCharacter(testDb.handle.db, {
+      campaign: campaign.id,
+      name: "Kael",
+      role: "pc",
+    });
+    await defineStats(
+      testDb.handle.db,
+      Array.from({ length: 500 }, (_, index) => ({
+        campaign: campaign.id,
+        key: `stat_${String(index).padStart(3, "0")}`,
+        name: `Stat ${index}`,
+        minValue: 0,
+        maxValue: 100,
+        defaultValue: 0,
+      })),
+    );
+
+    const truncated: string[] = [];
+    const details = await getCharacterDetailsByIds(
+      testDb.handle.db,
+      campaign.id,
+      [pc.id],
+      truncated,
+    );
+    expect(details[0]?.stats).toHaveLength(500);
+    expect(truncated).not.toContain("stats");
   });
 });

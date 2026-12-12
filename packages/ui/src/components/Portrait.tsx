@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { cn, imageSrcSet } from "@/lib/format";
 
 interface PortraitProps {
@@ -20,6 +20,7 @@ function PlaceholderArt({
   alt: string;
 }) {
   const isPc = variant === "pc_question";
+  const gradientId = `hood-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <div
       role="img"
@@ -40,14 +41,14 @@ function PlaceholderArt({
         preserveAspectRatio="xMidYMid slice"
       >
         <defs>
-          <linearGradient id={`hood-${name.replace(/\W/g, "")}`} x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.24" />
             <stop offset="100%" stopColor="var(--surface)" stopOpacity="0.05" />
           </linearGradient>
         </defs>
         <path
           d="M150 78c-34 0-58 26-58 62 0 25 11 44 28 55-30 12-52 39-58 77-4 24-6 59-6 128h188c0-69-2-104-6-128-6-38-28-65-58-77 17-11 28-30 28-55 0-36-24-62-58-62Z"
-          fill={`url(#hood-${name.replace(/\W/g, "")})`}
+          fill={`url(#${gradientId})`}
           stroke="var(--border)"
           strokeWidth="1.5"
         />

@@ -1,3 +1,5 @@
+import { eq } from "drizzle-orm";
+import { campaigns } from "../db/schema.js";
 import {
   addInventory,
   assignSkill,
@@ -9,7 +11,6 @@ import {
   createSkill,
   createDatabase,
   defineStats,
-  listCampaigns,
   loadConfig,
   loadEnvFiles,
   recordEvent,
@@ -24,10 +25,14 @@ import {
 export async function seedDemo(connectionString: string): Promise<string | null> {
   const database = createDatabase(connectionString, { max: 2 });
   try {
-    const campaigns = await listCampaigns(database.db);
-    // Keep the demo fixture available even when the user already has real
-    // campaigns; only skip when this exact demo slug exists.
-    if (campaigns.some((campaign) => campaign.slug === "the-ashen-crown")) return null;
+    // Query the exact slug instead of walking the bounded campaign list: with
+    // more than 200 campaigns the demo could otherwise be seeded twice.
+    const [existing] = await database.db
+      .select({ id: campaigns.id })
+      .from(campaigns)
+      .where(eq(campaigns.slug, "the-ashen-crown"))
+      .limit(1);
+    if (existing) return null;
 
     const campaign = await createCampaign(database.db, {
       name: "The Ashen Crown",

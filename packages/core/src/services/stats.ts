@@ -144,6 +144,7 @@ export async function listStatDefinitions(
   db: Database,
   campaignRef?: string,
   defaultRef?: string,
+  truncated: string[] = [],
 ): Promise<StatDefinitionView[]> {
   const campaign = await resolveCampaign(db, campaignRef, defaultRef);
   const rows = await db
@@ -151,8 +152,8 @@ export async function listStatDefinitions(
     .from(statDefinitions)
     .where(eq(statDefinitions.campaignId, campaign.id))
     .orderBy(asc(statDefinitions.sortOrder), asc(statDefinitions.name))
-    .limit(500);
-  return rows.map((row) => ({
+    .limit(501);
+  return capRows(rows, 500, "statDefinitions", truncated).map((row) => ({
     id: row.id,
     key: row.key,
     name: row.name,
@@ -262,8 +263,14 @@ async function applyStats(
           `Stat "${entry.key}" maxValue must be within ${definition.minValue}..${definition.maxValue}.`,
         );
       }
-      const effectiveMax = entry.maxValue ?? current?.maxValue ?? definition.maxValue;
+      const effectiveMax =
+        entry.maxValue !== undefined
+          ? (entry.maxValue ?? definition.maxValue)
+          : (current?.maxValue ?? definition.maxValue);
       const requested = "value" in entry ? entry.value : base + entry.delta;
+      if (entry.maxValue !== undefined && entry.maxValue !== null && entry.maxValue < requested) {
+        throw badRequest(`Stat "${entry.key}" maxValue cannot be below its value.`);
+      }
       const next = clamp(
         requested,
         definition.minValue,
@@ -273,9 +280,6 @@ async function applyStats(
         throw badRequest(
           `Stat "${entry.key}" value ${next} is outside ${definition.minValue}..${definition.maxValue}.`,
         );
-      }
-      if (entry.maxValue !== undefined && entry.maxValue !== null && entry.maxValue < next) {
-        throw badRequest(`Stat "${entry.key}" maxValue cannot be below its value.`);
       }
       const storedMax =
         entry.maxValue !== undefined

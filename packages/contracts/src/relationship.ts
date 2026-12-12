@@ -8,7 +8,7 @@ export const relationshipSetInputSchema = z.object({
   kind: z.string().trim().min(1).max(80).optional(),
   affinity: z.number().int().min(-100).max(100).optional(),
   trust: z.number().int().min(0).max(100).optional(),
-  notes: z.string().trim().max(10_000).optional(),
+  notes: z.string().trim().max(10_000).nullable().optional(),
 });
 
 export const relationshipSchema = z.object({

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -143,6 +143,35 @@ describe("campaign and catalog updates", () => {
     });
     expect(itemView.name).toBe("Old Torch");
     expect(itemView.imageAttribution).toBeNull();
+  });
+
+  it("clears nullable character and campaign long text", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    const pc = await createCharacter(db, {
+      campaign: campaign.id,
+      name: "Kael",
+      role: "pc",
+      description: "Long description.",
+      personality: "Reserved.",
+    });
+
+    const cleared = await updateCharacter(db, {
+      campaign: campaign.id,
+      character: pc.id,
+      description: null,
+      personality: null,
+    });
+    expect(cleared.description).toBeNull();
+    expect(cleared.personality).toBeNull();
+
+    const clearedCampaign = await updateCampaign(db, {
+      campaign: campaign.id,
+      premise: null,
+      storySoFar: null,
+    });
+    expect(clearedCampaign.premise).toBeNull();
+    expect(clearedCampaign.storySoFar).toBeNull();
   });
 });
 
@@ -841,6 +870,66 @@ describe("stat definitions", () => {
     expect(sheet.stats.find((stat) => stat.key === "hp")?.maxValue).toBe(10);
   });
 
+  it("clears a per-character max and allows a value above the old cap", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    const pc = await createCharacter(db, { campaign: campaign.id, name: "Kael", role: "pc" });
+    await defineStats(db, [
+      { key: "hp", name: "Health", minValue: 0, maxValue: 100, defaultValue: 20 },
+    ]);
+    await setCharacterStats(db, {
+      campaign: campaign.id,
+      character: pc.name,
+      stats: [{ key: "hp", value: 20, maxValue: 20 }],
+    });
+
+    const updated = await setCharacterStats(db, {
+      campaign: campaign.id,
+      character: pc.name,
+      stats: [{ key: "hp", value: 25, maxValue: null }],
+    });
+    expect(updated.find((stat) => stat.key === "hp")).toMatchObject({
+      value: 25,
+      maxValue: null,
+    });
+
+    await commitTurn(db, {
+      campaign: campaign.id,
+      summary: "The hero pushes past the old limit.",
+      changes: [{ op: "stat", character: pc.name, key: "hp", value: 30, maxValue: null }],
+    });
+    const sheet = await getCharacterById(db, campaign.id, pc.name);
+    expect(sheet.stats.find((stat) => stat.key === "hp")).toMatchObject({
+      value: 30,
+      maxValue: null,
+    });
+  });
+
+  it("rejects a stat max below the requested value consistently", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    const pc = await createCharacter(db, { campaign: campaign.id, name: "Kael", role: "pc" });
+    await defineStats(db, [
+      { key: "hp", name: "Health", minValue: 0, maxValue: 100, defaultValue: 20 },
+    ]);
+
+    await expect(
+      setCharacterStats(db, {
+        campaign: campaign.id,
+        character: pc.name,
+        stats: [{ key: "hp", value: 50, maxValue: 20 }],
+      }),
+    ).rejects.toBeInstanceOf(AppError);
+
+    await expect(
+      commitTurn(db, {
+        campaign: campaign.id,
+        summary: "An invalid max.",
+        changes: [{ op: "stat", character: pc.name, key: "hp", value: 50, maxValue: 20 }],
+      }),
+    ).rejects.toBeInstanceOf(AppError);
+  });
+
   it("rejects stat bounds outside the supported integer range", async () => {
     const db = testDb.handle.db;
     await campaignFixture();
@@ -1091,6 +1180,18 @@ describe("media", () => {
     await store.put("portrait/ff/orphan/full.webp", Buffer.from("orphan"));
     await pruneOrphanedMedia(db, store, { graceMs: 0 });
     expect(await store.exists("portrait/ff/orphan/full.webp")).toBe(false);
+  });
+
+  it("does not treat a future mtime as grace when grace is disabled", async () => {
+    const db = testDb.handle.db;
+    const store = new LocalMediaStore(mediaDir);
+    const relative = "portrait/aa/future/full.webp";
+    await store.put(relative, Buffer.from("future"));
+    const future = new Date(Date.now() + 5_000);
+    await utimes(store.resolvePath("portrait/aa/future"), future, future);
+
+    await pruneOrphanedMedia(db, store, { graceMs: 0 });
+    expect(await store.exists(relative)).toBe(false);
   });
 
   it("drops a media row when any variant is missing", async () => {

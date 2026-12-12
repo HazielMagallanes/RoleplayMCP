@@ -463,12 +463,12 @@ export async function getCharacterDetailsByIds(
   const fromCharacter = alias(characters, "bulk_relationship_from");
   const toCharacter = alias(characters, "bulk_relationship_to");
   const [
-    definitions,
-    statRows,
-    skillRows,
-    inventoryRows,
-    relationshipRows,
-    factionRows,
+    definitionRows,
+    statRowsRaw,
+    skillRowsRaw,
+    inventoryRowsRaw,
+    relationshipRowsRaw,
+    factionRowsRaw,
     mediaRows,
   ] = await Promise.all([
     db
@@ -476,8 +476,8 @@ export async function getCharacterDetailsByIds(
       .from(statDefinitions)
       .where(eq(statDefinitions.campaignId, campaignId))
       .orderBy(asc(statDefinitions.sortOrder), asc(statDefinitions.name))
-      .limit(500),
-    db.select().from(characterStats).where(inArray(characterStats.characterId, ids)).limit(5000),
+      .limit(501),
+    db.select().from(characterStats).where(inArray(characterStats.characterId, ids)).limit(5001),
     db
       .select({
         characterId: characterSkills.characterId,
@@ -495,7 +495,7 @@ export async function getCharacterDetailsByIds(
       .innerJoin(skills, eq(skills.id, characterSkills.skillId))
       .where(inArray(characterSkills.characterId, ids))
       .orderBy(asc(skills.name))
-      .limit(5000),
+      .limit(5001),
     db
       .select({
         characterId: inventory.characterId,
@@ -513,7 +513,7 @@ export async function getCharacterDetailsByIds(
       .innerJoin(items, eq(items.id, inventory.itemId))
       .where(inArray(inventory.characterId, ids))
       .orderBy(asc(items.name))
-      .limit(5000),
+      .limit(5001),
     db
       .select({
         relationship: relationships,
@@ -533,7 +533,7 @@ export async function getCharacterDetailsByIds(
         ),
       )
       .orderBy(asc(fromCharacter.name), asc(toCharacter.name), asc(relationships.kind))
-      .limit(5000),
+      .limit(5001),
     db
       .select({
         characterId: factionMembers.characterId,
@@ -546,7 +546,7 @@ export async function getCharacterDetailsByIds(
       .innerJoin(factions, eq(factions.id, factionMembers.factionId))
       .where(inArray(factionMembers.characterId, ids))
       .orderBy(asc(factions.name))
-      .limit(5000),
+      .limit(5001),
     rows.some((row) => row.imageId)
       ? db
           .select()
@@ -563,11 +563,17 @@ export async function getCharacterDetailsByIds(
   const markTruncated = (name: string): void => {
     if (!truncated.includes(name)) truncated.push(name);
   };
-  if (definitions.length >= 500 || statRows.length >= 5000) markTruncated("stats");
-  if (skillRows.length >= 5000) markTruncated("skills");
-  if (inventoryRows.length >= 5000) markTruncated("inventory");
-  if (relationshipRows.length >= 5000) markTruncated("relationships");
-  if (factionRows.length >= 5000) markTruncated("factions");
+  const bound = <T>(rows: T[], cap: number, name: string): T[] => {
+    if (rows.length <= cap) return rows;
+    markTruncated(name);
+    return rows.slice(0, cap);
+  };
+  const definitions = bound(definitionRows, 500, "stats");
+  const statRows = bound(statRowsRaw, 5000, "stats");
+  const skillRows = bound(skillRowsRaw, 5000, "skills");
+  const inventoryRows = bound(inventoryRowsRaw, 5000, "inventory");
+  const relationshipRows = bound(relationshipRowsRaw, 5000, "relationships");
+  const factionRows = bound(factionRowsRaw, 5000, "factions");
 
   const statByCharacter = new Map<string, Map<string, typeof characterStats.$inferSelect>>();
   for (const stat of statRows) {

@@ -212,19 +212,25 @@ export async function setCampaignTheme(
   defaultRef?: string,
 ): Promise<CampaignDetail> {
   const campaign = await resolveCampaign(db, input.campaign, defaultRef);
-  const [existing] = await db
-    .select({ theme: campaigns.theme })
-    .from(campaigns)
-    .where(eq(campaigns.id, campaign.id))
-    .limit(1);
-  if (!existing) throw notFound("Campaign", campaign.id);
-  const theme = buildTheme(input.theme, existing.theme);
-  const [row] = await db
-    .update(campaigns)
-    .set({ theme, updatedAt: new Date() })
-    .where(eq(campaigns.id, campaign.id))
-    .returning();
-  if (!row) throw notFound("Campaign", campaign.id);
+  const row = await db.transaction(async (tx) => {
+    // Partial palettes are read-modify-write; serialize them with every other
+    // campaign-owned mutation so concurrent PATCHes cannot drop each other.
+    await lockCampaign(tx, campaign.id);
+    const [existing] = await tx
+      .select({ theme: campaigns.theme })
+      .from(campaigns)
+      .where(eq(campaigns.id, campaign.id))
+      .limit(1);
+    if (!existing) throw notFound("Campaign", campaign.id);
+    const theme = buildTheme(input.theme, existing.theme);
+    const [updated] = await tx
+      .update(campaigns)
+      .set({ theme, updatedAt: new Date() })
+      .where(eq(campaigns.id, campaign.id))
+      .returning();
+    if (!updated) throw notFound("Campaign", campaign.id);
+    return updated;
+  });
   return toCampaignDetail(row);
 }
 

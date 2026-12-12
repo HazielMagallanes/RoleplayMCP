@@ -47,6 +47,10 @@ Image uploads are allowed for PCs; agent-side `image_attach` is not. Uploads are
 re-encoded to WebP, max 20 MB, and media storage is capped globally at 512 MB.
 SVG and PDF inputs are rejected.
 
+Partial updates accept `null` to clear long-text fields (campaign premise,
+description and story, character bio sections and relationship notes). Omitting
+a field leaves it unchanged.
+
 ## Media
 
 `GET /media/:mediaId/:variant` (`full`, `card`, `thumb`) serves immutable WebP

@@ -10,7 +10,7 @@ export const slugSchema = z
 
 export const nameSchema = z.string().trim().min(1).max(200);
 export const referenceSchema = z.string().trim().min(1).max(200);
-export const textSchema = z.string().trim().max(50_000).optional();
+export const textSchema = z.string().trim().max(50_000).nullable().optional();
 
 /** Maximum length accepted by free-text list filters. */
 export const MAX_SEARCH_QUERY_LENGTH = 200;

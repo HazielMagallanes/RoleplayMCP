@@ -145,16 +145,20 @@ export function getCampaignMeta(campaign: string): Promise<z.output<typeof campa
   );
 }
 
-export function listCharacters(
-  campaign: string,
-  params: { role?: string; status?: string; q?: string; limit?: number; cursor?: string } = {},
-): Promise<z.output<typeof characterPageSchema>> {
+function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== "") query.set(key, String(value));
   }
+  return query.size > 0 ? `?${query.toString()}` : "";
+}
+
+export function listCharacters(
+  campaign: string,
+  params: { role?: string; status?: string; q?: string; limit?: number; cursor?: string } = {},
+): Promise<z.output<typeof characterPageSchema>> {
   return request(
-    `/api/campaigns/${encodeURIComponent(campaign)}/characters${query.size ? `?${query}` : ""}`,
+    `/api/campaigns/${encodeURIComponent(campaign)}/characters${buildQuery(params)}`,
     undefined,
     characterPageSchema,
   );
@@ -175,12 +179,8 @@ export function listItems(
   campaign: string,
   params: { q?: string; type?: string; rarity?: string; limit?: number; cursor?: string } = {},
 ): Promise<z.output<typeof itemPageSchema>> {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") query.set(key, String(value));
-  }
   return request(
-    `/api/campaigns/${encodeURIComponent(campaign)}/items${query.size ? `?${query}` : ""}`,
+    `/api/campaigns/${encodeURIComponent(campaign)}/items${buildQuery(params)}`,
     undefined,
     itemPageSchema,
   );
@@ -190,12 +190,8 @@ export function listSkills(
   campaign: string,
   params: { limit?: number; cursor?: string } = {},
 ): Promise<z.output<typeof skillPageSchema>> {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") query.set(key, String(value));
-  }
   return request(
-    `/api/campaigns/${encodeURIComponent(campaign)}/skills${query.size ? `?${query}` : ""}`,
+    `/api/campaigns/${encodeURIComponent(campaign)}/skills${buildQuery(params)}`,
     undefined,
     skillPageSchema,
   );
@@ -205,12 +201,8 @@ export function listFactions(
   campaign: string,
   params: { q?: string; status?: string; limit?: number; cursor?: string } = {},
 ): Promise<z.output<typeof factionPageSchema>> {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") query.set(key, String(value));
-  }
   return request(
-    `/api/campaigns/${encodeURIComponent(campaign)}/factions${query.size ? `?${query}` : ""}`,
+    `/api/campaigns/${encodeURIComponent(campaign)}/factions${buildQuery(params)}`,
     undefined,
     factionPageSchema,
   );
@@ -239,12 +231,8 @@ export function listEvents(
     cursor?: string;
   } = {},
 ): Promise<z.output<typeof eventPageSchema>> {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") query.set(key, String(value));
-  }
   return request(
-    `/api/campaigns/${encodeURIComponent(campaign)}/events${query.size ? `?${query}` : ""}`,
+    `/api/campaigns/${encodeURIComponent(campaign)}/events${buildQuery(params)}`,
     undefined,
     eventPageSchema,
   );

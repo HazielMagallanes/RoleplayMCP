@@ -140,8 +140,9 @@ Key choices:
 5. The entity points at `media.id`; old unreferenced media is pruned.
 6. UI URLs are `/media/:id/:variant` with immutable cache headers.
 7. `pnpm media:prune` takes the media-reference lock, skips recent rows and
-   unknown directories for one hour, and removes old rows with missing variants,
-   so concurrent uploads are safe.
+   unknown directories for one hour, and removes old rows with missing variants.
+   Directory deletion is serialized per content key and re-checked after the
+   database transaction, so concurrent uploads of the same content are safe.
 
 PCs are deliberately excluded from agent attachment; the UI upload endpoint is
 the only path for their portraits. Missing portraits render the interrogation

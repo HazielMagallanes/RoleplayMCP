@@ -82,9 +82,11 @@ pnpm opencode:install --apply
 
 El instalador compila el MCP, respalda la configuración de OpenCode, agrega el
 servidor local stdio, instala el agente y la skill de importación, y agrega reglas
-que niegan las herramientas de rol a todos los demás agentes. Se puede volver a
-ejecutar para actualizar. El plugin de persistencia es opcional y solo se agrega
-con `--with-plugin` después de verificar la instalación base.
+que niegan las herramientas de rol a todos los demás agentes. El agente Roleplay
+solo lee transcripciones bajo `data/imports/**`; otras lecturas de archivos y
+herramientas de red piden aprobación. Se puede volver a ejecutar para actualizar.
+El plugin de persistencia es opcional y solo se agrega con `--with-plugin` después
+de verificar la instalación base.
 
 Elegí **Roleplay** en el menú de agentes y empezá a jugar. Para usar solo el
 agente no hace falta el daemon web; alcanza con PostgreSQL. El códice web sigue
@@ -134,6 +136,8 @@ servidor no observa la conversación por sí solo. Para programar, cambiá al ag
   normalizadas) y `ROLEPLAY_TRUST_PROXY=true` solo si el proxy es de confianza.
 - Las imágenes se descargan por HTTPS con DNS fijado, bloqueo de direcciones
   privadas y re-codificación con `sharp`; SVG y PDF se rechazan.
+- El agente Roleplay solo lee archivos bajo `data/imports/**`; otras lecturas,
+  directorios externos, `webfetch` y `websearch` requieren aprobación.
 - El almacenamiento de medios tiene un tope global de 512 MB. `turn_commit`
   deduplica reintentos de la misma sesión y cargas idénticas dentro de una
   ventana de cinco minutos; usá `clientTurnId` para reintentos más largos o HTTP
@@ -150,12 +154,42 @@ servidor no observa la conversación por sí solo. Para programar, cambiá al ag
 | ------------------------------ | ----------------------------------------------------------- |
 | `pnpm dev`                     | API web + UI Vite                                           |
 | `pnpm build`                   | Build de UI, MCP y servidor web                             |
+| `pnpm start:mcp`               | Ejecuta el MCP stdio desde `packages/mcp/dist`              |
+| `pnpm start:web`               | Ejecuta web/HTTP MCP desde `packages/web/dist`              |
+| `pnpm db:generate`             | Genera una migración de Drizzle                             |
+| `pnpm db:migrate`              | Aplica migraciones                                          |
 | `pnpm seed:demo`               | Campaña de demostración                                     |
 | `pnpm media:prune`             | Elimina medios viejos sin referencias                       |
 | `pnpm opencode:install`        | Simula el instalador del agente Roleplay; `--apply` escribe |
-| `pnpm test`                    | Suites Vitest                                               |
+| `pnpm test`                    | Suites Vitest y tests del instalador                        |
 | `pnpm test:e2e`                | Pruebas Playwright (requiere demo y API)                    |
 | `pnpm lint` / `pnpm typecheck` | Controles de calidad                                        |
+| `pnpm check`                   | formato + lint + typecheck + test + build                   |
+
+## Arquitectura
+
+```text
+opencode / clientes MCP                     navegador
+   │ stdio          │ HTTP /mcp              │
+   ▼                ▼                        ▼
+roleplay-mcp     roleplay-web ───────────────┘
+                     ├── /api (+ OpenAPI/Scalar)
+                     ├── /media
+                     └── SPA React
+   └────────┬────────┘
+            ▼
+      @roleplay/core
+      ├── Drizzle → PostgreSQL
+      └── almacén de medios → data/media
+```
+
+- `packages/contracts` — esquemas zod y tipos compartidos.
+- `packages/core` — base de datos, servicios, resolvers, pipeline de medios.
+- `packages/mcp` — herramientas MCP, prompts e instrucciones del servidor.
+- `packages/web` — API Hono, OpenAPI, rutas de medios, HTTP MCP y UI estática.
+- `packages/ui` — códice React 19 + Vite + Tailwind.
+
+Más detalles: [docs/architecture.md](../../docs/architecture.md).
 
 ## Documentación
 

@@ -11,8 +11,10 @@ import {
   createItem,
   createSkill,
   defineStats,
+  getCampaignDetail,
   getCharacterById,
   getFactionById,
+  setCampaignTheme,
   setRelationship,
 } from "../src/index.js";
 import { startTestDatabase, type TestDatabase } from "./test-db.js";
@@ -252,5 +254,24 @@ describe("concurrent writes", () => {
     const detail = await getCharacterById(testDb.handle.db, campaign.id, "Kael");
     const affinity = detail.relationships.find((edge) => edge.toName === "Mira")?.affinity;
     expect(affinity === 40 || affinity === 41).toBe(true);
+  });
+
+  it("merges concurrent partial theme updates", async () => {
+    const { campaign } = await fixture();
+
+    await Promise.all([
+      setCampaignTheme(second.db, {
+        campaign: campaign.id,
+        theme: { displayFont: "cinzel" },
+      }),
+      setCampaignTheme(testDb.handle.db, {
+        campaign: campaign.id,
+        theme: { bodyFont: "source-sans" },
+      }),
+    ]);
+
+    const detail = await getCampaignDetail(testDb.handle.db, campaign.id);
+    expect(detail.theme.displayFont).toBe("cinzel");
+    expect(detail.theme.bodyFont).toBe("source-sans");
   });
 });

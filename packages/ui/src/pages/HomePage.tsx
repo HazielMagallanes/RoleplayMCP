@@ -43,7 +43,7 @@ export function HomePage() {
       <a href="#main-content" className="skip-link">
         {t("common.skipToContent")}
       </a>
-      <main id="main-content" className="page-shell py-14">
+      <main id="main-content" tabIndex={-1} className="page-shell py-14">
         <header className="mb-10 flex flex-wrap items-start justify-between gap-6">
           <div>
             <p className="mb-2 inline-flex items-center gap-2 text-[0.7rem] uppercase tracking-[0.26em] text-[var(--accent)]">

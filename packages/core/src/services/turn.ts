@@ -33,6 +33,7 @@ import {
   resolveFactions,
   resolveItem,
   resolveSkill,
+  type ResolvedEntity,
 } from "../resolvers.js";
 import {
   assertNever,
@@ -47,11 +48,116 @@ export interface TurnCommitOptions {
   sessionRef?: string;
 }
 
-async function applyChange(tx: Transaction, campaignId: string, change: TurnChange): Promise<void> {
+interface TurnMutationState {
+  characters: Map<string, ResolvedEntity>;
+  factions: Map<string, ResolvedEntity>;
+  items: Map<string, ResolvedEntity>;
+  skills: Map<string, ResolvedEntity>;
+  touchedCharacters: Set<string>;
+  touchedFactions: Set<string>;
+}
+
+function createTurnState(): TurnMutationState {
+  return {
+    characters: new Map(),
+    factions: new Map(),
+    items: new Map(),
+    skills: new Map(),
+    touchedCharacters: new Set(),
+    touchedFactions: new Set(),
+  };
+}
+
+function cacheKey(ref: string): string {
+  return ref.trim().toLowerCase();
+}
+
+async function cachedCharacter(
+  tx: Transaction,
+  campaignId: string,
+  ref: string,
+  cache: Map<string, ResolvedEntity>,
+): Promise<ResolvedEntity> {
+  const key = cacheKey(ref);
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const resolved = await resolveCharacter(tx, campaignId, ref);
+  cache.set(key, resolved);
+  cache.set(resolved.id, resolved);
+  return resolved;
+}
+
+async function cachedFaction(
+  tx: Transaction,
+  campaignId: string,
+  ref: string,
+  cache: Map<string, ResolvedEntity>,
+): Promise<ResolvedEntity> {
+  const key = cacheKey(ref);
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const resolved = await resolveFaction(tx, campaignId, ref);
+  cache.set(key, resolved);
+  cache.set(resolved.id, resolved);
+  return resolved;
+}
+
+async function cachedItem(
+  tx: Transaction,
+  campaignId: string,
+  ref: string,
+  cache: Map<string, ResolvedEntity>,
+): Promise<ResolvedEntity> {
+  const key = cacheKey(ref);
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const resolved = await resolveItem(tx, campaignId, ref);
+  cache.set(key, resolved);
+  cache.set(resolved.id, resolved);
+  return resolved;
+}
+
+async function cachedSkill(
+  tx: Transaction,
+  campaignId: string,
+  ref: string,
+  cache: Map<string, ResolvedEntity>,
+): Promise<ResolvedEntity> {
+  const key = cacheKey(ref);
+  const existing = cache.get(key);
+  if (existing) return existing;
+  const resolved = await resolveSkill(tx, campaignId, ref);
+  cache.set(key, resolved);
+  cache.set(resolved.id, resolved);
+  return resolved;
+}
+
+async function flushTouchedEntities(tx: Transaction, state: TurnMutationState): Promise<void> {
+  const now = new Date();
+  if (state.touchedCharacters.size > 0) {
+    await tx
+      .update(characters)
+      .set({ updatedAt: now })
+      .where(inArray(characters.id, [...state.touchedCharacters]));
+  }
+  if (state.touchedFactions.size > 0) {
+    await tx
+      .update(factions)
+      .set({ updatedAt: now })
+      .where(inArray(factions.id, [...state.touchedFactions]));
+  }
+}
+
+async function applyChange(
+  tx: Transaction,
+  campaignId: string,
+  change: TurnChange,
+  state: TurnMutationState,
+): Promise<void> {
   const now = new Date();
   switch (change.op) {
     case "stat": {
-      const character = await resolveCharacter(tx, campaignId, change.character);
+      const character = await cachedCharacter(tx, campaignId, change.character, state.characters);
       const [definition] = await tx
         .select()
         .from(statDefinitions)
@@ -78,7 +184,10 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
           `Stat "${change.key}" maxValue must be within ${definition.minValue}..${definition.maxValue}.`,
         );
       }
-      const effectiveMax = change.maxValue ?? current?.maxValue ?? definition.maxValue;
+      const effectiveMax =
+        change.maxValue !== undefined
+          ? (change.maxValue ?? definition.maxValue)
+          : (current?.maxValue ?? definition.maxValue);
       const requested = change.value ?? base + (change.delta ?? 0);
       if (
         change.maxValue !== undefined &&
@@ -123,12 +232,12 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
             updatedAt: now,
           },
         });
-      await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
+      state.touchedCharacters.add(character.id);
       return;
     }
     case "inventory": {
-      const character = await resolveCharacter(tx, campaignId, change.character);
-      const item = await resolveItem(tx, campaignId, change.item);
+      const character = await cachedCharacter(tx, campaignId, change.character, state.characters);
+      const item = await cachedItem(tx, campaignId, change.item, state.items);
       const [current] = await tx
         .select()
         .from(inventory)
@@ -138,7 +247,7 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
         change.quantity ?? (current?.quantity ?? 0) + (change.quantityDelta ?? 0);
       if (nextQuantity <= 0) {
         if (current) await tx.delete(inventory).where(eq(inventory.id, current.id));
-        await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
+        state.touchedCharacters.add(character.id);
         return;
       }
       if (nextQuantity > MAX_INVENTORY_QUANTITY) {
@@ -163,12 +272,12 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
           notes: change.notes ?? null,
         });
       }
-      await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
+      state.touchedCharacters.add(character.id);
       return;
     }
     case "skill": {
-      const character = await resolveCharacter(tx, campaignId, change.character);
-      const skill = await resolveSkill(tx, campaignId, change.skill);
+      const character = await cachedCharacter(tx, campaignId, change.character, state.characters);
+      const skill = await cachedSkill(tx, campaignId, change.skill, state.skills);
       const [current] = await tx
         .select()
         .from(characterSkills)
@@ -196,12 +305,12 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
             updatedAt: now,
           },
         });
-      await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
+      state.touchedCharacters.add(character.id);
       return;
     }
     case "relationship": {
-      const from = await resolveCharacter(tx, campaignId, change.from);
-      const to = await resolveCharacter(tx, campaignId, change.to);
+      const from = await cachedCharacter(tx, campaignId, change.from, state.characters);
+      const to = await cachedCharacter(tx, campaignId, change.to, state.characters);
       if (from.id === to.id)
         throw badRequest("A character cannot have a relationship with itself.");
       const existing = await tx
@@ -253,15 +362,13 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
             updatedAt: now,
           },
         });
-      await tx
-        .update(characters)
-        .set({ updatedAt: now })
-        .where(inArray(characters.id, [from.id, to.id]));
+      state.touchedCharacters.add(from.id);
+      state.touchedCharacters.add(to.id);
       return;
     }
     case "factionReputation": {
-      const faction = await resolveFaction(tx, campaignId, change.faction);
-      const character = await resolveCharacter(tx, campaignId, change.character);
+      const faction = await cachedFaction(tx, campaignId, change.faction, state.factions);
+      const character = await cachedCharacter(tx, campaignId, change.character, state.characters);
       const [current] = await tx
         .select()
         .from(factionReputation)
@@ -295,12 +402,12 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
             updatedAt: now,
           },
         });
-      await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
-      await tx.update(factions).set({ updatedAt: now }).where(eq(factions.id, faction.id));
+      state.touchedCharacters.add(character.id);
+      state.touchedFactions.add(faction.id);
       return;
     }
     case "faction": {
-      const faction = await resolveFaction(tx, campaignId, change.faction);
+      const faction = await cachedFaction(tx, campaignId, change.faction, state.factions);
       const [current] = await tx
         .select()
         .from(factions)
@@ -324,7 +431,7 @@ async function applyChange(tx: Transaction, campaignId: string, change: TurnChan
       return;
     }
     case "characterStatus": {
-      const character = await resolveCharacter(tx, campaignId, change.character);
+      const character = await cachedCharacter(tx, campaignId, change.character, state.characters);
       await tx
         .update(characters)
         .set({
@@ -518,9 +625,20 @@ export async function commitTurn(
         );
       }
 
-      for (const change of parsed.changes) {
-        await applyChange(tx, campaign.id, change);
+      const state = createTurnState();
+      for (const participant of participants) {
+        state.characters.set(participant.id, participant);
+        state.characters.set(cacheKey(participant.name), participant);
       }
+      for (const faction of eventFactionRefs) {
+        state.factions.set(faction.id, faction);
+        state.factions.set(cacheKey(faction.name), faction);
+      }
+
+      for (const change of parsed.changes) {
+        await applyChange(tx, campaign.id, change, state);
+      }
+      await flushTouchedEntities(tx, state);
 
       await tx
         .update(campaigns)

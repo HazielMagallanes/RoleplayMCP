@@ -67,8 +67,10 @@ shared only within the same media kind. For a deployment, use object storage beh
 (S3 adapter is future work). If entities are deleted directly in SQL, remove
 their unreferenced image rows/files with `pnpm media:prune`. Prune takes the
 media-reference lock, skips rows and unknown directories younger than one hour,
-and removes old rows whose variants disappeared. It is safe to run while the
-server accepts uploads; recent in-flight rows are left for a later run. Remote image downloads
+and removes old rows whose variants disappeared. Directory removal re-checks the
+`media` table under a per-storage-key advisory lock, so a concurrent upload of
+the same content is not deleted. It is safe to run while the server accepts
+uploads; recent in-flight rows are left for a later run. Remote image downloads
 have a 20-second total deadline covering DNS, redirects and transfer; slow-drip
 hosts are aborted instead of holding a tool call. The web process stops accepting
 connections, closes idle keep-alives and waits for the HTTP server before closing
