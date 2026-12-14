@@ -94,6 +94,24 @@ async function resolvePublicHttpsUrl(value: string, deadlineAt?: number): Promis
   };
 }
 
+function isHostAllowed(hostname: string, allowed: string[] | undefined): boolean {
+  if (!allowed || allowed.length === 0) return false;
+  const host = hostname.toLowerCase();
+  return allowed.some((entry) =>
+    entry.startsWith("*.")
+      ? host === entry.slice(2) || host.endsWith(entry.slice(1))
+      : host === entry,
+  );
+}
+
+function assertAllowedHost(url: URL, allowed: string[] | undefined): void {
+  if (!allowed) return;
+  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!isHostAllowed(hostname, allowed)) {
+    throw new Error(`Image host "${hostname}" is not allowed.`);
+  }
+}
+
 interface RawResponse {
   statusCode: number;
   headers: IncomingHttpHeaders;
@@ -229,11 +247,13 @@ async function fetchBuffer(
   maxBytes: number,
   contentTypePrefix: string | undefined,
   totalTimeoutMs: number,
+  allowedHosts?: string[],
 ): Promise<Buffer> {
   const deadlineAt = Date.now() + totalTimeoutMs;
   let current = initialUrl;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     if (remainingMs(deadlineAt) <= 0) throw new Error("Image request timed out.");
+    assertAllowedHost(new URL(current), allowedHosts);
     const target = await resolvePublicHttpsUrl(current, deadlineAt);
     const response = await requestTarget(target, maxBytes, contentTypePrefix, deadlineAt);
     if (response.statusCode >= 300 && response.statusCode < 400) {
@@ -250,6 +270,8 @@ async function fetchBuffer(
 export interface ImageDownloadOptions {
   /** Total wall-clock budget for DNS, redirects and body transfer. */
   totalTimeoutMs?: number;
+  /** Exact hostnames (or `*.example.com`) allowed for this fetch and redirects. */
+  allowedHosts?: string[];
 }
 
 export async function downloadImage(
@@ -261,15 +283,69 @@ export async function downloadImage(
     MAX_BYTES,
     "image/",
     options.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS,
+    options.allowedHosts,
   );
   if (buffer.byteLength === 0) throw new Error("Image response was empty.");
   return buffer;
 }
 
-const OG_IMAGE_PATTERN =
-  /<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["'][^>]*>/i;
-const OG_IMAGE_PATTERN_REVERSED =
-  /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*>/i;
+const MAX_META_TAGS = 512;
+const MAX_META_TAG_LENGTH = 8_192;
+const MAX_OG_IMAGE_URL_LENGTH = 4_096;
+
+const PROPERTY_ATTRIBUTE = /(?:^|\s)property\s*=\s*(["'])([^"']*)\1/i;
+const NAME_ATTRIBUTE = /(?:^|\s)name\s*=\s*(["'])([^"']*)\1/i;
+const CONTENT_ATTRIBUTE = /(?:^|\s)content\s*=\s*(["'])([^"']*)\1/i;
+const OG_IMAGE_KEY = /^(?:og:image|twitter:image)$/i;
+
+function asciiLower(code: number): number {
+  return code >= 65 && code <= 90 ? code + 32 : code;
+}
+
+function indexOfAsciiIgnoreCase(haystack: string, needle: string, from: number): number {
+  const last = haystack.length - needle.length;
+  for (let index = from; index <= last; index += 1) {
+    let matched = true;
+    for (let offset = 0; offset < needle.length; offset += 1) {
+      if (asciiLower(haystack.charCodeAt(index + offset)) !== needle.charCodeAt(offset)) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return index;
+  }
+  return -1;
+}
+
+function readAttribute(pattern: RegExp, tag: string): string | undefined {
+  return pattern.exec(tag)?.[2];
+}
+
+/**
+ * Extract the first Open Graph / Twitter image URL with a single linear pass
+ * over the bounded page body. Do not replace this with a whole-document regex:
+ * nested greedy attribute matching is quadratic on hostile input.
+ */
+export function extractOgImageFromHtml(html: string): string | undefined {
+  let cursor = 0;
+  for (let seen = 0; seen < MAX_META_TAGS; seen += 1) {
+    const start = indexOfAsciiIgnoreCase(html, "<meta", cursor);
+    if (start === -1) return undefined;
+    const end = html.indexOf(">", start + 5);
+    if (end === -1) return undefined;
+    const tag = html.slice(start, Math.min(end + 1, start + MAX_META_TAG_LENGTH));
+    cursor = end + 1;
+
+    const property = readAttribute(PROPERTY_ATTRIBUTE, tag);
+    const name = readAttribute(NAME_ATTRIBUTE, tag);
+    const key = [property, name].find((value) => value !== undefined && OG_IMAGE_KEY.test(value));
+    if (!key) continue;
+    const content = readAttribute(CONTENT_ATTRIBUTE, tag);
+    if (!content || content.length > MAX_OG_IMAGE_URL_LENGTH) continue;
+    return content;
+  }
+  return undefined;
+}
 
 export async function extractImageFromPage(
   pageUrl: string,
@@ -278,10 +354,15 @@ export async function extractImageFromPage(
   const totalTimeoutMs = options.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS;
   const target = await resolvePublicHttpsUrl(pageUrl, Date.now() + totalTimeoutMs);
   const html = (
-    await fetchBuffer(target.url.toString(), 1_000_000, "text/html", totalTimeoutMs)
+    await fetchBuffer(
+      target.url.toString(),
+      1_000_000,
+      "text/html",
+      totalTimeoutMs,
+      options.allowedHosts,
+    )
   ).toString("utf8");
-  const match = OG_IMAGE_PATTERN.exec(html) ?? OG_IMAGE_PATTERN_REVERSED.exec(html);
-  const image = match?.[1];
+  const image = extractOgImageFromHtml(html);
   if (!image) throw new Error("The page does not expose an Open Graph or Twitter image.");
   return new URL(image, target.url).toString();
 }

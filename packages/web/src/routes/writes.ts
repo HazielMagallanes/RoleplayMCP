@@ -8,7 +8,7 @@ import {
 import {
   removeEntityImage,
   setCampaignTheme,
-  updateCampaign,
+  updateCampaignSettings,
   uploadEntityImage,
 } from "@roleplay/core";
 import { apiError, json } from "../http/errors.js";
@@ -61,7 +61,7 @@ export function registerWriteRoutes(app: App, options: WebAppOptions): void {
   app.openapi(settingsRoute, async (c) => {
     const { campaign } = c.req.valid("param");
     const body = c.req.valid("json");
-    const updated = await updateCampaign(
+    const updated = await updateCampaignSettings(
       db,
       { campaign, autoImagesEnabled: body.autoImagesEnabled },
       config.defaultCampaign,

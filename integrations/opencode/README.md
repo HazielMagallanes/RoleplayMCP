@@ -78,9 +78,9 @@ Export `ROLEPLAY_API_TOKEN` when the server is token-protected.
 
 The roleplay agent lives at `agents/roleplay.md`. It can use only roleplay MCP
 tools, the import skill and questions, with filesystem reads limited to
-`data/imports/**`; other reads, external directories, `webfetch` and `websearch`
-require approval. Edits, shell, subagents, image generation and other MCP
-servers are denied.
+`data/imports/**`; other reads, external directories, `webfetch`, `websearch`,
+`roleplay_image_attach` and `roleplay_image_remove` require approval. Edits,
+shell, subagents, image generation and other MCP servers are denied.
 
 Because OpenCode V2 has no per-agent MCP binding, the installer also adds global
 denies:

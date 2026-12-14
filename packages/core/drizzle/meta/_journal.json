@@ -71,6 +71,20 @@
       "when": 1797106774899,
       "tag": "0009_rich_venus",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797142067591,
+      "tag": "0010_gorgeous_the_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797142075111,
+      "tag": "0011_backfill_agent_images_blocked",
+      "breakpoints": true
     }
   ]
 }

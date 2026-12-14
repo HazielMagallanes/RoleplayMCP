@@ -1,5 +1,6 @@
 import {
   campaignCreateInputSchema,
+  campaignSettingsInputSchema,
   campaignUpdateInputSchema,
   type CampaignCreateInput,
   type CampaignDetail,
@@ -196,13 +197,36 @@ export async function updateCampaign(
   if (parsed.worldYear !== undefined) update.worldYear = parsed.worldYear;
   if (parsed.worldDateLabel !== undefined) update.worldDateLabel = parsed.worldDateLabel || null;
   if (parsed.worldTimeOfDay !== undefined) update.worldTimeOfDay = parsed.worldTimeOfDay || null;
-  if (parsed.autoImagesEnabled !== undefined) update.autoImagesEnabled = parsed.autoImagesEnabled;
 
   const row = await db.transaction(async (tx) => {
     await lockCampaign(tx, campaign.id);
     const [updated] = await tx
       .update(campaigns)
       .set(update)
+      .where(eq(campaigns.id, campaign.id))
+      .returning();
+    if (!updated) throw notFound("Campaign", campaign.id);
+    return updated;
+  });
+  return toCampaignDetail(row);
+}
+
+/**
+ * User-only campaign settings. The agent-facing campaign_update schema omits
+ * these fields so an MCP caller cannot rewrite its own image-policy gate.
+ */
+export async function updateCampaignSettings(
+  db: Database,
+  input: { campaign?: string; autoImagesEnabled: boolean },
+  defaultRef?: string,
+): Promise<CampaignDetail> {
+  const parsed = campaignSettingsInputSchema.parse(input);
+  const campaign = await resolveCampaign(db, parsed.campaign, defaultRef);
+  const row = await db.transaction(async (tx) => {
+    await lockCampaign(tx, campaign.id);
+    const [updated] = await tx
+      .update(campaigns)
+      .set({ autoImagesEnabled: parsed.autoImagesEnabled, updatedAt: new Date() })
       .where(eq(campaigns.id, campaign.id))
       .returning();
     if (!updated) throw notFound("Campaign", campaign.id);

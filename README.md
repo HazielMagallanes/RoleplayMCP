@@ -26,7 +26,9 @@ writes the story; RoleplayMCP is the canon.
 - **Theme editor** with presets and accessible custom palettes; agents can set
   the campaign theme too.
 - **Agent-assisted images**: NPCs, factions, items and skills can receive art
-  through `image_attach`. PCs keep an interrogation placeholder until the user
+  through `image_attach`. Remote URL/page fetches require the host in
+  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies them); local imports and user
+  uploads are unaffected. PCs keep an interrogation placeholder until the user
   uploads a portrait in the UI.
 - **Import from chatbots** through the `import_from_transcript` MCP prompt.
 - **OpenCode persistence enforcer** plugin (optional) that nudges the agent to

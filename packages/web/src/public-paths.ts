@@ -4,4 +4,5 @@ export const PUBLIC_API_PATHS = new Set([
   "/api/session",
   "/api/openapi.json",
   "/api/docs",
+  "/api/docs/scalar.js",
 ]);

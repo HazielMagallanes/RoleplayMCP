@@ -379,6 +379,100 @@ describe("web API", () => {
     });
   });
 
+  it("shares one failed-token budget across every token-bearing route", async () => {
+    const { campaign } = await fixture();
+    const token = "test-token-that-is-long-enough-32chars";
+    const secure = createWebApp({
+      db: testDb.handle.db,
+      config: { ...testConfig(), apiToken: token, imageAllowedHosts: [] },
+      mediaStore: new LocalMediaStore(mediaDir),
+      logger: createLogger("silent", 1),
+    });
+
+    const wrong = { authorization: "Bearer wrong-token" };
+    for (let index = 0; index < 4; index += 1) {
+      const response = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+        headers: wrong,
+      });
+      expect(response.status).toBe(401);
+    }
+    for (let index = 0; index < 3; index += 1) {
+      const response = await secure.app.request(
+        "/media/00000000-0000-0000-0000-000000000000/card",
+        {
+          headers: wrong,
+        },
+      );
+      expect(response.status).toBe(401);
+    }
+    for (let index = 0; index < 3; index += 1) {
+      const response = await secure.app.request("/mcp", {
+        method: "POST",
+        headers: { ...wrong, "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(response.status).toBe(401);
+    }
+
+    const limited = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+      headers: wrong,
+    });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBeTruthy();
+
+    // A correct token wins over an exhausted failure budget and resets it.
+    const correct = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(correct.status).toBe(200);
+    const afterReset = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+      headers: wrong,
+    });
+    expect(afterReset.status).toBe(401);
+  });
+
+  it("uses the trusted-proxy hop appended by the proxy, not the leftmost client value", async () => {
+    const { campaign } = await fixture();
+    const token = "test-token-that-is-long-enough-32chars";
+    const secure = createWebApp({
+      db: testDb.handle.db,
+      config: {
+        ...testConfig(),
+        apiToken: token,
+        trustProxy: true,
+        trustProxyHops: 1,
+        imageAllowedHosts: [],
+      },
+      mediaStore: new LocalMediaStore(mediaDir),
+      logger: createLogger("silent", 1),
+    });
+
+    for (let index = 0; index < 10; index += 1) {
+      const response = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+        headers: {
+          authorization: "Bearer wrong-token",
+          "x-forwarded-for": `10.0.0.${index}, 203.0.113.9`,
+        },
+      });
+      expect(response.status).toBe(401);
+    }
+    const limited = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+      headers: {
+        authorization: "Bearer wrong-token",
+        "x-forwarded-for": "10.0.0.99, 203.0.113.9",
+      },
+    });
+    expect(limited.status).toBe(429);
+
+    const otherClient = await secure.app.request(`/api/campaigns/${campaign.slug}`, {
+      headers: {
+        authorization: "Bearer wrong-token",
+        "x-forwarded-for": "10.0.0.1, 203.0.113.10",
+      },
+    });
+    expect(otherClient.status).toBe(401);
+  });
+
   it("protects the HTTP MCP endpoint with the API token", async () => {
     const config: AppConfig = {
       databaseUrl: testDb.connectionString,
@@ -416,6 +510,18 @@ describe("web API", () => {
     expect(authorized.status).toBe(200);
     const result = (await authorized.json()) as { result?: { tools?: unknown[] } };
     expect(result.result?.tools?.length).toBe(41);
+
+    const crossOrigin = await secure.app.request("/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: "Bearer test-secret",
+        origin: "http://attacker.example:4317",
+      },
+      body: payload,
+    });
+    expect(crossOrigin.status).toBe(403);
   });
 
   it("marks token-protected media private", async () => {
@@ -615,7 +721,16 @@ describe("web API", () => {
     expect(home.headers.get("content-security-policy")).not.toContain("cdn.jsdelivr.net");
 
     const docs = await app.request("/api/docs");
-    expect(docs.headers.get("content-security-policy")).toContain("cdn.jsdelivr.net");
+    const docsCsp = docs.headers.get("content-security-policy") ?? "";
+    expect(docsCsp).toMatch(/script-src 'self' 'nonce-/);
+    expect(docsCsp).not.toContain("cdn.jsdelivr.net");
+    expect(docsCsp).not.toContain("script-src 'self' 'unsafe-inline'");
+    const docsHtml = await docs.text();
+    expect(docsHtml).toContain("/api/docs/scalar.js");
+    expect(docsHtml).not.toContain("jsdelivr");
+    const scalar = await app.request("/api/docs/scalar.js");
+    expect(scalar.status).toBe(200);
+    expect(scalar.headers.get("content-type")).toContain("javascript");
 
     const specResponse = await app.request("/api/openapi.json");
     expect(specResponse.status).toBe(200);

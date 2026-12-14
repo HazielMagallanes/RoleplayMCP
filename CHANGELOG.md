@@ -32,6 +32,10 @@ and this project adheres to
 - ADR 0018 records the audit hardening decisions.
 - ADR 0019 records partial stat updates, bounded text, media error propagation
   and installer safety decisions.
+- `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (agent remote-image destination allowlist) and
+  `ROLEPLAY_TRUST_PROXY_HOPS` (trusted proxy chain length) configuration.
+- ADRs 0020–0023 record media parser/quota, auth/proxy, image egress/PC guard and
+  self-hosted docs decisions.
 
 ### Changed
 
@@ -66,6 +70,21 @@ and this project adheres to
   type and rarity filters case-insensitively.
 - Campaign resolution selects only reference columns; detail, shell and context
   reads fetch the fields they consume instead of long story text on every write.
+- Open Graph page parsing is a bounded linear tag scan instead of whole-document
+  regexes; a 1 MB hostile page no longer blocks the event loop.
+- A configured `ROLEPLAY_API_TOKEN` must be at least 32 characters. Failed token
+  comparisons share one 10/minute budget across every token-bearing route; a
+  correct token is never blocked and resets the budget.
+- Trusted-proxy rate-limit identity uses the address appended by the proxy
+  (`ROLEPLAY_TRUST_PROXY_HOPS`, default 1) rather than the leftmost
+  client-supplied `X-Forwarded-For` entry.
+- Agent remote images require `ROLEPLAY_IMAGE_ALLOWED_HOSTS`; empty denies remote
+  fetches. The OpenCode Roleplay agent asks before `image_attach`/`image_remove`.
+- `autoImagesEnabled` moved to a user-only settings service; `campaign_update`
+  cannot change it. Characters gain a sticky `agent_images_blocked` guard so an
+  agent cannot attach/remove a PC portrait after a role change.
+- `/api/docs` serves a pinned local Scalar bundle with a per-response nonce; the
+  CDN and script `'unsafe-inline'` were removed from its CSP.
 
 ### Fixed
 
@@ -88,6 +107,8 @@ and this project adheres to
   saying the token is invalid.
 - Settings preset/preview labels and the GIF upload accept list are localized and
   aligned with server support.
+- A quota-rejected media upload now removes its content-addressed variants while
+  holding the storage-key lock instead of leaving orphan files on disk.
 - Tailwind utilities retain link colors, underlines and status border colors
   instead of being overridden by unlayered global CSS.
 - Missing `/assets/*` requests return 404 instead of cached SPA HTML; SPA HTML is

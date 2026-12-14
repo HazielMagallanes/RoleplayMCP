@@ -130,7 +130,9 @@ Key choices:
 1. Agent attaches a direct image URL, a page URL (Open Graph fallback), or a file
    inside `ROLEPLAY_IMPORT_DIR`; the UI uploads multipart.
 2. Downloader enforces HTTPS, public DNS/IPs, redirect limits, timeouts and a
-   20 MB cap.
+   20 MB cap. Agent-origin remote URLs must match
+   `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies remote fetches); page Open Graph
+   extraction is a bounded linear tag scan, never a whole-document regex.
 3. `sharp` decodes with pixel limits, strips metadata, auto-rotates and creates
    WebP variants:
    - portraits: full / 600×800 card / 240×320 thumb;
@@ -145,11 +147,16 @@ Key choices:
    database transaction, so concurrent uploads of the same content are safe.
    Uploads re-check the row under the reference lock before attaching it and
    return a retryable conflict if prune won the race; prune reports rows, not
-   rows plus directories.
+   rows plus directories. A quota-rejected upload removes its own variants
+   while holding the content key lock, so rejected attempts do not grow the
+   media directory.
 
 PCs are deliberately excluded from agent attachment; the UI upload endpoint is
-the only path for their portraits. Missing portraits render the interrogation
-placeholder, missing NPC art renders a mystery portrait.
+the only path for their portraits. `characters.agent_images_blocked` is set for
+PCs, backfilled for existing PCs and sticky across role changes, so an agent
+cannot reclassify a PC to attach or delete its portrait. Missing portraits
+render the interrogation placeholder, missing NPC art renders a mystery
+portrait.
 
 ## UI
 
@@ -162,7 +169,8 @@ rules.
 ## OpenAPI
 
 `roleplay-web` uses `@hono/zod-openapi`; the spec is served at
-`/api/openapi.json`, Scalar at `/api/docs`. Read collections use cursor
+`/api/openapi.json`, Scalar at `/api/docs` with a pinned local bundle served
+from `/api/docs/scalar.js` and a per-response nonce. Read collections use cursor
 pagination, detail sheets cap large child collections, and context/list read
 models preview long prose so one response cannot grow without bound. The spec documents
 image upload/delete, media serving, session state, auth schemes and the standard

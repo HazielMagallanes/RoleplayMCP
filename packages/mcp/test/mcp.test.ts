@@ -77,6 +77,23 @@ describe("roleplay MCP", () => {
     await server.close();
   });
 
+  it("does not let the agent rewrite the user's auto-art setting", async () => {
+    const { client, server } = await connect();
+    const created = await client.callTool({
+      name: "campaign_create",
+      arguments: { name: "Gate Crown", autoImagesEnabled: true },
+    });
+    const campaign = created.structuredContent as { id: string };
+    const updated = await client.callTool({
+      name: "campaign_update",
+      arguments: { campaign: campaign.id, autoImagesEnabled: false },
+    });
+    const campaignAfter = updated.structuredContent as { autoImagesEnabled: boolean };
+    expect(campaignAfter.autoImagesEnabled).toBe(true);
+    await client.close();
+    await server.close();
+  });
+
   it("creates a campaign, commits a turn and reads it back", async () => {
     const { client, server } = await connect();
 
@@ -288,6 +305,33 @@ describe("roleplay MCP", () => {
     });
     expectValidOutput("world_get", worldGet.structuredContent);
 
+    await client.close();
+    await server.close();
+  });
+
+  it("denies agent remote images when the host allowlist is empty", async () => {
+    const { client, server } = await connect();
+    const created = await client.callTool({
+      name: "campaign_create",
+      arguments: { name: "Remote Image Test" },
+    });
+    const campaign = created.structuredContent as { slug: string };
+    await client.callTool({
+      name: "character_create",
+      arguments: { campaign: campaign.slug, name: "Mira", role: "npc" },
+    });
+    const result = await client.callTool({
+      name: "image_attach",
+      arguments: {
+        campaign: campaign.slug,
+        entityType: "character",
+        entity: "Mira",
+        imageUrl: "https://example.com/portrait.png",
+      },
+    });
+    expect(result.isError).toBe(true);
+    const content = result.content as { type: string; text?: string }[];
+    expect(content[0]?.text).toContain("not allowed");
     await client.close();
     await server.close();
   });

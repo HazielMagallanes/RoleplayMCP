@@ -56,6 +56,8 @@ describe("OpenCode roleplay agent permissions", () => {
     expect(text).toMatch(/action: "read"[\s\S]*?resource: "\*"[\s\S]*?effect: ask/);
     expect(text).toMatch(/action: "webfetch"[\s\S]*?effect: ask/);
     expect(text).toMatch(/action: "websearch"[\s\S]*?effect: ask/);
+    expect(text).toMatch(/action: "roleplay_image_attach"[\s\S]*?effect: ask/);
+    expect(text).toMatch(/action: "roleplay_image_remove"[\s\S]*?effect: ask/);
   });
 });
 

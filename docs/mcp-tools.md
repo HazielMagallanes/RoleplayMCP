@@ -12,16 +12,16 @@ candidate IDs.
 
 ## Campaign & context
 
-| Tool                 | Purpose                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| `campaign_create`    | Create a campaign with setting, premise, in-world date and optional palette                   |
-| `campaign_list`      | List campaigns and their current world date                                                   |
-| `campaign_update`    | Update metadata, premise, world date, rolling `story_so_far`                                  |
-| `campaign_context`   | Session loader: world state, PCs, key NPCs, factions, recent scenes, latest turn, counts      |
-| `campaign_set_theme` | Apply a preset or custom palette; validates contrast                                          |
-| `world_time_set`     | Set in-world year/date label/time of day                                                      |
-| `world_get`          | Read all world-state sections                                                                 |
-| `world_set_section`  | Upsert one Markdown world section; pass `key` or `id` to update or rename an existing section |
+| Tool                 | Purpose                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `campaign_create`    | Create a campaign with setting, premise, in-world date and optional palette                       |
+| `campaign_list`      | List campaigns and their current world date                                                       |
+| `campaign_update`    | Update metadata, premise, world date, rolling `story_so_far`; user-only settings are not writable |
+| `campaign_context`   | Session loader: world state, PCs, key NPCs, factions, recent scenes, latest turn, counts          |
+| `campaign_set_theme` | Apply a preset or custom palette; validates contrast                                              |
+| `world_time_set`     | Set in-world year/date label/time of day                                                          |
+| `world_get`          | Read all world-state sections                                                                     |
+| `world_set_section`  | Upsert one Markdown world section; pass `key` or `id` to update or rename an existing section     |
 
 ## Characters
 
@@ -124,11 +124,20 @@ Without a session id, identical payloads are deduplicated for five minutes; pass
 | `image_remove` | Remove a non-PC image and revert to placeholder/icon                                             |
 
 The server does not call Google itself. If the campaign has
-`autoImagesEnabled` on, the agent uses its own web/image search tool, then passes
-a direct image URL (or source page) to `image_attach`; the server rejects
-agent-origin attachments when the setting is off. User uploads are unaffected.
-Recommended flow: search once per newly created entity, verify the result, attach
-with attribution; if search fails, keep the placeholder.
+`autoImagesEnabled` on and the host is listed in
+`ROLEPLAY_IMAGE_ALLOWED_HOSTS`, the agent uses its own web/image search tool,
+then passes a direct image URL (or source page) to `image_attach`; the server
+rejects agent-origin attachments when the setting is off or the host is not
+allowlisted. An empty allowlist denies remote agent fetches; local `imagePath`
+files under `ROLEPLAY_IMPORT_DIR` and user uploads are unaffected. The OpenCode
+agent asks for approval on `roleplay_image_attach`/`roleplay_image_remove`.
+
+`autoImagesEnabled` is a user setting; `campaign_update` cannot change it.
+Characters created as PCs, or later made a PC, keep an immutable agent-image
+block even if their role is changed again; the web upload/delete path remains
+the only way to manage a PC portrait. Recommended flow: search once per newly
+created entity, verify the result, attach with attribution; if search fails,
+keep the placeholder.
 
 ## Prompts
 

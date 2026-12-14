@@ -1,0 +1,1 @@
+ALTER TABLE "characters" ADD COLUMN "agent_images_blocked" boolean DEFAULT false NOT NULL;

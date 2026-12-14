@@ -4,20 +4,22 @@
 
 Copy `.env.example` to `.env` and adjust:
 
-| Variable                           | Default                                                   | Purpose                                                        |
-| ---------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------- |
-| `DATABASE_URL`                     | `postgresql://roleplay:roleplay@127.0.0.1:55432/roleplay` | PostgreSQL connection                                          |
-| `ROLEPLAY_MEDIA_DIR`               | `./data/media`                                            | processed image variants                                       |
-| `ROLEPLAY_IMPORT_DIR`              | `./data/imports`                                          | allowed local path for agent image import                      |
-| `ROLEPLAY_DEFAULT_CAMPAIGN`        | —                                                         | campaign slug for single-campaign agents                       |
-| `ROLEPLAY_WEB_HOST`                | `127.0.0.1`                                               | HTTP bind address                                              |
-| `ROLEPLAY_WEB_PORT`                | `4317`                                                    | HTTP port                                                      |
-| `ROLEPLAY_API_TOKEN`               | —                                                         | optional on loopback; required for specific non-loopback hosts |
-| `ROLEPLAY_ALLOW_INSECURE_WILDCARD` | `false`                                                   | allow an unauthenticated wildcard bind (Compose sets it)       |
-| `ROLEPLAY_ALLOWED_HOSTS`           | —                                                         | extra proxy Host names, comma separated                        |
-| `ROLEPLAY_ALLOWED_ORIGINS`         | —                                                         | exact mutation origins, comma separated                        |
-| `ROLEPLAY_TRUST_PROXY`             | `false`                                                   | trust `X-Forwarded-For` from a reverse proxy                   |
-| `LOG_LEVEL`                        | `info`                                                    | pino level                                                     |
+| Variable                           | Default                                                   | Purpose                                                                                          |
+| ---------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                     | `postgresql://roleplay:roleplay@127.0.0.1:55432/roleplay` | PostgreSQL connection                                                                            |
+| `ROLEPLAY_MEDIA_DIR`               | `./data/media`                                            | processed image variants                                                                         |
+| `ROLEPLAY_IMPORT_DIR`              | `./data/imports`                                          | allowed local path for agent image import                                                        |
+| `ROLEPLAY_DEFAULT_CAMPAIGN`        | —                                                         | campaign slug for single-campaign agents                                                         |
+| `ROLEPLAY_WEB_HOST`                | `127.0.0.1`                                               | HTTP bind address                                                                                |
+| `ROLEPLAY_WEB_PORT`                | `4317`                                                    | HTTP port                                                                                        |
+| `ROLEPLAY_API_TOKEN`               | —                                                         | optional on loopback; required for specific non-loopback hosts; minimum 32 chars                 |
+| `ROLEPLAY_ALLOW_INSECURE_WILDCARD` | `false`                                                   | allow an unauthenticated wildcard bind (Compose sets it)                                         |
+| `ROLEPLAY_ALLOWED_HOSTS`           | —                                                         | extra proxy Host names, comma separated                                                          |
+| `ROLEPLAY_ALLOWED_ORIGINS`         | —                                                         | exact mutation origins, comma separated                                                          |
+| `ROLEPLAY_IMAGE_ALLOWED_HOSTS`     | —                                                         | agent remote-image host allowlist (`cdn.example.com,*.example.org`); empty denies remote fetches |
+| `ROLEPLAY_TRUST_PROXY`             | `false`                                                   | trust `X-Forwarded-For` from a reverse proxy                                                     |
+| `ROLEPLAY_TRUST_PROXY_HOPS`        | `1`                                                       | number of trusted proxies that append `X-Forwarded-For`                                          |
+| `LOG_LEVEL`                        | `info`                                                    | pino level                                                                                       |
 
 The default port is `55432` to avoid conflicting with an existing local Postgres
 on `5432`.
@@ -120,18 +122,36 @@ host and points at the same `DATABASE_URL` and media directory.
   `X-Forwarded-Proto: https` so the session cookie is marked `Secure`, even when
   proxy trust is disabled for rate limiting.
 - `ROLEPLAY_TRUST_PROXY=true` only when a trusted reverse proxy sets
-  `X-Forwarded-For`; otherwise rate limits use the direct socket address.
+  `X-Forwarded-For`; otherwise rate limits use the direct socket address. With
+  one appending proxy (`$proxy_add_x_forwarded_for`) the rightmost entry is the
+  client and the default `ROLEPLAY_TRUST_PROXY_HOPS=1` is correct; set the hop
+  count when the chain has more trusted proxies. Never enable proxy trust on a
+  directly reachable deployment.
 - In-memory rate limits guard API, session unlock, uploads, MCP and media;
   restart clears them. Expired buckets are swept periodically and the map is
   trimmed in batches at its cap, so a new client does not force a full scan.
+  Failed token comparisons share one 10/minute budget across every route; a
+  correct token resets the budget and is never blocked. Exhausted failures
+  return `429 RATE_LIMITED` with `Retry-After`.
+- `ROLEPLAY_API_TOKEN` must be at least 32 characters when set; use a generated
+  128-bit or stronger random value. Rotating the token requires a restart; the
+  session cookie carries the token, so logout only clears the browser copy.
 - Media storage is capped globally at 512 MB; individual images are capped at
   20 MB. JSON request bodies are capped at 2 MB and image uploads at 25 MB;
   oversized bodies return `413 PAYLOAD_TOO_LARGE`; wrong media types return
-  `415 UNSUPPORTED_MEDIA_TYPE`.
+  `415 UNSUPPORTED_MEDIA_TYPE`. A quota-rejected upload removes its variants
+  before returning; `pnpm media:prune` remains the maintenance path for
+  historical orphans.
 - Mutating API requests reject origins outside the allowlist.
 - Image import allows only `https` public URLs or files under
   `ROLEPLAY_IMPORT_DIR`; private IPs, redirects to private hosts, SVG and
-  oversized images are rejected. Images are re-encoded through `sharp`.
+  oversized images are rejected. Agent-origin remote URLs must also match
+  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies remote fetches); local
+  `imagePath` imports and user uploads are unaffected. Images are re-encoded
+  through `sharp`.
+- `/api/docs` self-hosts the pinned Scalar bundle at `/api/docs/scalar.js`;
+  the docs CSP allows only `'self'` and a per-response nonce. No third-party
+  script origin is used.
 - Logs are structured, redact database SQL/parameters, and exclude campaign
   prose and secrets.
 - Never commit `.env` or `data/`.

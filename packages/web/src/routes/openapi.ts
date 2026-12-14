@@ -1,9 +1,23 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { imageEntityTypeSchema, imageInfoSchema } from "@roleplay/contracts";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { errorJson, json } from "../http/errors.js";
 import { PUBLIC_API_PATHS } from "../public-paths.js";
 import type { App } from "../types.js";
+
+const require = createRequire(import.meta.url);
+let scalarBundle: Buffer | undefined;
+
+function getScalarBundle(): Buffer {
+  if (!scalarBundle) {
+    const entry = require.resolve("@scalar/api-reference");
+    scalarBundle = readFileSync(join(dirname(entry), "browser", "standalone.js"));
+  }
+  return scalarBundle;
+}
 
 export function registerOpenApi(app: App): void {
   // Documentation-only registrations for routes whose handlers are mounted
@@ -204,5 +218,19 @@ export function registerOpenApi(app: App): void {
     };
     return c.json(cachedApiDocument);
   });
-  app.get("/api/docs", Scalar({ url: "/api/openapi.json" }));
+  app.get("/api/docs/scalar.js", (c) => {
+    const bundle = getScalarBundle();
+    c.header("content-type", "text/javascript; charset=utf-8");
+    c.header("cache-control", "public, max-age=86400");
+    return c.body(new Uint8Array(bundle));
+  });
+
+  app.get(
+    "/api/docs",
+    Scalar((c) => ({
+      url: "/api/openapi.json",
+      cdn: "/api/docs/scalar.js",
+      nonce: (c.get as unknown as (key: string) => string)("docsNonce"),
+    })),
+  );
 }

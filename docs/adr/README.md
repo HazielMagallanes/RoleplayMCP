@@ -20,7 +20,11 @@ superseded rather than rewriting history.
 | [0013](0013-api-cursor-and-bounded-read-contract/README.md)         | Accepted                     | Cursor errors, bounded-read metadata and campaign shell               |
 | [0014](0014-media-fetch-deadlines-and-reference-safety/README.md)   | Partially superseded by 0016 | Media fetch deadlines, variant repair and reference locking           |
 | [0015](0015-read-model-granularity/README.md)                       | Accepted                     | Campaign shell and card-oriented overview read models                 |
-| [0016](0016-media-prune-grace-and-locking/README.md)                | Accepted                     | Media prune grace period and reference locking                        |
+| [0016](0016-media-prune-grace-and-locking/README.md)                | Partially superseded by 0020 | Media prune grace period, reference locking and quota-failure cleanup |
 | [0017](0017-agent-filesystem-and-network-scope/README.md)           | Accepted                     | Roleplay agent filesystem/network permission scope                    |
 | [0018](0018-audit-hardening/README.md)                              | Accepted                     | Nullable updates, serialized theme writes and media key locking       |
 | [0019](0019-audit-hardening-responsive-reads/README.md)             | Accepted                     | Partial stat updates, bounded text, media errors and installer safety |
+| [0020](0020-media-parser-and-quota-hardening/README.md)             | Accepted                     | Linear Open Graph parsing and quota-rejected media cleanup            |
+| [0021](0021-auth-failure-budget-and-proxy-hops/README.md)           | Accepted                     | Shared auth failure budget, token strength and trusted-proxy hops     |
+| [0022](0022-agent-image-egress-and-pc-image-guard/README.md)        | Accepted                     | Image host allowlist, per-call approval and sticky PC image guard     |
+| [0023](0023-self-hosted-api-docs/README.md)                         | Accepted                     | Pinned local Scalar bundle and nonce-based docs CSP                   |

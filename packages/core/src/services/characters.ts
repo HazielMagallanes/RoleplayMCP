@@ -337,6 +337,7 @@ export async function createCharacter(
       aliases: parsed.aliases,
       tags: parsed.tags,
       importance: parsed.importance,
+      agentImagesBlocked: parsed.role === "pc",
     })
     .returning();
   if (!row) throw badRequest("Character could not be created.");
@@ -358,6 +359,10 @@ export async function updateCharacter(
       .set({
         ...(parsed.name !== undefined ? { name: parsed.name } : {}),
         ...(parsed.role !== undefined ? { role: parsed.role } : {}),
+        // Sticky PC image guard: becoming a PC blocks agent art forever, and
+        // dropping the role does not re-open the gate. The user's web upload
+        // path is separate and remains available.
+        ...(parsed.role === "pc" ? { agentImagesBlocked: true } : {}),
         ...(parsed.status !== undefined ? { status: parsed.status } : {}),
         ...(parsed.summary !== undefined ? { summary: parsed.summary } : {}),
         ...(parsed.description !== undefined ? { description: parsed.description } : {}),

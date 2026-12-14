@@ -4,6 +4,7 @@ import { getCookie } from "hono/cookie";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 import type { AppConfig } from "@roleplay/core";
+import type { TokenFailureLimiter } from "./auth-limit.js";
 
 export function safeEqual(left: string, right: string): boolean {
   // Compare fixed-size digests so the comparison time does not reveal the
@@ -13,14 +14,32 @@ export function safeEqual(left: string, right: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function checkToken(c: Context, config: AppConfig): boolean {
-  if (!config.apiToken) return true;
+export type TokenVerification =
+  { ok: true } | { ok: false; limited: boolean; retryAfterSeconds: number };
+
+export function verifyToken(
+  c: Context,
+  config: AppConfig,
+  failures: TokenFailureLimiter,
+): TokenVerification {
+  if (!config.apiToken) return { ok: true };
   const header = c.req.header("authorization") ?? "";
   const match = /^Bearer\s+(.+)$/i.exec(header.trim());
   const bearer = match?.[1]?.trim() ?? "";
-  if (bearer && safeEqual(bearer, config.apiToken)) return true;
   const cookie = getCookie(c, "roleplay_session") ?? "";
-  return cookie.length > 0 && safeEqual(cookie, config.apiToken);
+  if (
+    (bearer && safeEqual(bearer, config.apiToken)) ||
+    (cookie && safeEqual(cookie, config.apiToken))
+  ) {
+    failures.reset(clientAddress(c, config));
+    return { ok: true };
+  }
+  const failure = failures.recordFailure(clientAddress(c, config));
+  return {
+    ok: false,
+    limited: failure.limited,
+    retryAfterSeconds: failure.retryAfterSeconds,
+  };
 }
 
 function hostnameFromHeader(host: string | undefined): string {
@@ -79,9 +98,21 @@ export function isAllowedOrigin(c: Context, config: AppConfig): boolean {
 
 export function clientAddress(c: Context, config: AppConfig): string {
   if (config.trustProxy === true) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    const candidate = (forwarded || c.req.header("x-real-ip") || "").replace(/^\[|\]$/g, "");
-    if (candidate.length <= 64 && isIP(candidate)) return candidate;
+    // The trusted proxy appends the peer address to any client-supplied
+    // X-Forwarded-For. With one trusted hop the right-most entry is the real
+    // client; a configurable hop count supports chained proxies.
+    const forwarded = c.req.header("x-forwarded-for");
+    if (forwarded) {
+      const parts = forwarded
+        .split(",")
+        .map((part) => part.trim().replace(/^\[|\]$/g, ""))
+        .filter(Boolean);
+      const hops = config.trustProxyHops ?? 1;
+      const candidate = parts.at(-hops) ?? "";
+      if (candidate.length <= 64 && isIP(candidate)) return candidate;
+    }
+    const real = (c.req.header("x-real-ip") ?? "").replace(/^\[|\]$/g, "");
+    if (real.length <= 64 && isIP(real)) return real;
   }
   try {
     return getConnInfo(c).remote.address ?? "local";

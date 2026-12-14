@@ -121,6 +121,9 @@ export const characters = pgTable(
     aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
     tags: jsonb("tags").$type<string[]>().notNull().default([]),
     importance: smallint("importance").notNull().default(2),
+    // Agent-origin art is blocked for characters that are (or were ever) a
+    // player character. The user's web upload/delete path bypasses this flag.
+    agentImagesBlocked: boolean("agent_images_blocked").notNull().default(false),
     imageId: uuid("image_id").references(() => media.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

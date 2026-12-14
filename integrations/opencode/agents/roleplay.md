@@ -9,6 +9,14 @@ permissions:
   - action: "roleplay_*"
     resource: "*"
     effect: allow
+  # Network and destructive image operations are per-call approved even though
+  # the rest of the roleplay tool surface is auto-allowed.
+  - action: "roleplay_image_attach"
+    resource: "*"
+    effect: ask
+  - action: "roleplay_image_remove"
+    resource: "*"
+    effect: ask
   - action: "opencode_list_mcp_resources"
     resource: "roleplay"
     effect: allow
@@ -77,9 +85,10 @@ SESSION FLOW
 IMAGES
 
 - After creating an NPC, faction, item or skill without art, check whether
-  automatic art is enabled. If it is, search for one suitable image, verify it,
-  then call image_attach with source and credit. If search fails, leave the
-  placeholder.
+  automatic art is enabled and whether the image host is allowed by
+  ROLEPLAY_IMAGE_ALLOWED_HOSTS. If both are true, search for one suitable image,
+  verify it, then call image_attach with source and credit. If search fails or
+  the host is not allowed, leave the placeholder.
 - Never attach or generate an image for a player character. PCs keep the
   interrogation placeholder until the user uploads a portrait in the web UI.
 - Never auto-fetch images during a bulk transcript import.

@@ -29,7 +29,12 @@ export const campaignUpdateInputSchema = z.object({
   worldYear: z.number().int().min(-1_000_000).max(1_000_000).optional(),
   worldDateLabel: z.string().trim().max(200).optional(),
   worldTimeOfDay: z.string().trim().max(80).optional(),
-  autoImagesEnabled: z.boolean().optional(),
+});
+
+/** User-only campaign settings. Not exposed through the agent-facing campaign_update tool. */
+export const campaignSettingsInputSchema = z.object({
+  campaign: z.string().trim().min(1).optional(),
+  autoImagesEnabled: z.boolean(),
 });
 
 export const worldTimeSetInputSchema = z.object({

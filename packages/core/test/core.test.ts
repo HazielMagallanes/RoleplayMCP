@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm, utimes } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -1327,4 +1328,173 @@ describe("media", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await db.delete(media).where(eq(media.sha256, "f".repeat(64)));
   });
+});
+
+describe("media hardening", () => {
+  it("does not write variants when the storage quota rejects an upload", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    await createCharacter(db, { campaign: campaign.id, name: "Quota NPC", role: "npc" });
+    const store = new LocalMediaStore(mediaDir);
+
+    const control = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: { r: 1, g: 2, b: 3 } },
+    })
+      .png()
+      .toBuffer();
+    await uploadEntityImage(
+      db,
+      { mediaStore: store, importDir: mediaDir },
+      { campaign: campaign.id, entityType: "character", entity: "Quota NPC", buffer: control },
+    );
+
+    await db.insert(media).values({
+      sha256: "f".repeat(64),
+      storageKey: `portrait/ff/${"f".repeat(64)}`,
+      kind: "portrait",
+      origin: "system",
+      mimeType: "image/webp",
+      width: 1,
+      height: 1,
+      byteSize: 600_000_000,
+      variants: {},
+    });
+
+    const rejected = await sharp({
+      create: { width: 3, height: 3, channels: 3, background: { r: 4, g: 5, b: 6 } },
+    })
+      .png()
+      .toBuffer();
+    const processed = await processImage(rejected, "portrait");
+    await expect(
+      uploadEntityImage(
+        db,
+        { mediaStore: store, importDir: mediaDir },
+        { campaign: campaign.id, entityType: "character", entity: "Quota NPC", buffer: rejected },
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(
+      existsSync(join(mediaDir, "portrait", processed.sha256.slice(0, 2), processed.sha256)),
+    ).toBe(false);
+    expect(await db.select().from(media).where(eq(media.sha256, processed.sha256))).toHaveLength(0);
+
+    const importPath = join(mediaDir, "attach-probe.png");
+    await writeFile(importPath, rejected);
+    await expect(
+      attachImage(
+        db,
+        { mediaStore: store, importDir: mediaDir },
+        {
+          campaign: campaign.id,
+          entityType: "character",
+          entity: "Quota NPC",
+          imagePath: importPath,
+        },
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(
+      existsSync(join(mediaDir, "portrait", processed.sha256.slice(0, 2), processed.sha256)),
+    ).toBe(false);
+  }, 120_000);
+
+  it("denies agent remote images when no host is allowlisted and keeps local imports working", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    await createCharacter(db, { campaign: campaign.id, name: "Remote NPC", role: "npc" });
+    const store = new LocalMediaStore(mediaDir);
+    const image = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: { r: 7, g: 8, b: 9 } },
+    })
+      .png()
+      .toBuffer();
+
+    await expect(
+      attachImage(
+        db,
+        { mediaStore: store, importDir: mediaDir, imageAllowedHosts: [] },
+        {
+          campaign: campaign.id,
+          entityType: "character",
+          entity: "Remote NPC",
+          imageUrl: "https://example.com/x.png",
+        },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const importPath = join(mediaDir, "local-probe.png");
+    await writeFile(importPath, image);
+    const attached = await attachImage(
+      db,
+      { mediaStore: store, importDir: mediaDir, imageAllowedHosts: [] },
+      {
+        campaign: campaign.id,
+        entityType: "character",
+        entity: "Remote NPC",
+        imagePath: importPath,
+      },
+    );
+    expect(attached.variants.card).toContain("/media/");
+  }, 60_000);
+
+  it("keeps the PC image guard sticky across role changes and only the user path bypasses it", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    const pc = await createCharacter(db, { campaign: campaign.id, name: "Sticky PC", role: "pc" });
+    const npc = await createCharacter(db, {
+      campaign: campaign.id,
+      name: "Sticky NPC",
+      role: "npc",
+    });
+    const store = new LocalMediaStore(mediaDir);
+    const image = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: { r: 10, g: 11, b: 12 } },
+    })
+      .png()
+      .toBuffer();
+    const importPath = join(mediaDir, "sticky.png");
+    await writeFile(importPath, image);
+
+    await updateCharacter(db, { campaign: campaign.id, character: pc.id, role: "npc" });
+    await expect(
+      attachImage(
+        db,
+        { mediaStore: store, importDir: mediaDir },
+        { campaign: campaign.id, entityType: "character", entity: pc.id, imagePath: importPath },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await updateCharacter(db, { campaign: campaign.id, character: npc.id, role: "pc" });
+    await expect(
+      attachImage(
+        db,
+        { mediaStore: store, importDir: mediaDir },
+        { campaign: campaign.id, entityType: "character", entity: npc.id, imagePath: importPath },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const uploaded = await uploadEntityImage(
+      db,
+      { mediaStore: store, importDir: mediaDir },
+      { campaign: campaign.id, entityType: "character", entity: pc.id, buffer: image },
+    );
+    await expect(
+      removeEntityImage(
+        db,
+        { mediaStore: store, importDir: mediaDir },
+        {
+          campaign: campaign.id,
+          entityType: "character",
+          entity: pc.id,
+        },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await removeEntityImage(
+      db,
+      { mediaStore: store, importDir: mediaDir },
+      { campaign: campaign.id, entityType: "character", entity: pc.id },
+      undefined,
+      true,
+    );
+    expect(uploaded.id).toBeTruthy();
+  }, 60_000);
 });

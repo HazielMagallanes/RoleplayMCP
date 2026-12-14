@@ -34,6 +34,8 @@ import type { LocalMediaStore, MediaStore } from "../media/store.js";
 export interface MediaServiceOptions {
   mediaStore: MediaStore;
   importDir: string;
+  /** Exact hostnames (or `*.example.com`) allowed for agent-origin remote fetches. */
+  imageAllowedHosts?: string[];
 }
 
 interface EntityTarget {
@@ -41,6 +43,32 @@ interface EntityTarget {
   name: string;
   imageId: string | null;
   role?: "pc" | "npc";
+  agentImagesBlocked?: boolean;
+}
+
+function isAllowedImageHost(hostname: string, allowed: string[] | undefined): boolean {
+  if (!allowed || allowed.length === 0) return false;
+  const host = hostname.toLowerCase();
+  return allowed.some((entry) =>
+    entry.startsWith("*.")
+      ? host === entry.slice(2) || host.endsWith(entry.slice(1))
+      : host === entry,
+  );
+}
+
+function assertAllowedRemoteImageHost(value: string, allowed: string[] | undefined): void {
+  let hostname: string;
+  try {
+    hostname = new URL(value).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  } catch {
+    throw badRequest("Image URL is not a valid URL.");
+  }
+  if (!isAllowedImageHost(hostname, allowed)) {
+    throw new AppError(
+      "FORBIDDEN",
+      `Remote image host "${hostname}" is not allowed. Add it to ROLEPLAY_IMAGE_ALLOWED_HOSTS or upload the image through the web UI.`,
+    );
+  }
 }
 
 async function resolveTarget(
@@ -57,6 +85,7 @@ async function resolveTarget(
         name: characters.name,
         imageId: characters.imageId,
         role: characters.role,
+        agentImagesBlocked: characters.agentImagesBlocked,
       })
       .from(characters)
       .where(eq(characters.id, resolved.id))
@@ -293,37 +322,49 @@ async function persistImage(
         .limit(1);
       if (existing) return existing;
 
-      await writeVariants(mediaStore, variants, processed.variants);
+      // The storage-key lock above serializes every write for this content
+      // hash, so a failed attempt can safely remove its own files without
+      // deleting a concurrent winner's variants. ADR 0016 removed catch-block
+      // deletion before this lock existed.
+      try {
+        await writeVariants(mediaStore, variants, processed.variants);
 
-      // Serialize quota checks and inserts across web/MCP processes. The lock
-      // is transaction-scoped, so a failed insert releases it automatically.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('roleplay_media_quota'))`);
-      const usedBytes = await totalMediaBytes(tx);
-      if (usedBytes + processed.byteSize > MAX_MEDIA_BYTES) {
-        throw badRequest("Media storage limit (512 MB) reached.");
+        // Serialize quota checks and inserts across web/MCP processes. The
+        // lock is transaction-scoped, so a failed insert releases it
+        // automatically.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext('roleplay_media_quota'))`);
+        const usedBytes = await totalMediaBytes(tx);
+        if (usedBytes + processed.byteSize > MAX_MEDIA_BYTES) {
+          throw badRequest("Media storage limit (512 MB) reached.");
+        }
+
+        const [created] = await tx
+          .insert(media)
+          .values({
+            sha256: processed.sha256,
+            storageKey: base,
+            kind,
+            origin: input.origin,
+            mimeType: processed.mimeType,
+            width: processed.width,
+            height: processed.height,
+            byteSize: processed.byteSize,
+            variants,
+            sourceUrl: input.sourceUrl ?? null,
+            sourcePage: input.sourcePage ?? null,
+            credit: input.credit ?? null,
+            query: input.query ?? null,
+            fetchedAt: input.origin === "agent_search" ? new Date() : null,
+          })
+          .returning();
+        if (!created) throw badRequest("Image record could not be created.");
+        return created;
+      } catch (error) {
+        // Best effort: never mask the original failure. No media row can
+        // reference this storage key while we hold its advisory lock.
+        await mediaStore.removeDirectory(base).catch(() => undefined);
+        throw error;
       }
-
-      const [created] = await tx
-        .insert(media)
-        .values({
-          sha256: processed.sha256,
-          storageKey: base,
-          kind,
-          origin: input.origin,
-          mimeType: processed.mimeType,
-          width: processed.width,
-          height: processed.height,
-          byteSize: processed.byteSize,
-          variants,
-          sourceUrl: input.sourceUrl ?? null,
-          sourcePage: input.sourcePage ?? null,
-          credit: input.credit ?? null,
-          query: input.query ?? null,
-          fetchedAt: input.origin === "agent_search" ? new Date() : null,
-        })
-        .returning();
-      if (!created) throw badRequest("Image record could not be created.");
-      return created;
     });
   }
 
@@ -397,7 +438,7 @@ export async function attachImage(
     );
   }
   const target = await resolveTarget(db, campaign.id, parsed.entityType, parsed.entity);
-  if (target.role === "pc") {
+  if (target.agentImagesBlocked || target.role === "pc") {
     throw new AppError(
       "FORBIDDEN",
       "Player character images are managed by the user through the web UI upload.",
@@ -416,13 +457,22 @@ export async function attachImage(
     } else {
       origin = "agent_search";
       if (parsed.pageUrl) {
-        const imageUrl = await extractImageFromPage(parsed.pageUrl);
+        assertAllowedRemoteImageHost(parsed.pageUrl, options.imageAllowedHosts);
+        const imageUrl = await extractImageFromPage(parsed.pageUrl, {
+          allowedHosts: options.imageAllowedHosts,
+        });
+        assertAllowedRemoteImageHost(imageUrl, options.imageAllowedHosts);
         sourcePage = parsed.pageUrl;
         sourceUrl ??= imageUrl;
-        buffer = await downloadImage(imageUrl);
+        buffer = await downloadImage(imageUrl, {
+          allowedHosts: options.imageAllowedHosts,
+        });
       } else if (parsed.imageUrl) {
+        assertAllowedRemoteImageHost(parsed.imageUrl, options.imageAllowedHosts);
         sourceUrl ??= parsed.imageUrl;
-        buffer = await downloadImage(parsed.imageUrl);
+        buffer = await downloadImage(parsed.imageUrl, {
+          allowedHosts: options.imageAllowedHosts,
+        });
       } else {
         throw badRequest("Provide imageUrl, pageUrl or imagePath.");
       }
@@ -478,7 +528,7 @@ export async function removeEntityImage(
   const parsed = imageRemoveInputSchema.parse(input);
   const campaign = await resolveCampaign(db, parsed.campaign, defaultRef);
   const target = await resolveTarget(db, campaign.id, parsed.entityType, parsed.entity);
-  if (target.role === "pc" && !allowPc) {
+  if ((target.agentImagesBlocked || target.role === "pc") && !allowPc) {
     throw new AppError(
       "FORBIDDEN",
       "Player character images are managed by the user through the web UI.",

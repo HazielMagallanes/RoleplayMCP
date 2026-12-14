@@ -2,17 +2,24 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { sql } from "drizzle-orm";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { apiError, errorJson, json } from "../http/errors.js";
-import { checkToken, isAllowedOrigin, safeEqual } from "../http/security.js";
+import { TokenFailureLimiter } from "../http/auth-limit.js";
+import { clientAddress, isAllowedOrigin, safeEqual, verifyToken } from "../http/security.js";
 import type { App, WebAppOptions } from "../types.js";
 
 export function registerSessionRoutes(app: App, options: WebAppOptions): void {
   const { db, config } = options;
+  const authFailures = options.authFailureLimiter ?? new TokenFailureLimiter();
 
   app.get("/api/session", (c) => {
     c.header("cache-control", "no-store");
+    const token = verifyToken(c, config, authFailures);
+    if (!token.ok && token.limited) {
+      c.header("retry-after", String(token.retryAfterSeconds));
+      return apiError(c, 429, "RATE_LIMITED", "Too many invalid token attempts; retry shortly.");
+    }
     return c.json({
       tokenRequired: Boolean(config.apiToken),
-      authenticated: !config.apiToken || checkToken(c, config),
+      authenticated: token.ok,
     });
   });
 
@@ -32,8 +39,14 @@ export function registerSessionRoutes(app: App, options: WebAppOptions): void {
       return apiError(c, 400, "BAD_REQUEST", "A JSON body with a token is required.");
     }
     if (!safeEqual(parsed.data.token, config.apiToken)) {
+      const failure = authFailures.recordFailure(clientAddress(c, config));
+      if (failure.limited) {
+        c.header("retry-after", String(failure.retryAfterSeconds));
+        return apiError(c, 429, "RATE_LIMITED", "Too many invalid token attempts; retry shortly.");
+      }
       return apiError(c, 401, "UNAUTHORIZED", "Invalid token.");
     }
+    authFailures.reset(clientAddress(c, config));
     setCookie(c, "roleplay_session", config.apiToken, {
       httpOnly: true,
       sameSite: "Strict",

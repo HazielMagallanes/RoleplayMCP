@@ -5,7 +5,7 @@ The generated OpenAPI 3.1 document is the source of truth and documents the
 standard `400`/`401`/`403`/`404`/`413`/`415`/`429`/`500`/`503` responses:
 
 - `/api/openapi.json`
-- `/api/docs` (Scalar UI)
+- `/api/docs` (Scalar UI, served with a local pinned bundle at `/api/docs/scalar.js`)
 
 ## Reads
 
@@ -48,8 +48,16 @@ character summaries plus a short world-section preview.
 
 Image uploads are allowed for PCs; agent-side `image_attach` is not. Uploads are
 re-encoded to WebP, max 20 MB, and media storage is capped globally at 512 MB.
-SVG and PDF inputs are rejected. Campaign and entity references are capped at
-200 characters; session tokens are capped at 1,024 characters.
+A quota-rejected upload removes its variant files before returning. SVG and PDF
+inputs are rejected. Campaign and entity references are capped at 200 characters;
+session tokens are capped at 1,024 characters, and a configured
+`ROLEPLAY_API_TOKEN` must be at least 32 characters.
+
+Agent-origin remote images must match `ROLEPLAY_IMAGE_ALLOWED_HOSTS`; an empty
+allowlist denies remote URL/page fetches while local `imagePath` imports and UI
+uploads continue to work. `autoImagesEnabled` is changed only by
+`PATCH /api/campaigns/:campaign/settings`, never by the agent-facing
+`campaign_update` tool.
 
 Partial updates accept `null` to clear long-text fields (campaign premise,
 description and story, character bio sections and relationship notes). Omitting
@@ -74,7 +82,10 @@ The browser obtains an HttpOnly session cookie via `POST /api/session` with
 HttpOnly cookie carries it. `GET /api/session` reports
 `{ tokenRequired, authenticated }` so the codex can show an unlock gate without
 exposing the token. Agents should use the bearer header. `/api/health`,
-`/api/session`, `/api/docs` and `/api/openapi.json` are public.
+`/api/session`, `/api/docs`, `/api/docs/scalar.js` and `/api/openapi.json` are
+public. Failed token comparisons share a 10/minute per-client budget across all
+token-bearing routes; the 11th failure in a window returns `429 RATE_LIMITED`
+with `Retry-After`. A correct token always succeeds and resets the budget.
 
 ## Errors
 

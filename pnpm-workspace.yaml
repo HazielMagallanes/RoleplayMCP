@@ -19,3 +19,4 @@ allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+  vue-demi: false

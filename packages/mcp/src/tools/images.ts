@@ -10,7 +10,7 @@ export function registerImageTools(server: McpServer, context: ToolContext): voi
     {
       title: "Attach image",
       description:
-        "Attach artwork to an NPC, faction, item or skill from a direct image URL, a source page (Open Graph fallback) or a file inside ROLEPLAY_IMPORT_DIR. Include source and credit. Player characters are rejected: only the user can upload their portraits.",
+        "Attach artwork to an NPC, faction, item or skill from a direct image URL, a source page (Open Graph fallback) or a file inside ROLEPLAY_IMPORT_DIR. Include source and credit. Remote hosts must match ROLEPLAY_IMAGE_ALLOWED_HOSTS; an empty list denies remote fetches. Player characters are rejected: only the user can upload their portraits.",
       inputSchema: imageAttachInputSchema,
       annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
@@ -18,7 +18,11 @@ export function registerImageTools(server: McpServer, context: ToolContext): voi
       guarded(context.logger, "image_attach", async () => {
         const image = await attachImage(
           context.db,
-          { mediaStore: context.mediaStore, importDir: context.config.importDir },
+          {
+            mediaStore: context.mediaStore,
+            importDir: context.config.importDir,
+            imageAllowedHosts: context.config.imageAllowedHosts,
+          },
           args,
           context.config.defaultCampaign,
         );
@@ -39,7 +43,11 @@ export function registerImageTools(server: McpServer, context: ToolContext): voi
       guarded(context.logger, "image_remove", async () => {
         await removeEntityImage(
           context.db,
-          { mediaStore: context.mediaStore, importDir: context.config.importDir },
+          {
+            mediaStore: context.mediaStore,
+            importDir: context.config.importDir,
+            imageAllowedHosts: context.config.imageAllowedHosts,
+          },
           args,
           context.config.defaultCampaign,
         );

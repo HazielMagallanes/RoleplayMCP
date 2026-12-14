@@ -74,9 +74,11 @@ installer therefore adds global rules:
 ```
 
 The Roleplay agent appends its own rules: a broad deny followed by allows for
-`roleplay_*`, roleplay resources, the import skill and `question`. Filesystem
-reads, `glob`, `grep` and external-directory access are limited to
-`data/imports/**`; other paths are `ask`, as are `webfetch` and `websearch`.
+`roleplay_*`, roleplay resources, the import skill and `question`.
+`roleplay_image_attach` and `roleplay_image_remove` are then gated with `ask`
+(network egress and portrait deletion need per-call approval). Filesystem reads,
+`glob`, `grep` and external-directory access are limited to `data/imports/**`;
+other paths are `ask`, as are `webfetch` and `websearch`.
 Agent rules are evaluated after global rules, so only Roleplay can use the
 server.
 

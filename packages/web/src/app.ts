@@ -7,13 +7,14 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { HTTPException } from "hono/http-exception";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
 import { ZodError } from "zod";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { apiError, validationMessage } from "./http/errors.js";
+import { TokenFailureLimiter } from "./http/auth-limit.js";
 import { RateLimiter } from "./http/rate-limit.js";
-import { checkToken, clientAddress, isAllowedHost, isAllowedOrigin } from "./http/security.js";
+import { clientAddress, isAllowedHost, isAllowedOrigin, verifyToken } from "./http/security.js";
 import { PUBLIC_API_PATHS } from "./public-paths.js";
 import { registerRoutes } from "./routes.js";
 import type { AppVariables, WebAppOptions } from "./types.js";
@@ -38,14 +39,28 @@ export function createWebApp(options: WebAppOptions) {
       }
     },
   });
-  // Scalar needs its CDN bundle and inline bootstrap. Register this wrapper
-  // before secureHeaders so its final header overrides the global app CSP.
+  // The docs page needs a nonce for Scalar's inline bootstrap. Register this
+  // wrapper before secureHeaders so its post-next header wins.
   app.use("/api/docs", async (c, next) => {
+    const nonce = randomBytes(16).toString("base64");
+    c.set("docsNonce", nonce);
     await next();
     c.header(
       "content-security-policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+      [
+        "default-src 'self'",
+        "base-uri 'self'",
+        `script-src 'self' 'nonce-${nonce}'`,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+      ].join("; "),
     );
+    c.header("cache-control", "no-store");
   });
 
   app.use("*", compress());
@@ -112,6 +127,7 @@ export function createWebApp(options: WebAppOptions) {
   });
 
   const rateLimiter = new RateLimiter();
+  const authFailures = options.authFailureLimiter ?? new TokenFailureLimiter();
   const allowRequest = (c: Context, bucket: string, limit: number, windowMs: number): boolean => {
     const client = clientAddress(c, config);
     return rateLimiter.allow(`${bucket}:${client}`, limit, windowMs);
@@ -119,6 +135,13 @@ export function createWebApp(options: WebAppOptions) {
   const rateLimited = (c: Context, retryAfterSeconds: number) => {
     c.header("retry-after", String(retryAfterSeconds));
     return apiError(c, 429, "RATE_LIMITED", "Too many requests; retry shortly.");
+  };
+  const tokenRejected = (c: Context, result: { limited: boolean; retryAfterSeconds: number }) => {
+    if (result.limited) {
+      c.header("retry-after", String(result.retryAfterSeconds));
+      return apiError(c, 429, "RATE_LIMITED", "Too many invalid token attempts; retry shortly.");
+    }
+    return apiError(c, 401, "UNAUTHORIZED", "Invalid token.");
   };
 
   app.use("/api/session", async (c, next) => {
@@ -153,9 +176,11 @@ export function createWebApp(options: WebAppOptions) {
   app.use("/api/session", jsonBodyLimit);
 
   app.use("/mcp", async (c, next) => {
-    if (!checkToken(c, config)) {
-      return apiError(c, 401, "UNAUTHORIZED", "Invalid token.");
+    if (!isAllowedOrigin(c, config)) {
+      return apiError(c, 403, "FORBIDDEN", "Cross-origin mutations are not allowed.");
     }
+    const token = verifyToken(c, config, authFailures);
+    if (!token.ok) return tokenRejected(c, token);
     await next();
   });
 
@@ -168,9 +193,8 @@ export function createWebApp(options: WebAppOptions) {
       if (!isAllowedOrigin(c, config)) {
         return apiError(c, 403, "FORBIDDEN", "Cross-origin mutations are not allowed.");
       }
-      if (!checkToken(c, config)) {
-        return apiError(c, 401, "UNAUTHORIZED", "Invalid token.");
-      }
+      const token = verifyToken(c, config, authFailures);
+      if (!token.ok) return tokenRejected(c, token);
     }
     await next();
   };
@@ -186,9 +210,8 @@ export function createWebApp(options: WebAppOptions) {
       await next();
       return;
     }
-    if (!checkToken(c, config)) {
-      return apiError(c, 401, "UNAUTHORIZED", "Invalid token.");
-    }
+    const token = verifyToken(c, config, authFailures);
+    if (!token.ok) return tokenRejected(c, token);
     await next();
   };
   app.use("/api/*", readGuard);
@@ -269,7 +292,7 @@ export function createWebApp(options: WebAppOptions) {
     );
   });
 
-  registerRoutes(app, options);
+  registerRoutes(app, { ...options, authFailureLimiter: authFailures });
 
   // Built SPA. In development Vite proxies /api and /media to this server.
   // Serve index.html with no-cache; only hashed /assets files are immutable.

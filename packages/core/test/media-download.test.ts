@@ -35,6 +35,14 @@ describe("image download bounds", () => {
     await rejection;
   });
 
+  it("rejects a host outside an explicit allowlist before DNS", async () => {
+    await expect(
+      downloadImage("https://evil.example/image.webp", { allowedHosts: ["cdn.example.com"] }),
+    ).rejects.toThrow(/not allowed/i);
+    expect(lookupMock).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
   it("bounds DNS resolution by the same deadline", async () => {
     vi.useFakeTimers();
     lookupMock.mockImplementation(() => new Promise(() => undefined));

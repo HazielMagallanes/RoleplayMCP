@@ -20,7 +20,9 @@ const envSchema = z.object({
   ROLEPLAY_ALLOW_INSECURE_WILDCARD: z.enum(["true", "false"]).default("false"),
   ROLEPLAY_ALLOWED_HOSTS: z.string().optional(),
   ROLEPLAY_ALLOWED_ORIGINS: z.string().optional(),
+  ROLEPLAY_IMAGE_ALLOWED_HOSTS: z.string().optional(),
   ROLEPLAY_TRUST_PROXY: z.enum(["true", "false"]).default("false"),
+  ROLEPLAY_TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -35,7 +37,9 @@ export type AppConfig = {
   allowInsecureWildcard?: boolean;
   allowedHosts?: string[];
   allowedOrigins?: string[];
+  imageAllowedHosts?: string[];
   trustProxy?: boolean;
+  trustProxyHops?: number;
   logLevel: string;
 };
 
@@ -92,6 +96,20 @@ function normalizeAllowedOrigin(value: string): string {
   }
 }
 
+function normalizeImageAllowedHost(value: string): string {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return "";
+  if (!/^(?:\*\.)?[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(trimmed)) {
+    throw new Error(`Invalid ROLEPLAY_IMAGE_ALLOWED_HOSTS entry: ${value}`);
+  }
+  // Reject bare wildcard and malformed dotted labels early.
+  const hostPart = trimmed.startsWith("*.") ? trimmed.slice(2) : trimmed;
+  if (!hostPart || hostPart.startsWith(".") || hostPart.endsWith(".") || hostPart.includes("..")) {
+    throw new Error(`Invalid ROLEPLAY_IMAGE_ALLOWED_HOSTS entry: ${value}`);
+  }
+  return trimmed;
+}
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const WILDCARD_HOSTS = new Set(["0.0.0.0", "::"]);
 
@@ -104,10 +122,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     importDir: resolve(projectRoot, parsed.ROLEPLAY_IMPORT_DIR),
     webHost: parsed.ROLEPLAY_WEB_HOST,
     webPort: parsed.ROLEPLAY_WEB_PORT,
+    imageAllowedHosts: [],
+    trustProxyHops: parsed.ROLEPLAY_TRUST_PROXY_HOPS,
     logLevel: parsed.LOG_LEVEL,
   };
   if (parsed.ROLEPLAY_DEFAULT_CAMPAIGN) config.defaultCampaign = parsed.ROLEPLAY_DEFAULT_CAMPAIGN;
-  if (parsed.ROLEPLAY_API_TOKEN) config.apiToken = parsed.ROLEPLAY_API_TOKEN;
+  if (parsed.ROLEPLAY_API_TOKEN) {
+    if (parsed.ROLEPLAY_API_TOKEN.length < 32) {
+      throw new Error(
+        "ROLEPLAY_API_TOKEN must be at least 32 characters. Use a generated 128-bit (or stronger) random token.",
+      );
+    }
+    config.apiToken = parsed.ROLEPLAY_API_TOKEN;
+  }
   if (parsed.ROLEPLAY_ALLOW_INSECURE_WILDCARD === "true") config.allowInsecureWildcard = true;
   if (parsed.ROLEPLAY_ALLOWED_HOSTS) {
     config.allowedHosts = parsed.ROLEPLAY_ALLOWED_HOSTS.split(",")
@@ -117,6 +144,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (parsed.ROLEPLAY_ALLOWED_ORIGINS) {
     config.allowedOrigins = parsed.ROLEPLAY_ALLOWED_ORIGINS.split(",")
       .map(normalizeAllowedOrigin)
+      .filter(Boolean);
+  }
+  if (parsed.ROLEPLAY_IMAGE_ALLOWED_HOSTS) {
+    config.imageAllowedHosts = parsed.ROLEPLAY_IMAGE_ALLOWED_HOSTS.split(",")
+      .map(normalizeImageAllowedHost)
       .filter(Boolean);
   }
   const normalizedHost = config.webHost.replace(/^\[|\]$/g, "").toLowerCase();
