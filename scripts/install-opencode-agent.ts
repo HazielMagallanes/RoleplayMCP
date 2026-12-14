@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url";
 import {
   applyInstallPlan,
   buildInstallPlan,
-  isOpenCodeRunning,
+  formatOpenCodeRunningError,
+  inspectOpenCodeRunning,
+  OPENCODE_RUNNING_FALLBACK,
   resolveConfigDir,
+  type OpenCodeRunningInfo,
 } from "./opencode/installer.js";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -23,14 +26,24 @@ const stateDirArg = args
   .find((argument) => argument.startsWith("--state-dir="))
   ?.slice("--state-dir=".length);
 const configDir = resolveConfigDir(configDirArg);
-const serviceRunning = (): boolean =>
-  isOpenCodeRunning(stateDirArg ? { stateDir: stateDirArg } : {});
+let lastRunningInfo: OpenCodeRunningInfo | undefined;
+const inspectRunning = (): OpenCodeRunningInfo => {
+  lastRunningInfo = inspectOpenCodeRunning({
+    ...(stateDirArg ? { stateDir: stateDirArg } : {}),
+    selfPid: process.pid,
+  });
+  return lastRunningInfo;
+};
+const serviceRunning = (): boolean => inspectRunning().running;
+const describeRunning = (): string =>
+  lastRunningInfo?.running
+    ? formatOpenCodeRunningError(lastRunningInfo)
+    : OPENCODE_RUNNING_FALLBACK;
 
 async function main(): Promise<void> {
-  if (apply && serviceRunning() && !forceRunning) {
-    throw new Error(
-      "OpenCode is running. Close OpenCode (or stop the service) before applying, or pass --force-running.",
-    );
+  if (apply && !forceRunning) {
+    const running = inspectRunning();
+    if (running.running) throw new Error(formatOpenCodeRunningError(running));
   }
 
   if (apply && !uninstall && !skipBuild) {
@@ -51,7 +64,16 @@ async function main(): Promise<void> {
     dryRun: !apply,
     forceRunning,
     isRunning: serviceRunning,
+    describeRunning,
   });
+  const dryRunRunning = !apply && !forceRunning ? inspectRunning() : undefined;
+  const dryRunNote = dryRunRunning?.running
+    ? [
+        "",
+        formatOpenCodeRunningError(dryRunRunning),
+        "No files were written. Quit every OpenCode window, then re-run with --apply.",
+      ]
+    : ["", "No files were written. Re-run with --apply after closing OpenCode."];
 
   process.stdout.write(
     [
@@ -62,7 +84,7 @@ async function main(): Promise<void> {
       ...plan.removals.map((path) => `  remove: ${path}`),
       ...result.written.map((path) => `  wrote: ${path}`),
       ...result.backups.map((path) => `  backup: ${path}`),
-      ...(apply ? [] : ["", "No files were written. Re-run with --apply after closing OpenCode."]),
+      ...(apply ? [] : dryRunNote),
       "",
     ].join("\n"),
   );

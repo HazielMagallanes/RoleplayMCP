@@ -121,6 +121,9 @@ and this project adheres to
 - Media pruning no longer races in-flight uploads; stat definitions serialize
   range changes with campaign writes.
 - Malformed JSONC is rejected by the OpenCode installer instead of being rewritten.
+- The OpenCode installer now verifies that `service.json` points to a live
+  OpenCode service, names the TUI that keeps restarting it, and ignores stale or
+  zombie PIDs instead of treating any live PID as OpenCode running.
 - Database lock/statement timeouts return a retryable service error; graceful
   shutdown has a deadline and crashes exit non-zero.
 - Negative stat ranges render correct bars and ARIA values; oversized/null

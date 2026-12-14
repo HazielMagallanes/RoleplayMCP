@@ -7,15 +7,24 @@ import {
   applyInstallPlan,
   buildInstallPlan,
   detectConfigDir,
+  formatOpenCodeRunningError,
+  inspectOpenCodeRunning,
   isOpenCodeRunning,
   planConfigUpdate,
   resolveConfigDir,
   resolveStateDir,
   ROLEPLAY_PLUGIN_PACKAGE,
 } from "./installer.js";
+import type { ProcessInfo } from "./installer.js";
 
 const repoRoot = process.cwd();
 const tempDirs: string[] = [];
+const SERVICE_COMMAND = "/usr/bin/opencode serve --service";
+const TUI_COMMAND = "opencode -c";
+
+function processInfo(pid: number, ppid: number, command: string, zombie = false): ProcessInfo {
+  return { pid, ppid, command, zombie };
+}
 
 async function tempConfigDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "roleplay-opencode-"));
@@ -241,14 +250,113 @@ describe("OpenCode environment detection", () => {
     const stateDir = await tempConfigDir();
     const serviceFile = join(stateDir, "service.json");
     await writeFile(serviceFile, JSON.stringify({ pid: 4242, url: "http://stale.example" }));
-    expect(isOpenCodeRunning({ stateDir, isPidRunning: (pid) => pid === 4242 })).toBe(true);
-    expect(isOpenCodeRunning({ stateDir, isPidRunning: () => false })).toBe(false);
+    const readProcess = (pid: number): ProcessInfo | undefined =>
+      pid === 4242 ? processInfo(4242, 1, SERVICE_COMMAND) : undefined;
+    expect(isOpenCodeRunning({ stateDir, isPidRunning: (pid) => pid === 4242, readProcess })).toBe(
+      true,
+    );
+    expect(isOpenCodeRunning({ stateDir, isPidRunning: () => false, readProcess })).toBe(false);
   });
 
-  it("uses the process check by default", async () => {
+  it("does not treat an unrelated live PID as OpenCode", async () => {
     const stateDir = await tempConfigDir();
-    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: process.pid }), "utf8");
-    expect(isOpenCodeRunning({ stateDir })).toBe(true);
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: 4242 }), "utf8");
+    const readProcess = (pid: number): ProcessInfo | undefined =>
+      pid === 4242 ? processInfo(4242, 1, "/usr/bin/python3 script.py") : undefined;
+    const info = inspectOpenCodeRunning({ stateDir, isPidRunning: () => true, readProcess });
+    expect(info).toMatchObject({ running: false, reason: "stale", pid: 4242 });
+    expect(isOpenCodeRunning({ stateDir, isPidRunning: () => true, readProcess })).toBe(false);
+  });
+
+  it("names the TUI that restarted the background service", async () => {
+    const stateDir = await tempConfigDir();
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: 4242 }), "utf8");
+    const info = inspectOpenCodeRunning({
+      stateDir,
+      isPidRunning: () => true,
+      readProcess: (pid) => {
+        if (pid === 4242) return processInfo(4242, 5000, SERVICE_COMMAND);
+        if (pid === 5000) return processInfo(5000, 1, TUI_COMMAND);
+        return undefined;
+      },
+    });
+    expect(info).toMatchObject({ running: true, reason: "tui", pid: 4242, tuiPid: 5000 });
+    const message = formatOpenCodeRunningError(info);
+    expect(message).toContain("TUI (PID 5000)");
+    expect(message).toContain("PID 4242");
+    expect(message).toContain("opencode service stop");
+    expect(message).toContain("--force-running");
+  });
+
+  it("reports a detached background service without a TUI", async () => {
+    const stateDir = await tempConfigDir();
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: 4242 }), "utf8");
+    const info = inspectOpenCodeRunning({
+      stateDir,
+      isPidRunning: () => true,
+      readProcess: (pid) => (pid === 4242 ? processInfo(4242, 1, SERVICE_COMMAND) : undefined),
+    });
+    expect(info).toMatchObject({ running: true, reason: "service", pid: 4242 });
+    expect(formatOpenCodeRunningError(info)).toContain("background service");
+  });
+
+  it("ignores a zombie service PID", async () => {
+    const stateDir = await tempConfigDir();
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: 4242 }), "utf8");
+    const info = inspectOpenCodeRunning({
+      stateDir,
+      isPidRunning: () => true,
+      readProcess: (pid) =>
+        pid === 4242 ? processInfo(4242, 5000, SERVICE_COMMAND, true) : undefined,
+    });
+    expect(info).toMatchObject({ running: false, reason: "stale", pid: 4242 });
+  });
+
+  it("blocks conservatively when a live PID cannot be identified", async () => {
+    const stateDir = await tempConfigDir();
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: 4242 }), "utf8");
+    const info = inspectOpenCodeRunning({
+      stateDir,
+      isPidRunning: () => true,
+      readProcess: () => undefined,
+    });
+    expect(info).toMatchObject({ running: true, reason: "unverified", pid: 4242 });
+    expect(formatOpenCodeRunningError(info)).toContain("could not be identified");
+  });
+
+  it("treats a process that exits during inspection as stale", async () => {
+    const stateDir = await tempConfigDir();
+    await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: 4242 }), "utf8");
+    let checks = 0;
+    const info = inspectOpenCodeRunning({
+      stateDir,
+      isPidRunning: () => {
+        checks += 1;
+        return checks === 1;
+      },
+      readProcess: () => undefined,
+    });
+    expect(info).toMatchObject({ running: false, reason: "stale", pid: 4242 });
+  });
+
+  it("detects when the installer runs inside OpenCode", async () => {
+    const stateDir = await tempConfigDir();
+    const info = inspectOpenCodeRunning({
+      stateDir,
+      selfPid: 7000,
+      readProcess: (pid) => {
+        if (pid === 7000) return processInfo(7000, 6000, "node installer.js");
+        if (pid === 6000) return processInfo(6000, 4242, "/usr/bin/bash -c pnpm install");
+        if (pid === 4242) return processInfo(4242, 1, SERVICE_COMMAND);
+        return undefined;
+      },
+    });
+    expect(info).toMatchObject({
+      running: true,
+      reason: "inside-opencode",
+      insideOpenCodePid: 4242,
+    });
+    expect(formatOpenCodeRunningError(info)).toContain("running inside OpenCode (PID 4242)");
   });
 
   it("treats missing or malformed service state as stopped", async () => {
@@ -257,6 +365,15 @@ describe("OpenCode environment detection", () => {
     await writeFile(join(stateDir, "service.json"), "{not json", "utf8");
     expect(isOpenCodeRunning({ stateDir, isPidRunning: () => true })).toBe(false);
   });
+
+  it.runIf(process.platform === "linux")(
+    "uses the real process table to reject an unrelated live PID",
+    async () => {
+      const stateDir = await tempConfigDir();
+      await writeFile(join(stateDir, "service.json"), JSON.stringify({ pid: process.pid }), "utf8");
+      expect(isOpenCodeRunning({ stateDir })).toBe(false);
+    },
+  );
 });
 
 describe("OpenCode roleplay installation", () => {
@@ -290,6 +407,36 @@ describe("OpenCode roleplay installation", () => {
       applyInstallPlan(plan, { isRunning: () => true, timestamp: "20261209000000" }),
     ).rejects.toThrow(/OpenCode is running/);
     expect(await readFile(configFile, "utf8")).toBe(original);
+  });
+
+  it("uses the detailed running message in the apply guard", async () => {
+    const configDir = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, configWith(), "utf8");
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile });
+
+    await expect(
+      applyInstallPlan(plan, {
+        isRunning: () => true,
+        describeRunning: () => "custom running message",
+        timestamp: "20261209000000",
+      }),
+    ).rejects.toThrow("custom running message");
+  });
+
+  it("allows --force-running to bypass a running service", async () => {
+    const configDir = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, configWith(), "utf8");
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile });
+
+    const result = await applyInstallPlan(plan, {
+      isRunning: () => true,
+      forceRunning: true,
+      timestamp: "20261209000000",
+    });
+    expect(result.written.length).toBeGreaterThan(0);
+    expect(parse(await readFile(configFile, "utf8")).mcp.servers.roleplay).toBeDefined();
   });
 
   it("backs up the config and installs files atomically", async () => {

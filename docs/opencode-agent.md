@@ -15,18 +15,21 @@ pnpm bootstrap              # starts PostgreSQL and applies migrations
 pnpm opencode:install       # dry run: prints the exact changes
 ```
 
-Close OpenCode and stop the background service, then apply:
+Quit every OpenCode window first. An open TUI restarts the background service, so
+`opencode service stop` alone is not enough. Then apply:
 
 ```bash
 opencode service stop
 pnpm opencode:install --apply
 ```
 
-The installer refuses to apply while the OpenCode service is running. It:
+The installer refuses to apply while OpenCode is running. It:
 
 - builds `packages/mcp/dist`;
 - detects the standard platform config directory (or uses `--config-dir`);
-- checks the OpenCode state file/PID, without invoking the OpenCode CLI;
+- verifies that the state file PID is a live OpenCode service, rejects stale and
+  zombie PIDs, and reports the TUI that is still restarting it, without invoking
+  the OpenCode CLI;
 - backs up `opencode.jsonc` before changing it;
 - adds the local stdio `roleplay` MCP server with the absolute clone path;
 - adds global permission denies for roleplay tools and resources;
@@ -44,7 +47,14 @@ Use `--no-build` to skip the MCP build, `--config-dir=<path>` for a different
 OpenCode config directory, `--state-dir=<path>` for a nonstandard service state
 directory, and `--uninstall --apply` to remove only the files and config entries
 this installer owns. The installer never calls `opencode` itself; it only inspects
-the state file and PID so it cannot start the service while applying changes.
+the state file, PID and process tree so it cannot start the service while applying
+changes. On platforms where the process command line is unavailable (currently
+Windows), a live PID is treated conservatively as running and the installer asks
+you to stop OpenCode instead of naming the TUI.
+
+If OpenCode cannot be closed, `--force-running` writes the files anyway. Restart
+OpenCode afterwards so the running service loads the new plugin; otherwise it
+keeps the old copy in memory.
 
 The global config change is additive and preserves existing MCP servers, plugins,
 providers and secrets.

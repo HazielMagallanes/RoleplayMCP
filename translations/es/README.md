@@ -51,7 +51,7 @@ inventarios. El agente escribe la historia; RoleplayMCP es el canon.
 pnpm install
 pnpm bootstrap          # PostgreSQL en 127.0.0.1:55432 + migraciones
 pnpm seed:demo          # campaña de demostración opcional
-# detené OpenCode y su servicio en segundo plano antes de aplicar el agente opcional
+# cerrá todas las ventanas de OpenCode; una TUI abierta reinicia el servicio en segundo plano
 opencode service stop
 pnpm opencode:install --apply
 pnpm dev                # API :4317 + UI Vite :5173
@@ -77,10 +77,13 @@ instrucciones del servidor.
 
 ```bash
 pnpm opencode:install            # simulación: muestra los cambios exactos
-# detené OpenCode y su servicio en segundo plano antes de aplicar
+# cerrá todas las ventanas de OpenCode; una TUI abierta reinicia el servicio en segundo plano
 opencode service stop
 pnpm opencode:install --apply
 ```
+
+Detener el servicio en segundo plano no alcanza si queda una TUI abierta: la TUI
+lo vuelve a iniciar. El instalador indica la TUI que sigue bloqueando.
 
 El instalador compila el MCP, respalda la configuración de OpenCode, agrega el
 servidor local stdio, instala el agente y la skill de importación, y agrega reglas

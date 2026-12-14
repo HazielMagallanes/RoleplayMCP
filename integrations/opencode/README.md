@@ -8,7 +8,8 @@ pnpm bootstrap              # PostgreSQL + migrations
 pnpm opencode:install       # dry run, prints the exact changes
 ```
 
-Close OpenCode and stop the background service, then apply:
+Quit every OpenCode window first. An open TUI restarts the background service, so
+stopping the service alone is not enough. Then apply:
 
 ```bash
 opencode service stop
@@ -19,9 +20,10 @@ The installer adds a global `roleplay` MCP server, a **Roleplay** primary agent,
 global permission denies for every other agent, and the import skill. It preserves
 existing OpenCode settings, backs up the config before changing it, keeps the
 config file mode (default `0600`), follows config symlinks instead of replacing
-them, and restores removed paths if a later copy fails. It refuses
-to apply while the OpenCode service PID is alive. It never invokes the `opencode`
-CLI, so it cannot start the service or trigger a reload while writing.
+them, and restores removed paths if a later copy fails. It verifies that the
+service PID belongs to an OpenCode service, names a TUI that is still restarting
+it, and ignores stale or zombie state. It never invokes the `opencode` CLI, so it
+cannot start the service or trigger a reload while writing.
 
 The enforcer plugin is not installed by default. Enable it after the base setup
 works:
@@ -36,6 +38,7 @@ Useful flags:
 pnpm opencode:install --no-build
 pnpm opencode:install --config-dir=/path/to/opencode-config
 pnpm opencode:install --uninstall --apply
+pnpm opencode:install --apply --force-running   # only when you cannot quit OpenCode
 ```
 
 See [`docs/opencode-agent.md`](../../docs/opencode-agent.md) for the full design.

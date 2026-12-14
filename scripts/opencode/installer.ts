@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import {
   copyFile,
@@ -62,6 +63,7 @@ export interface ApplyOptions {
   dryRun?: boolean;
   forceRunning?: boolean;
   isRunning?: () => boolean | Promise<boolean>;
+  describeRunning?: () => string | Promise<string>;
   timestamp?: string;
 }
 
@@ -325,9 +327,15 @@ export async function applyInstallPlan(
 ): Promise<ApplyResult> {
   const dryRun = options.dryRun === true;
   if (!dryRun && options.isRunning && (await options.isRunning()) && !options.forceRunning) {
-    throw new Error(
-      "OpenCode is running. Close it and retry with --apply, or pass --force-running.",
-    );
+    let message = OPENCODE_RUNNING_FALLBACK;
+    if (options.describeRunning) {
+      try {
+        message = (await options.describeRunning()) || message;
+      } catch {
+        // Fall back to the generic message if the detailed check fails.
+      }
+    }
+    throw new Error(message);
   }
   if (dryRun) return { written: [], backups: [], removed: [] };
 
@@ -469,30 +477,251 @@ export function resolveStateDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(home, ".local", "state", "opencode");
 }
 
+/** Snapshot of an OS process used to tell an OpenCode service from a stale PID. */
+export interface ProcessInfo {
+  pid: number;
+  ppid: number;
+  command: string;
+  zombie?: boolean;
+}
+
+export type OpenCodeRunningReason =
+  "stopped" | "service" | "tui" | "stale" | "unverified" | "inside-opencode";
+
+export interface OpenCodeRunningInfo {
+  running: boolean;
+  reason: OpenCodeRunningReason;
+  pid?: number;
+  tuiPid?: number;
+  insideOpenCodePid?: number;
+}
+
+export interface OpenCodeRunningOptions {
+  stateDir?: string;
+  isPidRunning?: (pid: number) => boolean;
+  readProcess?: (pid: number) => ProcessInfo | undefined;
+  selfPid?: number;
+}
+
+export const OPENCODE_RUNNING_FALLBACK =
+  "OpenCode is running. Quit every OpenCode window, then retry with --apply, or pass --force-running.";
+
+// Matches `opencode`, `/usr/bin/opencode`, `node .../opencode.js`,
+// `node .../@opencode-ai/cli` and channel binaries such as `opencode-beta`.
+const OPENCODE_COMMAND = /(^|[/\\@])opencode(?:[-.][a-z0-9]+)*($|[/\\])/i;
+
+const OPENCODE_CLI_SUBCOMMAND =
+  /\b(?:serve|service|debug|mcp|plugin|models|stats|session|api|auth|login|logout|pair|machine|reload|upgrade|uninstall|daemon|run)\b/i;
+
+function isOpenCodeCommand(command: string): boolean {
+  return command
+    .trim()
+    .split(/\s+/)
+    .slice(0, 4)
+    .some((token) => OPENCODE_COMMAND.test(token));
+}
+
+function isOpenCodeServiceCommand(command: string): boolean {
+  return isOpenCodeCommand(command) && /\bserve\b/.test(command) && /--service\b/.test(command);
+}
+
+function isOpenCodeTuiCommand(command: string): boolean {
+  return (
+    isOpenCodeCommand(command) &&
+    !isOpenCodeServiceCommand(command) &&
+    !OPENCODE_CLI_SUBCOMMAND.test(command)
+  );
+}
+
 function defaultPidCheck(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // EPERM means the process exists but is owned by another user.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 
-export function isOpenCodeRunning(
-  options: {
-    stateDir?: string;
-    isPidRunning?: (pid: number) => boolean;
-  } = {},
-): boolean {
-  const stateFile = join(options.stateDir ?? resolveStateDir(), "service.json");
-  if (!existsSync(stateFile)) return false;
+function readProcProcess(pid: number): ProcessInfo | undefined {
   try {
-    const state = JSON.parse(readFileSync(stateFile, "utf8")) as { pid?: unknown };
-    if (typeof state.pid !== "number" || !Number.isInteger(state.pid)) return false;
-    return (options.isPidRunning ?? defaultPidCheck)(state.pid);
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const close = stat.lastIndexOf(")");
+    if (close < 0) return undefined;
+    const fields = stat
+      .slice(close + 1)
+      .trim()
+      .split(/\s+/);
+    const state = fields[0];
+    const ppid = Number(fields[1]);
+    if (!state || !Number.isInteger(ppid) || ppid < 0) return undefined;
+    let command = "";
+    try {
+      command = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
+    } catch {
+      // The process may exit between reading stat and cmdline.
+    }
+    if (command.length === 0) {
+      const open = stat.indexOf("(");
+      if (open >= 0) command = `[${stat.slice(open + 1, close)}]`;
+    }
+    return { pid, ppid, command, zombie: state === "Z" };
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+function readPsProcess(pid: number): ProcessInfo | undefined {
+  try {
+    const output = execFileSync("ps", ["-p", String(pid), "-o", "ppid=,stat=,command="], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const [ppidText, stat, ...commandParts] = output.trim().split(/\s+/);
+    const ppid = Number(ppidText);
+    const command = commandParts.join(" ");
+    if (!Number.isInteger(ppid) || ppid < 0 || !stat || command.length === 0) return undefined;
+    return { pid, ppid, command, zombie: stat.startsWith("Z") };
+  } catch {
+    return undefined;
+  }
+}
+
+function defaultReadProcess(pid: number): ProcessInfo | undefined {
+  if (process.platform === "linux") return readProcProcess(pid);
+  if (process.platform === "win32") return undefined;
+  return readPsProcess(pid);
+}
+
+function findOpenCodeAncestor(
+  startPid: number,
+  readProcess: (pid: number) => ProcessInfo | undefined,
+): number | undefined {
+  const seen = new Set<number>();
+  let pid = startPid;
+  for (let depth = 0; depth < 12; depth += 1) {
+    if (pid <= 0 || seen.has(pid)) return undefined;
+    seen.add(pid);
+    const current = readProcess(pid);
+    if (!current || current.ppid <= 0 || current.ppid === pid) return undefined;
+    const parent = readProcess(current.ppid);
+    if (!parent || parent.zombie) return undefined;
+    if (isOpenCodeServiceCommand(parent.command) || isOpenCodeTuiCommand(parent.command)) {
+      return parent.pid;
+    }
+    pid = parent.pid;
+  }
+  return undefined;
+}
+
+function findTuiParent(
+  service: ProcessInfo,
+  readProcess: (pid: number) => ProcessInfo | undefined,
+): ProcessInfo | undefined {
+  if (service.ppid <= 0 || service.ppid === service.pid) return undefined;
+  const parent = readProcess(service.ppid);
+  if (!parent || parent.zombie) return undefined;
+  return isOpenCodeTuiCommand(parent.command) ? parent : undefined;
+}
+
+function insideOpenCode(
+  selfPid: number | undefined,
+  readProcess: (pid: number) => ProcessInfo | undefined,
+): number | undefined {
+  return selfPid === undefined ? undefined : findOpenCodeAncestor(selfPid, readProcess);
+}
+
+/**
+ * Inspect the OpenCode service state file and confirm the PID really belongs to
+ * an OpenCode background service. A still-open TUI is reported separately from
+ * a detached service; stale, zombie and unrelated PIDs are not treated as
+ * running.
+ */
+export function inspectOpenCodeRunning(options: OpenCodeRunningOptions = {}): OpenCodeRunningInfo {
+  const readProcess = options.readProcess ?? defaultReadProcess;
+  const inside = insideOpenCode(options.selfPid, readProcess);
+  const insideInfo: Pick<OpenCodeRunningInfo, "insideOpenCodePid"> = inside
+    ? { insideOpenCodePid: inside }
+    : {};
+
+  const stateFile = join(options.stateDir ?? resolveStateDir(), "service.json");
+  if (!existsSync(stateFile)) {
+    return inside
+      ? { running: true, reason: "inside-opencode", ...insideInfo }
+      : { running: false, reason: "stopped" };
+  }
+
+  let state: { pid?: unknown } | undefined;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(stateFile, "utf8"));
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      state = parsed as { pid?: unknown };
+    }
+  } catch {
+    // Fall through to the stopped/inside result below.
+  }
+  if (!state || typeof state.pid !== "number" || !Number.isInteger(state.pid) || state.pid <= 0) {
+    return inside
+      ? { running: true, reason: "inside-opencode", ...insideInfo }
+      : { running: false, reason: "stopped" };
+  }
+
+  const pid = state.pid;
+  const isPidRunning = options.isPidRunning ?? defaultPidCheck;
+  if (!isPidRunning(pid)) {
+    return inside
+      ? { running: true, reason: "inside-opencode", pid, ...insideInfo }
+      : { running: false, reason: "stale", pid };
+  }
+
+  const processInfo = readProcess(pid);
+  if (processInfo?.zombie || (processInfo && !isOpenCodeServiceCommand(processInfo.command))) {
+    return inside
+      ? { running: true, reason: "inside-opencode", pid, ...insideInfo }
+      : { running: false, reason: "stale", pid };
+  }
+  if (!processInfo) {
+    // The process may have exited between the PID check and the inspection.
+    if (!isPidRunning(pid)) {
+      return inside
+        ? { running: true, reason: "inside-opencode", pid, ...insideInfo }
+        : { running: false, reason: "stale", pid };
+    }
+    // The state file points at a live PID we cannot inspect (for example an
+    // unsupported platform). Block conservatively instead of assuming it is safe.
+    return { running: true, reason: "unverified", pid, ...insideInfo };
+  }
+
+  const tui = findTuiParent(processInfo, readProcess);
+  return {
+    running: true,
+    reason: tui ? "tui" : "service",
+    pid,
+    ...(tui ? { tuiPid: tui.pid } : {}),
+    ...insideInfo,
+  };
+}
+
+export function formatOpenCodeRunningError(info: OpenCodeRunningInfo): string {
+  const insideNote = info.insideOpenCodePid
+    ? ` This installer is running inside OpenCode (PID ${info.insideOpenCodePid}); run it from a separate terminal.`
+    : "";
+  switch (info.reason) {
+    case "tui":
+      return `OpenCode is running: the TUI (PID ${info.tuiPid}) is still open and restarted the background service (PID ${info.pid}). Quit every OpenCode window — \`opencode service stop\` alone is not enough because an open TUI starts the service again — then retry, or pass --force-running.${insideNote}`;
+    case "inside-opencode":
+      return `This installer is running inside OpenCode (PID ${info.insideOpenCodePid}). Quit OpenCode and run the installer from a separate terminal, or pass --force-running.`;
+    case "unverified":
+      return `OpenCode may be running: PID ${info.pid} is alive but could not be identified as an OpenCode service. Quit OpenCode and retry, or pass --force-running.${insideNote}`;
+    case "service":
+      return `The OpenCode background service is running (PID ${info.pid}). Run \`opencode service stop\`, then retry, or pass --force-running.${insideNote}`;
+    default:
+      return OPENCODE_RUNNING_FALLBACK;
+  }
+}
+
+export function isOpenCodeRunning(options: OpenCodeRunningOptions = {}): boolean {
+  return inspectOpenCodeRunning(options).running;
 }
 
 export function resolveConfigDir(configDir?: string): string {

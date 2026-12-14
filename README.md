@@ -51,7 +51,7 @@ writes the story; RoleplayMCP is the canon.
 pnpm install
 pnpm bootstrap          # starts PostgreSQL on 127.0.0.1:55432 and migrates
 pnpm seed:demo          # optional demo campaign
-# stop OpenCode and its background service before applying the optional Roleplay agent
+# quit every OpenCode window first; an open TUI restarts the background service
 opencode service stop
 pnpm opencode:install --apply
 pnpm dev                # web API on :4317 + Vite UI on :5173
@@ -77,10 +77,13 @@ roleplay tools or server instructions.
 
 ```bash
 pnpm opencode:install            # dry run, prints the exact changes
-# stop OpenCode and its background service first
+# quit every OpenCode window first; an open TUI restarts the background service
 opencode service stop
 pnpm opencode:install --apply
 ```
+
+Stopping the background service alone is not enough while a TUI is open: the
+TUI starts it again. The installer names the blocking TUI if you miss one.
 
 The installer builds the MCP, backs up your OpenCode config, adds the local
 stdio server, installs the agent and import skill, and adds permission rules that
