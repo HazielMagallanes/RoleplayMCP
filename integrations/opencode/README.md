@@ -122,11 +122,15 @@ Modes:
 Limitations:
 
 - OpenCode plugin APIs evolve; test against the version you run.
-- Detection is heuristic: it reads session tool parts and recognizes roleplay
-  tool names or Code Mode input.
+- Detection is agent-scoped: it only considers the configured Roleplay agent
+  (`agentName`, default `roleplay`) and exact roleplay tool names. Build/Plan
+  sessions are ignored even when their files or tool inputs mention roleplay
+  strings. Code Mode is inspected only for a known Roleplay agent.
 - It is a nudge, not a guarantee. It caps reminders per session.
 - A session only becomes roleplay after a roleplay tool is used, so ordinary
   coding sessions are not interrupted.
+- Synthetic V1/V2 message-shape fixtures cover this contract; refresh them if
+  OpenCode changes its session message layout.
 - Setup returns without waiting for the event stream, and every OpenCode call is
   bounded by a timeout, so a slow or stalled request cannot hang the session.
   `requestTimeoutMs` defaults to 2000 ms.

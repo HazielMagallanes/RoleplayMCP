@@ -9,6 +9,7 @@
     "logic.test.ts",
     "runtime.ts",
     "runtime.test.ts",
+    "fixtures/**/*.ts",
     "types.d.ts"
   ]
 }

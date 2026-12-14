@@ -109,6 +109,11 @@ and this project adheres to
   aligned with server support.
 - A quota-rejected media upload now removes its content-addressed variants while
   holding the storage-key lock instead of leaving orphan files on disk.
+- The OpenCode enforcer now scopes detection to the configured Roleplay agent
+  and exact tool names. Build/Plan sessions no longer trigger reminders or the
+  roleplay context addendum from roleplay words in files or tool inputs.
+- Added the enforcer `agentName` option and synthetic V1/V2 message-shape
+  fixtures covering build, roleplay and legacy sessions.
 - Tailwind utilities retain link colors, underlines and status border colors
   instead of being overridden by unlayered global CSS.
 - Missing `/assets/*` requests return 404 instead of cached SPA HTML; SPA HTML is

@@ -1,10 +1,11 @@
-import { analyzeTurn } from "./logic.js";
+import { analyzeTurn, normalizeAgentName } from "./logic.js";
 
 export interface EnforcerOptions {
   mode?: "remind" | "strict" | "off";
   maxRemindersPerSession?: number;
   cooldownMs?: number;
   toolPrefix?: string;
+  agentName?: string;
   requestTimeoutMs?: number;
 }
 
@@ -13,6 +14,7 @@ interface SessionState {
   lastRemindedMessageID?: string;
   lastReminderAt: number;
   active: boolean;
+  agent?: string;
 }
 
 export interface EnforcerContext {
@@ -26,7 +28,7 @@ export interface EnforcerContext {
     }): Promise<unknown>;
     hook(
       name: "context",
-      callback: (event: { sessionID?: string; system?: unknown }) => void,
+      callback: (event: { sessionID?: string; agent?: unknown; system?: unknown }) => void,
     ): Promise<{ dispose(): void | Promise<void> }>;
   };
   event: {
@@ -132,6 +134,7 @@ export async function setupEnforcer(
       : "roleplay_";
   const maxReminders = positiveInteger(merged.maxRemindersPerSession, 6);
   const cooldownMs = nonNegativeNumber(merged.cooldownMs, 20_000);
+  const expectedAgent = normalizeAgentName(merged.agentName);
   const requestTimeoutMs = positiveNumber(merged.requestTimeoutMs, DEFAULT_REQUEST_TIMEOUT_MS);
 
   const sessions = new Map<string, SessionState>();
@@ -176,6 +179,7 @@ export async function setupEnforcer(
       prefix,
       mode: mode === "strict" ? "strict" : "remind",
       active: state.active,
+      agentName: expectedAgent,
     });
     const assistantMessageID = analysis.assistantMessageID;
     if (!assistantMessageID) return;
@@ -187,8 +191,19 @@ export async function setupEnforcer(
     }
     inspected.add(`${sessionID}:${assistantMessageID}:${reason}`);
     if (state.lastRemindedMessageID === assistantMessageID) return;
+
+    // Reset the sticky roleplay state when the same session switches to a
+    // Build/Plan/other agent; never nudge or inject roleplay context there.
+    if (analysis.agent !== undefined && analysis.agent !== expectedAgent) {
+      state.active = false;
+      state.agent = undefined;
+      state.reminders = 0;
+      return;
+    }
+
     if (!analysis.isRoleplay) return;
     state.active = true;
+    if (analysis.agent) state.agent = analysis.agent;
 
     if (analysis.hasCommit) {
       state.reminders = 0;
@@ -216,7 +231,13 @@ export async function setupEnforcer(
       ctx.session.hook("context", (event) => {
         try {
           const sessionID = event?.sessionID;
-          if (typeof sessionID !== "string" || !stateFor(sessionID).active) return;
+          if (typeof sessionID !== "string") return;
+          const state = stateFor(sessionID);
+          if (!state.active) return;
+          const eventAgent =
+            typeof event?.agent === "string" ? normalizeAgentName(event.agent) : undefined;
+          if (eventAgent !== undefined && eventAgent !== expectedAgent) return;
+          if (state.agent !== undefined && state.agent !== expectedAgent) return;
           const system = event?.system;
           if (!Array.isArray(system)) return;
           system.push({ type: "text", text: CONTEXT_ADDENDUM });

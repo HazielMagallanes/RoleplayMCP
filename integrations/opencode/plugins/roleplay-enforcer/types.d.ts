@@ -1,6 +1,7 @@
 declare module "@opencode/plugin" {
   export interface ContextHookEvent {
     sessionID?: string;
+    agent?: string;
     system?: { type: "text"; text: string }[];
     [key: string]: unknown;
   }

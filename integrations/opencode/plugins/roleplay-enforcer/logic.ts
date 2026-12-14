@@ -4,8 +4,9 @@ export interface ToolPart {
   name: string;
   input: unknown;
   messageID?: string;
-  text: string;
 }
+
+export const DEFAULT_AGENT_NAME = "roleplay";
 
 export const STATE_TOOL_HINTS = [
   "campaign_create",
@@ -36,6 +37,8 @@ export const STATE_TOOL_HINTS = [
   "image_attach",
   "image_remove",
 ];
+
+const CODE_MODE_TOOLS = new Set(["execute", "codemode", "code_mode"]);
 
 function asRecord(value: unknown): AnyRecord | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -69,7 +72,6 @@ export function collectToolParts(messages: unknown[]): ToolPart[] {
         name: record.name,
         input,
         ...(nextMessageID ? { messageID: nextMessageID } : {}),
-        text: stringify(input ?? record.name),
       });
       return;
     }
@@ -87,6 +89,27 @@ export function collectToolParts(messages: unknown[]): ToolPart[] {
     walk(message, id);
   }
   return tools;
+}
+
+export function normalizeAgentName(value: unknown): string {
+  const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!raw) return DEFAULT_AGENT_NAME;
+  return raw.endsWith(".md") ? raw.slice(0, -3) : raw;
+}
+
+function messageAgent(message: unknown): string | undefined {
+  const record = asRecord(message);
+  const info = asRecord(record?.info);
+  const agent = info?.agent ?? record?.agent ?? info?.mode ?? record?.mode;
+  return typeof agent === "string" && agent.trim() ? normalizeAgentName(agent) : undefined;
+}
+
+export function latestAgent(messages: unknown[]): string | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const agent = messageAgent(messages[index]);
+    if (agent) return agent;
+  }
+  return undefined;
 }
 
 function messageRole(message: unknown): string | undefined {
@@ -110,8 +133,32 @@ export function messageIDAt(messages: unknown[], index: number): string | undefi
   return typeof id === "string" ? id : undefined;
 }
 
+function isRoleplayToolName(name: string, prefix: string): boolean {
+  const normalized = name.trim().toLowerCase();
+  const requested = prefix.trim().toLowerCase();
+  if (!requested) return false;
+  if (normalized.startsWith(requested)) return true;
+  const server = requested.replace(/_+$/, "");
+  return server.length > 0 && normalized.startsWith(`mcp__${server}__`);
+}
+
+function shortToolName(name: string, prefix: string): string {
+  const normalized = name.trim().toLowerCase();
+  const requested = prefix.trim().toLowerCase();
+  if (requested && normalized.startsWith(requested)) {
+    return normalized.slice(requested.length);
+  }
+  const server = requested.replace(/_+$/, "");
+  const mcpPrefix = `mcp__${server}__`;
+  if (server.length > 0 && normalized.startsWith(mcpPrefix)) {
+    return normalized.slice(mcpPrefix.length);
+  }
+  return normalized;
+}
+
 export interface TurnAnalysis {
   assistantMessageID?: string;
+  agent?: string;
   isRoleplay: boolean;
   hasCommit: boolean;
   changedState: boolean;
@@ -120,25 +167,61 @@ export interface TurnAnalysis {
 
 export function analyzeTurn(
   messages: unknown[],
-  options: { prefix: string; mode: "remind" | "strict"; active: boolean },
+  options: {
+    prefix: string;
+    mode: "remind" | "strict";
+    active: boolean;
+    agentName?: string;
+  },
 ): TurnAnalysis {
   const userIndex = lastUserIndex(messages);
   const turnMessages = userIndex >= 0 ? messages.slice(userIndex + 1) : messages;
   const assistantMessageID = messageIDAt(messages, messages.length - 1);
+  const agent = latestAgent(messages);
+  const expectedAgent = normalizeAgentName(options.agentName);
+  const agentIsRoleplay = agent === expectedAgent;
+
+  // A known non-roleplay agent (build, plan, general, ...) must never be
+  // classified from tool inputs. This was the source of false reminders when a
+  // coding session read or wrote files containing roleplay/audit text.
+  if (agent !== undefined && !agentIsRoleplay) {
+    return {
+      ...(assistantMessageID ? { assistantMessageID } : {}),
+      agent,
+      isRoleplay: false,
+      hasCommit: false,
+      changedState: false,
+      dirty: false,
+    };
+  }
+
   const tools = collectToolParts(turnMessages);
-  const text = tools.map((tool) => `${tool.name} ${tool.text}`).join("\n");
+  const roleplayTools = tools.filter((tool) => isRoleplayToolName(tool.name, options.prefix));
+  const roleplayToolNames = roleplayTools.map((tool) => shortToolName(tool.name, options.prefix));
+
+  // Code Mode is only inspected for a known Roleplay agent; scanning arbitrary
+  // execute inputs in Build sessions reintroduces the same false positives.
+  const codeModeText = agentIsRoleplay
+    ? tools
+        .filter((tool) => CODE_MODE_TOOLS.has(tool.name.trim().toLowerCase()))
+        .map((tool) => stringify(tool.input ?? ""))
+        .join("\n")
+    : "";
+  const codeModeRoleplay =
+    codeModeText.includes("tools.roleplay.") || codeModeText.includes("roleplay_");
+  const codeModeHasCommit = codeModeRoleplay && /\bturn_commit\b/.test(codeModeText);
+  const codeModeChangedState =
+    codeModeRoleplay && STATE_TOOL_HINTS.some((hint) => codeModeText.includes(hint));
+
   const isRoleplay =
-    options.active ||
-    text.includes(options.prefix) ||
-    text.includes("turn_commit") ||
-    text.includes("campaign_context");
-  const hasCommit =
-    text.includes("turn_commit") || tools.some((tool) => tool.name.endsWith("turn_commit"));
-  const changedState = STATE_TOOL_HINTS.some(
-    (hint) => text.includes(hint) || tools.some((tool) => tool.name.includes(hint)),
-  );
+    agentIsRoleplay || options.active || roleplayTools.length > 0 || codeModeRoleplay;
+  const hasCommit = roleplayToolNames.includes("turn_commit") || codeModeHasCommit;
+  const changedState =
+    roleplayToolNames.some((name) => STATE_TOOL_HINTS.includes(name)) || codeModeChangedState;
+
   return {
     ...(assistantMessageID ? { assistantMessageID } : {}),
+    ...(agent ? { agent } : {}),
     isRoleplay,
     hasCommit,
     changedState,

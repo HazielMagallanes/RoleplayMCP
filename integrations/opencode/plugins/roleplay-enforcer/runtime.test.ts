@@ -104,6 +104,38 @@ describe("roleplay enforcer runtime", () => {
     cleanup();
   });
 
+  it("ignores build sessions even when tool inputs mention roleplay state", async () => {
+    const buildMessages = [
+      { info: { id: "u1", role: "user" }, parts: [{ type: "text", text: "fix the audit" }] },
+      {
+        info: { id: "a1", role: "assistant", agent: "build" },
+        parts: [
+          {
+            type: "tool",
+            name: "write",
+            state: {
+              input: {
+                content: "roleplay_* campaign_update character_update turn_commit",
+              },
+            },
+          },
+        ],
+      },
+    ];
+    const { ctx, hooks, prompts } = mockContext({
+      context: async () => buildMessages,
+      subscribe: (input) =>
+        streamOf([{ type: "session.idle", data: { sessionID: "s1" } }], input.signal),
+    });
+    const cleanup = await setupEnforcer(ctx, { cooldownMs: 0, requestTimeoutMs: 100 });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(prompts).toHaveLength(0);
+    const system: Array<{ type: "text"; text: string }> = [];
+    hooks[0]!({ sessionID: "s1", system });
+    expect(system).toHaveLength(0);
+    cleanup();
+  });
+
   it("continues with later events after a prompt times out", async () => {
     const inspectedSessions: string[] = [];
     const { ctx } = mockContext({

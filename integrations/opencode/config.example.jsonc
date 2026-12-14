@@ -19,6 +19,7 @@
       "package": "/absolute/path/to/RoleplayMCP/integrations/opencode/plugins/roleplay-enforcer",
       "options": {
         "mode": "remind",
+        "agentName": "roleplay",
         "maxRemindersPerSession": 6,
         "cooldownMs": 20000,
       },

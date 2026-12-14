@@ -28,3 +28,4 @@ superseded rather than rewriting history.
 | [0021](0021-auth-failure-budget-and-proxy-hops/README.md)           | Accepted                     | Shared auth failure budget, token strength and trusted-proxy hops     |
 | [0022](0022-agent-image-egress-and-pc-image-guard/README.md)        | Accepted                     | Image host allowlist, per-call approval and sticky PC image guard     |
 | [0023](0023-self-hosted-api-docs/README.md)                         | Accepted                     | Pinned local Scalar bundle and nonce-based docs CSP                   |
+| [0024](0024-agent-scoped-roleplay-enforcer/README.md)               | Accepted                     | Agent-scoped enforcer detection and exact roleplay tool names         |
