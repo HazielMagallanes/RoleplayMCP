@@ -7,7 +7,7 @@ roleplay campaign: characters met, relationships, shared history, factions, worl
 state, in-world time, stats, skills, items and player inventories. The agent
 writes the story; RoleplayMCP is the canon.
 
-[![M8ven Score](https://m8ven.ai/badge/mcp/hazielmagallanes-roleplaymcp-gvfdtz?v=737c24e3bda49fca9317ca17fc0aa9ae)](https://m8ven.ai/mcp/hazielmagallanes-roleplaymcp-gvfdtz?s=readme)
+[![M8ven Score](https://m8ven.ai/badge/mcp/hazielmagallanes-roleplaymcp-gvfdtz?v=84f94db2701f5a966b1942744b0dbb72)](https://m8ven.ai/mcp/hazielmagallanes-roleplaymcp-gvfdtz?s=readme)
 
 **English** · [Español](translations/es/README.md)
 
