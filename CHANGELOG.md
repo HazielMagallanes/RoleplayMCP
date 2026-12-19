@@ -28,6 +28,8 @@ and this project adheres to
   and campaign isolation, plus context/overview preview and truncation tests.
 - Timeline tests for retry-safe recording, partial updates, turn/kind/entity
   filters, cursor paging, prose previews and per-character history.
+- Turn-commit tests for inventory removal, faction/status/world/time updates,
+  world-section upserts, relationship guardrails and concurrent retry dedupe.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
