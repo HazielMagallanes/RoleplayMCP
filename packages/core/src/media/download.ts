@@ -52,13 +52,16 @@ interface ResolvedTarget {
   family: 4 | 6;
 }
 
-async function resolvePublicHttpsUrl(value: string, deadlineAt?: number): Promise<ResolvedTarget> {
-  let url: URL;
+function parseImageUrl(value: string): URL {
   try {
-    url = new URL(value);
+    return new URL(value);
   } catch {
     throw new Error("Image URL is not a valid URL.");
   }
+}
+
+async function resolvePublicHttpsUrl(value: string, deadlineAt?: number): Promise<ResolvedTarget> {
+  const url = parseImageUrl(value);
   if (url.protocol !== "https:") throw new Error("Only https image URLs are allowed.");
   if (url.username || url.password) throw new Error("Image URL must not contain credentials.");
 
@@ -253,13 +256,17 @@ async function fetchBuffer(
   let current = initialUrl;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     if (remainingMs(deadlineAt) <= 0) throw new Error("Image request timed out.");
-    assertAllowedHost(new URL(current), allowedHosts);
+    assertAllowedHost(parseImageUrl(current), allowedHosts);
     const target = await resolvePublicHttpsUrl(current, deadlineAt);
     const response = await requestTarget(target, maxBytes, contentTypePrefix, deadlineAt);
     if (response.statusCode >= 300 && response.statusCode < 400) {
       const location = response.headers.location;
       if (!location) throw new Error("Image redirect did not include a location.");
-      current = new URL(location, current).toString();
+      try {
+        current = new URL(location, current).toString();
+      } catch {
+        throw new Error("Image redirect location is not a valid URL.");
+      }
       continue;
     }
     return response.body;

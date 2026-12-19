@@ -19,6 +19,10 @@ and this project adheres to
 - MCP surface contract tests for tool/prompt documentation parity, advertised
   schemas, structured results and recovery after invalid input, plus UI API
   consumer contract tests against live server responses.
+- Image-download security boundary tests for URL credentials, private/mapped
+  addresses, DNS pinning, allowlist wildcards, redirect revalidation, content
+  type and size limits; MCP workflow tests for campaign, character, event,
+  skill, item, inventory and faction tools.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
@@ -108,6 +112,8 @@ and this project adheres to
 
 ### Fixed
 
+- Malformed image URLs and redirect locations now fail with the actionable image
+  download validation errors instead of leaking a raw `Invalid URL` parser error.
 - Lost updates from concurrent stats, inventory, skill, relationship and faction
   deltas, including concurrent partial theme updates.
 - Explicit `null` per-character stat maxima now clear the cap, and `stats_set`

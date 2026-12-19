@@ -11,7 +11,7 @@ export default defineConfig({
       reporter: ["text", "lcov"],
       include: ["src/**/*.ts"],
       exclude: ["src/index.ts", "src/db/migrate.ts", "src/media/prune.ts", "src/seed/demo.ts"],
-      thresholds: { statements: 67, branches: 59, functions: 68, lines: 72 },
+      thresholds: { statements: 75, branches: 67, functions: 74, lines: 79 },
     },
   },
 });
