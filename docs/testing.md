@@ -15,19 +15,19 @@ a cross-process boundary.
 - **Browser suites** under `packages/ui/e2e` use Playwright against the built UI
   and running web API.
 
-| Suite                                 | Location                                                      | Owns                                                                                                                                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit and contracts                    | `packages/contracts/test`, `packages/*/test`                  | Schema edge cases, pure calculations, pagination, theme and URL/IP policy.                                                                                                                                 |
-| Component and component accessibility | `packages/ui/test`, `packages/ui/test/a11y`                   | Labels, roles, focus, keyboard operation and interaction states in jsdom.                                                                                                                                  |
-| Integration                           | `packages/core/test`, `packages/web/test`                     | Services, real PostgreSQL, Drizzle transactions, the Hono app, media processing and existing route behavior.                                                                                               |
-| API contract                          | `tests/contract/http`                                         | OpenAPI operation parity with implemented routes, error envelope shape, documented auth/origin/rate-limit outcomes and response-schema conformance.                                                        |
-| Data integrity                        | `tests/data-integrity`                                        | Direct SQL writes that bypass services, campaign-scope triggers, cascades and database-enforced invariants.                                                                                                |
-| Concurrency                           | `packages/core/test/concurrency.test.ts`, `tests/concurrency` | Overlapping database operations on separate connections (serialized campaign writes, deltas, locks and merge outcomes) and simultaneous HTTP authentication bursts.                                        |
-| Reliability                           | `tests/reliability`                                           | Behavior under dependency failure and recovery, including database outage at the HTTP boundary.                                                                                                            |
-| Security                              | `tests/security`, policy unit tests, `packages/web/test`      | Authentication, origin and host checks, rate limits, SSRF, upload limits, headers and log redaction. Browser regression checks cover error and success responses alike.                                    |
-| Performance                           | `tests/performance`                                           | Deterministic response-size and pagination budgets on realistically large campaigns. Latency and load measurements are not hard pull-request gates.                                                        |
-| Characterization                      | `tests/characterization`                                      | Transitional records of observable legacy behavior before a refactor. Each file names its owner and is promoted to a named requirement or removed after the refactor.                                      |
-| End-to-end and browser accessibility  | `packages/ui/e2e`                                             | Critical human journeys and axe checks in a real browser against built assets. Serious and critical violations block; manual keyboard, zoom and screen-reader checks remain required for WCAG conformance. |
+| Suite                                 | Location                                                                         | Owns                                                                                                                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit and contracts                    | `packages/contracts/test`, `packages/*/test`                                     | Schema edge cases, pure calculations, pagination, theme and URL/IP policy.                                                                                                                                     |
+| Component and component accessibility | `packages/ui/test`, `packages/ui/test/a11y`                                      | Labels, roles, focus, keyboard operation and interaction states in jsdom.                                                                                                                                      |
+| Integration                           | `packages/core/test`, `packages/web/test`                                        | Services, real PostgreSQL, Drizzle transactions, the Hono app, media processing and existing route behavior.                                                                                                   |
+| API contract                          | `tests/contract/http`, `tests/contract/ui`, `packages/mcp/test/contract.test.ts` | OpenAPI operation parity with implemented routes, error-envelope shape, documented auth/origin/rate-limit outcomes, response-schema conformance; UI client parsing live server output; MCP docs/schema parity. |
+| Data integrity                        | `tests/data-integrity`                                                           | Direct SQL writes that bypass services, campaign-scope triggers, cascades and database-enforced invariants.                                                                                                    |
+| Concurrency                           | `packages/core/test/concurrency.test.ts`, `tests/concurrency`                    | Overlapping database operations on separate connections (serialized campaign writes, deltas, locks and merge outcomes) and simultaneous HTTP authentication bursts.                                            |
+| Reliability                           | `tests/reliability`                                                              | Behavior under dependency failure and recovery, including database outage at the HTTP boundary.                                                                                                                |
+| Security                              | `tests/security`, policy unit tests, `packages/web/test`                         | Authentication, origin and host checks, rate limits, SSRF, upload limits, headers and log redaction. Browser regression checks cover error and success responses alike.                                        |
+| Performance                           | `tests/performance`                                                              | Deterministic response-size and pagination budgets on realistically large campaigns. Latency and load measurements are not hard pull-request gates.                                                            |
+| Characterization                      | `tests/characterization`                                                         | Transitional records of observable legacy behavior before a refactor. Each file names its owner and is promoted to a named requirement or removed after the refactor.                                          |
+| End-to-end and browser accessibility  | `packages/ui/e2e`                                                                | Critical human journeys and axe checks in a real browser against built assets. Serious and critical violations block; manual keyboard, zoom and screen-reader checks remain required for WCAG conformance.     |
 
 `tests/support` is harness code, not a suite. It owns the migrated PostgreSQL
 template, worker database isolation, campaign builders, the real Hono app
@@ -86,20 +86,22 @@ Meaningful coverage means all of the following, not one global percentage:
 
 ## Current critical-behavior map
 
-| Behavior                                                                        | Primary evidence                                                  |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Campaign-owned join rows cannot cross campaigns, including on update            | `tests/data-integrity/cross-campaign.test.ts`, core service tests |
-| Deleting a campaign removes every owned row                                     | `tests/data-integrity/cross-campaign.test.ts`                     |
-| Concurrent turn deltas and direct adjustments neither lose updates nor conflict | `packages/core/test/concurrency.test.ts`                          |
-| A simultaneous failed-token burst cannot exceed the shared budget               | `tests/concurrency/auth-failure-burst.test.ts`                    |
-| Published JSON/media operations match the running app                           | `tests/contract/http/openapi.test.ts`                             |
-| Documented success and error responses match actual bodies                      | `tests/contract/http/openapi.test.ts`                             |
-| Protected operations document auth, origin and throttling outcomes              | `tests/contract/http/openapi.test.ts`                             |
-| Database outages return generic errors and hardening headers persist on errors  | `tests/reliability`, `tests/security/security-headers.test.ts`    |
-| Large campaign reads stay bounded and paginate without gaps                     | `tests/performance/payload-budgets.test.ts`                       |
-| Legacy middleware precedence is preserved during extraction                     | `tests/characterization/http-error-precedence.test.ts`            |
-| Token entry exposes its label, initial focus and error announcement             | `packages/ui/test/a11y/token-gate.test.tsx`                       |
-| Composed pages have no serious axe violations                                   | `packages/ui/e2e/smoke.spec.ts`                                   |
+| Behavior                                                                               | Primary evidence                                                  |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Campaign-owned join rows cannot cross campaigns, including on update                   | `tests/data-integrity/cross-campaign.test.ts`, core service tests |
+| Deleting a campaign removes every owned row                                            | `tests/data-integrity/cross-campaign.test.ts`                     |
+| Concurrent turn deltas and direct adjustments neither lose updates nor conflict        | `packages/core/test/concurrency.test.ts`                          |
+| A simultaneous failed-token burst cannot exceed the shared budget                      | `tests/concurrency/auth-failure-burst.test.ts`                    |
+| Published JSON/media operations match the running app                                  | `tests/contract/http/openapi.test.ts`                             |
+| Documented success and error responses match actual bodies                             | `tests/contract/http/openapi.test.ts`                             |
+| Protected operations document auth, origin and throttling outcomes                     | `tests/contract/http/openapi.test.ts`                             |
+| UI API functions parse live read and mutation responses and reject schema drift        | `tests/contract/ui/api-consumer.test.ts`                          |
+| MCP docs match registered tools/prompts, advertised schemas and invalid-input recovery | `packages/mcp/test/contract.test.ts`                              |
+| Database outages return generic errors and hardening headers persist on errors         | `tests/reliability`, `tests/security/security-headers.test.ts`    |
+| Large campaign reads stay bounded and paginate without gaps                            | `tests/performance/payload-budgets.test.ts`                       |
+| Legacy middleware precedence is preserved during extraction                            | `tests/characterization/http-error-precedence.test.ts`            |
+| Token entry exposes its label, initial focus and error announcement                    | `packages/ui/test/a11y/token-gate.test.tsx`                       |
+| Composed pages have no serious axe violations                                          | `packages/ui/e2e/smoke.spec.ts`                                   |
 
 ## Adding a test
 

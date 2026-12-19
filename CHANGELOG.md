@@ -16,6 +16,9 @@ and this project adheres to
   temporary behavior characterization; see `docs/testing.md` and ADR 0026.
 - Component accessibility tests for token entry focus, labelling and error
   announcements.
+- MCP surface contract tests for tool/prompt documentation parity, advertised
+  schemas, structured results and recovery after invalid input, plus UI API
+  consumer contract tests against live server responses.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
