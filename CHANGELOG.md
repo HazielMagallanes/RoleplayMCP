@@ -32,6 +32,8 @@ and this project adheres to
   world-section upserts, relationship guardrails and concurrent retry dedupe.
 - MCP prompt rendering tests for required and optional campaign, premise and
   transcript arguments, including rejected missing required arguments.
+- Campaign shell/settings tests for partial image-policy updates, nullable
+  metadata clearing, partial world-time updates, slug suffixes and list caps.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
