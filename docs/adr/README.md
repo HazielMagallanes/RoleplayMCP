@@ -26,6 +26,7 @@ superseded rather than rewriting history.
 | [0019](0019-audit-hardening-responsive-reads/README.md)             | Accepted                     | Partial stat updates, bounded text, media errors and installer safety |
 | [0020](0020-media-parser-and-quota-hardening/README.md)             | Accepted                     | Linear Open Graph parsing and quota-rejected media cleanup            |
 | [0021](0021-auth-failure-budget-and-proxy-hops/README.md)           | Accepted                     | Shared auth failure budget, token strength and trusted-proxy hops     |
-| [0022](0022-agent-image-egress-and-pc-image-guard/README.md)        | Accepted                     | Image host allowlist, per-call approval and sticky PC image guard     |
+| [0022](0022-agent-image-egress-and-pc-image-guard/README.md)        | Partially superseded by 0025 | Image host allowlist, per-call approval and sticky PC image guard     |
 | [0023](0023-self-hosted-api-docs/README.md)                         | Accepted                     | Pinned local Scalar bundle and nonce-based docs CSP                   |
 | [0024](0024-agent-scoped-roleplay-enforcer/README.md)               | Accepted                     | Agent-scoped enforcer detection and exact roleplay tool names         |
+| [0025](0025-user-controlled-image-host-allowlist/README.md)         | Accepted                     | Per-campaign user opt-out from the image host allowlist               |

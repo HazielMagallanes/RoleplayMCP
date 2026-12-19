@@ -1,0 +1,1 @@
+ALTER TABLE "campaigns" ADD COLUMN "allow_any_image_host" boolean DEFAULT false NOT NULL;

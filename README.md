@@ -29,9 +29,11 @@ writes the story; RoleplayMCP is the canon.
   the campaign theme too.
 - **Agent-assisted images**: NPCs, factions, items and skills can receive art
   through `image_attach`. Remote URL/page fetches require the host in
-  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies them); local imports and user
-  uploads are unaffected. PCs keep an interrogation placeholder until the user
-  uploads a portrait in the UI.
+  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default; each campaign can opt out of the
+  allowlist in Settings with a confirmation and warning. Private, loopback and
+  link-local addresses remain blocked; local imports and user uploads are
+  unaffected. PCs keep an interrogation placeholder until the user uploads a
+  portrait in the UI.
 - **Import from chatbots** through the `import_from_transcript` MCP prompt.
 - **OpenCode persistence enforcer** plugin (optional) that nudges the agent to
   commit a dirty roleplay turn.

@@ -34,6 +34,7 @@ export const campaignSummary: CampaignSummary = {
   worldDateLabel: "12th of Frostfall",
   worldTimeOfDay: "night",
   autoImagesEnabled: true,
+  allowAnyImageHost: false,
   lastPlayedAt: updatedAt,
   updatedAt,
 };

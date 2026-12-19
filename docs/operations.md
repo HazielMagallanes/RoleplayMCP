@@ -4,22 +4,22 @@
 
 Copy `.env.example` to `.env` and adjust:
 
-| Variable                           | Default                                                   | Purpose                                                                                          |
-| ---------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                     | `postgresql://roleplay:roleplay@127.0.0.1:55432/roleplay` | PostgreSQL connection                                                                            |
-| `ROLEPLAY_MEDIA_DIR`               | `./data/media`                                            | processed image variants                                                                         |
-| `ROLEPLAY_IMPORT_DIR`              | `./data/imports`                                          | allowed local path for agent image import                                                        |
-| `ROLEPLAY_DEFAULT_CAMPAIGN`        | —                                                         | campaign slug for single-campaign agents                                                         |
-| `ROLEPLAY_WEB_HOST`                | `127.0.0.1`                                               | HTTP bind address                                                                                |
-| `ROLEPLAY_WEB_PORT`                | `4317`                                                    | HTTP port                                                                                        |
-| `ROLEPLAY_API_TOKEN`               | —                                                         | optional on loopback; required for specific non-loopback hosts; minimum 32 chars                 |
-| `ROLEPLAY_ALLOW_INSECURE_WILDCARD` | `false`                                                   | allow an unauthenticated wildcard bind (Compose sets it)                                         |
-| `ROLEPLAY_ALLOWED_HOSTS`           | —                                                         | extra proxy Host names, comma separated                                                          |
-| `ROLEPLAY_ALLOWED_ORIGINS`         | —                                                         | exact mutation origins, comma separated                                                          |
-| `ROLEPLAY_IMAGE_ALLOWED_HOSTS`     | —                                                         | agent remote-image host allowlist (`cdn.example.com,*.example.org`); empty denies remote fetches |
-| `ROLEPLAY_TRUST_PROXY`             | `false`                                                   | trust `X-Forwarded-For` from a reverse proxy                                                     |
-| `ROLEPLAY_TRUST_PROXY_HOPS`        | `1`                                                       | number of trusted proxies that append `X-Forwarded-For`                                          |
-| `LOG_LEVEL`                        | `info`                                                    | pino level                                                                                       |
+| Variable                           | Default                                                   | Purpose                                                                                                                                                  |
+| ---------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                     | `postgresql://roleplay:roleplay@127.0.0.1:55432/roleplay` | PostgreSQL connection                                                                                                                                    |
+| `ROLEPLAY_MEDIA_DIR`               | `./data/media`                                            | processed image variants                                                                                                                                 |
+| `ROLEPLAY_IMPORT_DIR`              | `./data/imports`                                          | allowed local path for agent image import                                                                                                                |
+| `ROLEPLAY_DEFAULT_CAMPAIGN`        | —                                                         | campaign slug for single-campaign agents                                                                                                                 |
+| `ROLEPLAY_WEB_HOST`                | `127.0.0.1`                                               | HTTP bind address                                                                                                                                        |
+| `ROLEPLAY_WEB_PORT`                | `4317`                                                    | HTTP port                                                                                                                                                |
+| `ROLEPLAY_API_TOKEN`               | —                                                         | optional on loopback; required for specific non-loopback hosts; minimum 32 chars                                                                         |
+| `ROLEPLAY_ALLOW_INSECURE_WILDCARD` | `false`                                                   | allow an unauthenticated wildcard bind (Compose sets it)                                                                                                 |
+| `ROLEPLAY_ALLOWED_HOSTS`           | —                                                         | extra proxy Host names, comma separated                                                                                                                  |
+| `ROLEPLAY_ALLOWED_ORIGINS`         | —                                                         | exact mutation origins, comma separated                                                                                                                  |
+| `ROLEPLAY_IMAGE_ALLOWED_HOSTS`     | —                                                         | default agent remote-image host allowlist (`cdn.example.com,*.example.org`); empty denies remote fetches; campaigns can opt out with `allowAnyImageHost` |
+| `ROLEPLAY_TRUST_PROXY`             | `false`                                                   | trust `X-Forwarded-For` from a reverse proxy                                                                                                             |
+| `ROLEPLAY_TRUST_PROXY_HOPS`        | `1`                                                       | number of trusted proxies that append `X-Forwarded-For`                                                                                                  |
+| `LOG_LEVEL`                        | `info`                                                    | pino level                                                                                                                                               |
 
 The default port is `55432` to avoid conflicting with an existing local Postgres
 on `5432`.
@@ -146,9 +146,10 @@ host and points at the same `DATABASE_URL` and media directory.
 - Image import allows only `https` public URLs or files under
   `ROLEPLAY_IMPORT_DIR`; private IPs, redirects to private hosts, SVG and
   oversized images are rejected. Agent-origin remote URLs must also match
-  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies remote fetches); local
-  `imagePath` imports and user uploads are unaffected. Images are re-encoded
-  through `sharp`.
+  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default (empty denies remote fetches) unless
+  the campaign has `allowAnyImageHost` enabled; private, loopback and link-local
+  addresses remain blocked. Local `imagePath` imports and user uploads are
+  unaffected. Images are re-encoded through `sharp`.
 - `/api/docs` self-hosts the pinned Scalar bundle at `/api/docs/scalar.js`;
   the docs CSP allows only `'self'` and a per-response nonce. No third-party
   script origin is used.

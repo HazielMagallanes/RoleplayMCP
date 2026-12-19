@@ -4,6 +4,7 @@ import {
   campaignUpdateInputSchema,
   type CampaignCreateInput,
   type CampaignDetail,
+  type CampaignSettingsInput,
   type CampaignShell,
   type CampaignSummary,
   type CampaignUpdateInput,
@@ -40,6 +41,7 @@ type CampaignSummaryRow = Pick<
   | "worldDateLabel"
   | "worldTimeOfDay"
   | "autoImagesEnabled"
+  | "allowAnyImageHost"
   | "lastPlayedAt"
   | "updatedAt"
 >;
@@ -57,6 +59,7 @@ function mapSummary(row: CampaignSummaryRow): CampaignSummary {
     worldDateLabel: row.worldDateLabel,
     worldTimeOfDay: row.worldTimeOfDay,
     autoImagesEnabled: row.autoImagesEnabled,
+    allowAnyImageHost: row.allowAnyImageHost,
     lastPlayedAt: toIso(row.lastPlayedAt),
     updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
   };
@@ -163,6 +166,7 @@ export async function listCampaigns(
       worldDateLabel: campaigns.worldDateLabel,
       worldTimeOfDay: campaigns.worldTimeOfDay,
       autoImagesEnabled: campaigns.autoImagesEnabled,
+      allowAnyImageHost: campaigns.allowAnyImageHost,
       lastPlayedAt: campaigns.lastPlayedAt,
       updatedAt: campaigns.updatedAt,
     })
@@ -217,16 +221,23 @@ export async function updateCampaign(
  */
 export async function updateCampaignSettings(
   db: Database,
-  input: { campaign?: string; autoImagesEnabled: boolean },
+  input: CampaignSettingsInput,
   defaultRef?: string,
 ): Promise<CampaignDetail> {
   const parsed = campaignSettingsInputSchema.parse(input);
   const campaign = await resolveCampaign(db, parsed.campaign, defaultRef);
+  const update: Partial<typeof campaigns.$inferInsert> = { updatedAt: new Date() };
+  if (parsed.autoImagesEnabled !== undefined) {
+    update.autoImagesEnabled = parsed.autoImagesEnabled;
+  }
+  if (parsed.allowAnyImageHost !== undefined) {
+    update.allowAnyImageHost = parsed.allowAnyImageHost;
+  }
   const row = await db.transaction(async (tx) => {
     await lockCampaign(tx, campaign.id);
     const [updated] = await tx
       .update(campaigns)
-      .set({ autoImagesEnabled: parsed.autoImagesEnabled, updatedAt: new Date() })
+      .set(update)
       .where(eq(campaigns.id, campaign.id))
       .returning();
     if (!updated) throw notFound("Campaign", campaign.id);

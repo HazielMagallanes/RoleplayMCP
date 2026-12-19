@@ -34,7 +34,11 @@ import type { LocalMediaStore, MediaStore } from "../media/store.js";
 export interface MediaServiceOptions {
   mediaStore: MediaStore;
   importDir: string;
-  /** Exact hostnames (or `*.example.com`) allowed for agent-origin remote fetches. */
+  /**
+   * Default exact hostnames (or `*.example.com`) allowed for agent-origin remote
+   * fetches. A campaign with `allowAnyImageHost` skips this list; private and
+   * loopback targets remain blocked by the download layer.
+   */
   imageAllowedHosts?: string[];
 }
 
@@ -57,6 +61,7 @@ function isAllowedImageHost(hostname: string, allowed: string[] | undefined): bo
 }
 
 function assertAllowedRemoteImageHost(value: string, allowed: string[] | undefined): void {
+  if (allowed === undefined) return;
   let hostname: string;
   try {
     hostname = new URL(value).hostname.replace(/^\[|\]$/g, "").toLowerCase();
@@ -66,7 +71,7 @@ function assertAllowedRemoteImageHost(value: string, allowed: string[] | undefin
   if (!isAllowedImageHost(hostname, allowed)) {
     throw new AppError(
       "FORBIDDEN",
-      `Remote image host "${hostname}" is not allowed. Add it to ROLEPLAY_IMAGE_ALLOWED_HOSTS or upload the image through the web UI.`,
+      `Remote image host "${hostname}" is not allowed. Add it to ROLEPLAY_IMAGE_ALLOWED_HOSTS, enable "Allow images from any public host" in the campaign settings, or upload the image through the web UI.`,
     );
   }
 }
@@ -427,7 +432,10 @@ export async function attachImage(
   const parsed = imageAttachInputSchema.parse(input);
   const campaign = await resolveCampaign(db, parsed.campaign, defaultRef);
   const [campaignRow] = await db
-    .select({ autoImagesEnabled: campaigns.autoImagesEnabled })
+    .select({
+      autoImagesEnabled: campaigns.autoImagesEnabled,
+      allowAnyImageHost: campaigns.allowAnyImageHost,
+    })
     .from(campaigns)
     .where(eq(campaigns.id, campaign.id))
     .limit(1);
@@ -437,6 +445,9 @@ export async function attachImage(
       "Automatic agent art is disabled for this campaign; the user can enable it in Settings.",
     );
   }
+  const allowedHosts = campaignRow?.allowAnyImageHost
+    ? undefined
+    : (options.imageAllowedHosts ?? []);
   const target = await resolveTarget(db, campaign.id, parsed.entityType, parsed.entity);
   if (target.agentImagesBlocked || target.role === "pc") {
     throw new AppError(
@@ -457,21 +468,21 @@ export async function attachImage(
     } else {
       origin = "agent_search";
       if (parsed.pageUrl) {
-        assertAllowedRemoteImageHost(parsed.pageUrl, options.imageAllowedHosts);
+        assertAllowedRemoteImageHost(parsed.pageUrl, allowedHosts);
         const imageUrl = await extractImageFromPage(parsed.pageUrl, {
-          allowedHosts: options.imageAllowedHosts,
+          allowedHosts,
         });
-        assertAllowedRemoteImageHost(imageUrl, options.imageAllowedHosts);
+        assertAllowedRemoteImageHost(imageUrl, allowedHosts);
         sourcePage = parsed.pageUrl;
         sourceUrl ??= imageUrl;
         buffer = await downloadImage(imageUrl, {
-          allowedHosts: options.imageAllowedHosts,
+          allowedHosts,
         });
       } else if (parsed.imageUrl) {
-        assertAllowedRemoteImageHost(parsed.imageUrl, options.imageAllowedHosts);
+        assertAllowedRemoteImageHost(parsed.imageUrl, allowedHosts);
         sourceUrl ??= parsed.imageUrl;
         buffer = await downloadImage(parsed.imageUrl, {
-          allowedHosts: options.imageAllowedHosts,
+          allowedHosts,
         });
       } else {
         throw badRequest("Provide imageUrl, pageUrl or imagePath.");

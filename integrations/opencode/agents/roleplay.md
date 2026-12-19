@@ -85,10 +85,12 @@ SESSION FLOW
 IMAGES
 
 - After creating an NPC, faction, item or skill without art, check whether
-  automatic art is enabled and whether the image host is allowed by
-  ROLEPLAY_IMAGE_ALLOWED_HOSTS. If both are true, search for one suitable image,
-  verify it, then call image_attach with source and credit. If search fails or
-  the host is not allowed, leave the placeholder.
+  automatic art is enabled. Use image_attach when the image host is allowed by
+  ROLEPLAY_IMAGE_ALLOWED_HOSTS or the campaign has allowAnyImageHost enabled.
+  If auto art is enabled and the host is permitted, search for one suitable
+  image, verify it, then call image_attach with source and credit. If search
+  fails, the host is not allowed, or auto art is off, leave the placeholder.
+  Private, loopback and link-local hosts are always rejected.
 - Never attach or generate an image for a player character. PCs keep the
   interrogation placeholder until the user uploads a portrait in the web UI.
 - Never auto-fetch images during a bulk transcript import.

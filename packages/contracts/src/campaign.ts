@@ -31,11 +31,31 @@ export const campaignUpdateInputSchema = z.object({
   worldTimeOfDay: z.string().trim().max(80).optional(),
 });
 
-/** User-only campaign settings. Not exposed through the agent-facing campaign_update tool. */
-export const campaignSettingsInputSchema = z.object({
-  campaign: z.string().trim().min(1).optional(),
-  autoImagesEnabled: z.boolean(),
+export const campaignSettingsFieldsSchema = z.object({
+  autoImagesEnabled: z.boolean().optional(),
+  allowAnyImageHost: z.boolean().optional(),
 });
+
+function hasCampaignSetting(value: {
+  autoImagesEnabled?: boolean;
+  allowAnyImageHost?: boolean;
+}): boolean {
+  return value.autoImagesEnabled !== undefined || value.allowAnyImageHost !== undefined;
+}
+
+const CAMPAIGN_SETTING_REQUIRED = { message: "Provide at least one campaign setting." };
+
+/** User-only campaign settings. Not exposed through the agent-facing campaign_update tool. */
+export const campaignSettingsUpdateSchema = campaignSettingsFieldsSchema.refine(
+  hasCampaignSetting,
+  CAMPAIGN_SETTING_REQUIRED,
+);
+
+export const campaignSettingsInputSchema = campaignSettingsFieldsSchema
+  .extend({
+    campaign: z.string().trim().min(1).optional(),
+  })
+  .refine(hasCampaignSetting, CAMPAIGN_SETTING_REQUIRED);
 
 export const worldTimeSetInputSchema = z.object({
   campaign: z.string().trim().min(1).optional(),
@@ -56,6 +76,7 @@ export const campaignSummarySchema = z.object({
   worldDateLabel: z.string().nullable(),
   worldTimeOfDay: z.string().nullable(),
   autoImagesEnabled: z.boolean(),
+  allowAnyImageHost: z.boolean(),
   lastPlayedAt: z.string().nullable(),
   updatedAt: z.string(),
 });
@@ -67,6 +88,8 @@ export const campaignShellSchema = campaignSummarySchema.extend({
 
 export type CampaignCreateInput = z.input<typeof campaignCreateInputSchema>;
 export type CampaignUpdateInput = z.input<typeof campaignUpdateInputSchema>;
+export type CampaignSettingsInput = z.input<typeof campaignSettingsInputSchema>;
+export type CampaignSettingsUpdateInput = z.input<typeof campaignSettingsUpdateSchema>;
 export type WorldTimeSetInput = z.input<typeof worldTimeSetInputSchema>;
 export type CampaignSummary = z.output<typeof campaignSummarySchema>;
 export type CampaignShell = z.output<typeof campaignShellSchema>;

@@ -270,7 +270,11 @@ async function fetchBuffer(
 export interface ImageDownloadOptions {
   /** Total wall-clock budget for DNS, redirects and body transfer. */
   totalTimeoutMs?: number;
-  /** Exact hostnames (or `*.example.com`) allowed for this fetch and redirects. */
+  /**
+   * Exact hostnames (or `*.example.com`) allowed for this fetch and redirects.
+   * Undefined skips the hostname allowlist (only for an explicit campaign
+   * opt-out); the public-HTTPS, credential and private-address guards still apply.
+   */
   allowedHosts?: string[];
 }
 

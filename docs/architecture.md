@@ -131,8 +131,10 @@ Key choices:
    inside `ROLEPLAY_IMPORT_DIR`; the UI uploads multipart.
 2. Downloader enforces HTTPS, public DNS/IPs, redirect limits, timeouts and a
    20 MB cap. Agent-origin remote URLs must match
-   `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies remote fetches); page Open Graph
-   extraction is a bounded linear tag scan, never a whole-document regex.
+   `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default (empty denies remote fetches) unless
+   the campaign has `allowAnyImageHost` enabled; private, loopback and link-local
+   addresses stay blocked. Page Open Graph extraction is a bounded linear tag
+   scan, never a whole-document regex.
 3. `sharp` decodes with pixel limits, strips metadata, auto-rotates and creates
    WebP variants:
    - portraits: full / 600×800 card / 240×320 thumb;

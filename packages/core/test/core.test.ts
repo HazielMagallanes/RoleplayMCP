@@ -45,6 +45,7 @@ import {
   setWorldSection,
   setWorldTime,
   updateCampaign,
+  updateCampaignSettings,
   updateCharacter,
   updateItem,
   updateSkill,
@@ -1434,6 +1435,56 @@ describe("media hardening", () => {
       },
     );
     expect(attached.variants.card).toContain("/media/");
+  }, 60_000);
+
+  it("allows a per-campaign image host opt-out without weakening the private-address guard", async () => {
+    const db = testDb.handle.db;
+    const campaign = await campaignFixture();
+    await createCharacter(db, { campaign: campaign.id, name: "Allowlist NPC", role: "npc" });
+    const store = new LocalMediaStore(mediaDir);
+    expect(campaign.allowAnyImageHost).toBe(false);
+
+    await expect(
+      attachImage(
+        db,
+        { mediaStore: store, importDir: mediaDir, imageAllowedHosts: [] },
+        {
+          campaign: campaign.id,
+          entityType: "character",
+          entity: "Allowlist NPC",
+          imageUrl: "https://example.com/x.png",
+        },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const updated = await updateCampaignSettings(db, {
+      campaign: campaign.id,
+      allowAnyImageHost: true,
+    });
+    expect(updated.allowAnyImageHost).toBe(true);
+    expect(updated.autoImagesEnabled).toBe(true);
+
+    // The hostname allowlist is bypassed, but the download guard still rejects
+    // private targets before any DNS or HTTP request.
+    const privateAttempt = attachImage(
+      db,
+      { mediaStore: store, importDir: mediaDir, imageAllowedHosts: [] },
+      {
+        campaign: campaign.id,
+        entityType: "character",
+        entity: "Allowlist NPC",
+        imageUrl: "https://127.0.0.1/x.png",
+      },
+    );
+    await expect(privateAttempt).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(privateAttempt).rejects.toThrow(/private address/i);
+
+    const partial = await updateCampaignSettings(db, {
+      campaign: campaign.id,
+      autoImagesEnabled: false,
+    });
+    expect(partial.autoImagesEnabled).toBe(false);
+    expect(partial.allowAnyImageHost).toBe(true);
   }, 60_000);
 
   it("keeps the PC image guard sticky across role changes and only the user path bypasses it", async () => {

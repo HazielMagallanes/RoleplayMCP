@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   campaignDetailSchema,
+  campaignSettingsFieldsSchema,
   imageEntityTypeSchema,
   paletteSchema,
   referenceSchema,
@@ -15,7 +16,7 @@ import { apiError, json } from "../http/errors.js";
 import type { App, WebAppOptions } from "../types.js";
 
 export function registerWriteRoutes(app: App, options: WebAppOptions): void {
-  const { db, config, mediaStore } = options;
+  const { db, config, mediaStore, logger } = options;
 
   const themeRoute = createRoute({
     method: "patch",
@@ -49,7 +50,7 @@ export function registerWriteRoutes(app: App, options: WebAppOptions): void {
       body: {
         content: {
           "application/json": {
-            schema: z.object({ autoImagesEnabled: z.boolean() }),
+            schema: campaignSettingsFieldsSchema,
           },
         },
       },
@@ -61,11 +62,13 @@ export function registerWriteRoutes(app: App, options: WebAppOptions): void {
   app.openapi(settingsRoute, async (c) => {
     const { campaign } = c.req.valid("param");
     const body = c.req.valid("json");
-    const updated = await updateCampaignSettings(
-      db,
-      { campaign, autoImagesEnabled: body.autoImagesEnabled },
-      config.defaultCampaign,
-    );
+    const updated = await updateCampaignSettings(db, { campaign, ...body }, config.defaultCampaign);
+    if (body.allowAnyImageHost === true) {
+      logger.warn(
+        { campaign, setting: "allowAnyImageHost" },
+        "image host allowlist disabled for campaign",
+      );
+    }
     return c.json({ campaign: updated }, 200);
   });
 

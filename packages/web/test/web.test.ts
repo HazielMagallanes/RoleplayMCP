@@ -314,9 +314,41 @@ describe("web API", () => {
     });
     expect(settings.status).toBe(200);
     const updated = (await settings.json()) as {
-      campaign: { autoImagesEnabled: boolean };
+      campaign: { autoImagesEnabled: boolean; allowAnyImageHost: boolean };
     };
     expect(updated.campaign.autoImagesEnabled).toBe(false);
+    expect(updated.campaign.allowAnyImageHost).toBe(false);
+
+    const bypass = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ allowAnyImageHost: true }),
+    });
+    expect(bypass.status).toBe(200);
+    const bypassed = (await bypass.json()) as {
+      campaign: { autoImagesEnabled: boolean; allowAnyImageHost: boolean };
+    };
+    expect(bypassed.campaign.allowAnyImageHost).toBe(true);
+    expect(bypassed.campaign.autoImagesEnabled).toBe(false);
+
+    const empty = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(empty.status).toBe(400);
+
+    const reenabled = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ autoImagesEnabled: true }),
+    });
+    expect(reenabled.status).toBe(200);
+    const reenabledBody = (await reenabled.json()) as {
+      campaign: { autoImagesEnabled: boolean; allowAnyImageHost: boolean };
+    };
+    expect(reenabledBody.campaign.autoImagesEnabled).toBe(true);
+    expect(reenabledBody.campaign.allowAnyImageHost).toBe(true);
   });
 
   it("enforces Host validation and token protection for reads and media", async () => {

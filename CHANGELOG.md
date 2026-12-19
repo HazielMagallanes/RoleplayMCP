@@ -21,6 +21,9 @@ and this project adheres to
 - Separate `stats_set` and `stats_adjust` input contracts.
 - `truncated` metadata on overview, campaign context, world and inventory reads.
 - Image attribution (credit/source) for item and skill cards.
+- Per-campaign `allowAnyImageHost` user setting (default off) lets the user
+  disable the image host allowlist with a confirmation and persistent warning;
+  private, loopback and link-local addresses remain blocked.
 - Explicit `ROLEPLAY_ALLOW_INSECURE_WILDCARD` opt-in for unauthenticated
   wildcard binds.
 - Indexes for media references and incoming faction relations.
@@ -78,13 +81,19 @@ and this project adheres to
 - Trusted-proxy rate-limit identity uses the address appended by the proxy
   (`ROLEPLAY_TRUST_PROXY_HOPS`, default 1) rather than the leftmost
   client-supplied `X-Forwarded-For` entry.
-- Agent remote images require `ROLEPLAY_IMAGE_ALLOWED_HOSTS`; empty denies remote
-  fetches. The OpenCode Roleplay agent asks before `image_attach`/`image_remove`.
-- `autoImagesEnabled` moved to a user-only settings service; `campaign_update`
-  cannot change it. Characters gain a sticky `agent_images_blocked` guard so an
-  agent cannot attach/remove a PC portrait after a role change.
+- Agent remote images require `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default; empty
+  denies remote fetches unless the campaign's user-only `allowAnyImageHost`
+  setting is enabled. The OpenCode Roleplay agent asks before
+  `image_attach`/`image_remove`.
+- `autoImagesEnabled` and `allowAnyImageHost` are user-only settings;
+  `campaign_update` cannot change either. Characters gain a sticky
+  `agent_images_blocked` guard so an agent cannot attach/remove a PC portrait
+  after a role change.
 - `/api/docs` serves a pinned local Scalar bundle with a per-response nonce; the
   CDN and script `'unsafe-inline'` were removed from its CSP.
+- `PATCH /api/campaigns/:campaign/settings` accepts partial image-setting
+  updates; the agent-facing `campaign_update` still cannot change either image
+  policy gate.
 
 ### Fixed
 
