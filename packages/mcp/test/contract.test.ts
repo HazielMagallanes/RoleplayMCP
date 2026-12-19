@@ -138,6 +138,53 @@ describe("MCP published surface contract", () => {
     }
   });
 
+  it("renders every prompt with required arguments and omits absent optional sections", async () => {
+    const { client, server } = await connect();
+    const promptText = async (name: string, args: Record<string, string>) => {
+      const result = await client.getPrompt({ name, arguments: args });
+      return result.messages
+        .map((message) => (message.content.type === "text" ? message.content.text : ""))
+        .join("\n");
+    };
+    try {
+      const plainCampaign = await promptText("new_campaign", {});
+      const premisedCampaign = await promptText("new_campaign", {
+        premise: "A drowned kingdom.",
+      });
+      expect(plainCampaign).not.toContain("Starting idea:");
+      expect(premisedCampaign).toContain("Starting idea: A drowned kingdom.");
+
+      const generalStart = await promptText("start_session", {});
+      const scopedStart = await promptText("start_session", { campaign: "Crown" });
+      expect(generalStart).toContain("Start or resume the roleplay session.");
+      expect(scopedStart).toContain('for campaign "Crown"');
+
+      const generalEnd = await promptText("end_session", {});
+      const scopedEnd = await promptText("end_session", { campaign: "Crown" });
+      expect(generalEnd).toContain("Wrap up this roleplay session.");
+      expect(scopedEnd).toContain('for campaign "Crown"');
+
+      const unnamedImport = await promptText("import_from_transcript", {
+        transcriptPath: "/imports/chat.txt",
+      });
+      const namedImport = await promptText("import_from_transcript", {
+        transcriptPath: "/imports/chat.txt",
+        campaignName: "Imported Crown",
+      });
+      expect(unnamedImport).toContain("/imports/chat.txt");
+      expect(unnamedImport).not.toContain("The new campaign should be named");
+      expect(namedImport).toContain('The new campaign should be named "Imported Crown".');
+
+      await expect(
+        client.getPrompt({ name: "import_from_transcript", arguments: {} }),
+      ).rejects.toThrow();
+      expect((await client.listPrompts()).prompts).toHaveLength(4);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("keeps the server usable after rejecting invalid tool input", async () => {
     const { client, server } = await connect();
     try {

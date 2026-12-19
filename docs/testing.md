@@ -100,6 +100,7 @@ Meaningful coverage means all of the following, not one global percentage:
 | MCP docs match registered tools/prompts, advertised schemas and invalid-input recovery            | `packages/mcp/test/contract.test.ts`                              |
 | Remote images enforce HTTPS, host allowlists, public DNS pinning, redirect and size caps          | `packages/core/test/media-download-boundaries.test.ts`            |
 | MCP domain tools update, list and return schema-valid campaign/catalog/faction results            | `packages/mcp/test/tool-workflows.test.ts`                        |
+| MCP prompts render required/optional arguments and reject missing required input                  | `packages/mcp/test/contract.test.ts`                              |
 | Database outages return generic errors and hardening headers persist on errors                    | `tests/reliability`, `tests/security/security-headers.test.ts`    |
 | Large campaign reads stay bounded and paginate without gaps                                       | `tests/performance/payload-budgets.test.ts`                       |
 | Context and overview read models preview prose, honor section toggles and report truncation       | `packages/core/test/read-models.test.ts`                          |
