@@ -15,7 +15,8 @@ and this project adheres to
   failures, database-outage reliability, security headers, payload budgets and
   temporary behavior characterization; see `docs/testing.md` and ADR 0026.
 - Component accessibility tests for token entry focus, labelling and error
-  announcements.
+  announcements; app-shell session lifecycle, theme-editor and API-client tests;
+  UUID-valid UI fixtures checked against shared runtime contracts.
 - MCP surface contract tests for tool/prompt documentation parity, advertised
   schemas, structured results and recovery after invalid input, plus UI API
   consumer contract tests against live server responses.

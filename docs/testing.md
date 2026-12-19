@@ -103,6 +103,9 @@ Meaningful coverage means all of the following, not one global percentage:
 | Large campaign reads stay bounded and paginate without gaps                              | `tests/performance/payload-budgets.test.ts`                       |
 | Legacy middleware precedence is preserved during extraction                              | `tests/characterization/http-error-precedence.test.ts`            |
 | Token entry exposes its label, initial focus and error announcement                      | `packages/ui/test/a11y/token-gate.test.tsx`                       |
+| App shell handles loading, locked, discovery failure and expired session events          | `packages/ui/test/app.test.tsx`                                   |
+| Theme editor validates contrast and saves presets, fonts and textures                    | `packages/ui/test/settings.test.tsx`                              |
+| UI test fixtures satisfy the runtime contracts used by the API client                    | `packages/ui/test/fixtures.contract.test.ts`                      |
 | Composed pages have no serious axe violations                                            | `packages/ui/e2e/smoke.spec.ts`                                   |
 
 ## Adding a test

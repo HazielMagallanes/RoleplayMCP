@@ -59,7 +59,12 @@ beforeEach(() => {
   vi.mocked(api.listCampaigns).mockResolvedValue({
     campaigns: [
       campaignSummary,
-      { ...campaignSummary, id: "campaign-2", slug: "second", name: "Second Crown" },
+      {
+        ...campaignSummary,
+        id: "00000000-0000-4000-8000-000000000010",
+        slug: "second",
+        name: "Second Crown",
+      },
     ],
   });
   vi.mocked(api.getCampaignOverview).mockResolvedValue(campaignOverview);
@@ -113,7 +118,7 @@ describe("campaign pages", () => {
     detailRoute(
       <CharacterDetailPage />,
       "/c/:campaign/characters/:character",
-      "/c/demo/characters/character-1",
+      "/c/demo/characters/00000000-0000-4000-8000-000000000002",
     );
     expect(await screen.findByRole("heading", { level: 1, name: "Kael" })).toBeInTheDocument();
     expect(await screen.findByRole("progressbar", { name: "Health" })).toBeInTheDocument();
@@ -132,7 +137,7 @@ describe("campaign pages", () => {
     detailRoute(
       <FactionDetailPage />,
       "/c/:campaign/factions/:faction",
-      "/c/demo/factions/faction-1",
+      "/c/demo/factions/00000000-0000-4000-8000-000000000008",
     );
     expect(
       await screen.findByRole("heading", { level: 1, name: "Harbor Guild" }),

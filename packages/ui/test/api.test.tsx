@@ -11,8 +11,12 @@ import {
   listFactions,
   listItems,
   listSkills,
+  removeImage,
+  updateSettings,
+  updateTheme,
 } from "../src/lib/api";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import { campaignDetail } from "./fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,6 +71,68 @@ describe("API client", () => {
       vi.fn(async () => jsonResponse({ tokenRequired: true })),
     );
     await expect(getSession()).rejects.toThrow();
+  });
+
+  it("serializes JSON mutations and image deletion requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.endsWith("/images/character/Mira%20Voss")) return jsonResponse({ ok: true });
+      return jsonResponse({ campaign: campaignDetail });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await updateSettings("demo", { autoImagesEnabled: false });
+    await updateTheme("demo", { preset: "ember" });
+    await removeImage({ campaign: "demo", entityType: "character", entity: "Mira Voss" });
+
+    const settingsInit = fetchMock.mock.calls[0]?.[1];
+    expect(settingsInit?.method).toBe("PATCH");
+    expect(settingsInit?.body).toBe(JSON.stringify({ autoImagesEnabled: false }));
+    expect(settingsInit?.headers).toMatchObject({ "content-type": "application/json" });
+
+    const themeInit = fetchMock.mock.calls[1]?.[1];
+    expect(themeInit?.body).toBe(JSON.stringify({ theme: { preset: "ember" } }));
+
+    const removeInit = fetchMock.mock.calls[2]?.[1];
+    expect(requestUrl(fetchMock.mock.calls[2]![0])).toBe(
+      "/api/campaigns/demo/images/character/Mira%20Voss",
+    );
+    expect(removeInit?.method).toBe("DELETE");
+  });
+
+  it("dispatches an unauthorized event for expired sessions, but not for session login failures", async () => {
+    const listener = vi.fn();
+    window.addEventListener("roleplay:unauthorized", listener);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          jsonResponse({ error: { code: "UNAUTHORIZED", message: "Expired." } }, 401),
+        ),
+      );
+      await expect(listCharacters("demo")).rejects.toMatchObject({
+        status: 401,
+        code: "UNAUTHORIZED",
+      });
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      await expect(createSession("wrong")).rejects.toMatchObject({ status: 401 });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("roleplay:unauthorized", listener);
+    }
+  });
+
+  it("keeps a generic error when an error response is not JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("gateway failed", { status: 502 })),
+    );
+    await expect(listSkills("demo")).rejects.toMatchObject({
+      status: 502,
+      code: "HTTP_ERROR",
+      message: "Request failed with HTTP 502.",
+    });
   });
 });
 

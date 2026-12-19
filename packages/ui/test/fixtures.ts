@@ -23,7 +23,7 @@ const imageAttribution = {
 };
 
 export const campaignSummary: CampaignSummary = {
-  id: "campaign-1",
+  id: "00000000-0000-4000-8000-000000000001",
   slug: "demo",
   name: "Demo Crown",
   system: "D&D",
@@ -52,7 +52,7 @@ export const campaignShell: CampaignShell = {
 };
 
 export const characterSummary: CharacterSummary = {
-  id: "character-1",
+  id: "00000000-0000-4000-8000-000000000002",
   campaignId: campaignSummary.id,
   name: "Kael",
   role: "pc",
@@ -61,7 +61,7 @@ export const characterSummary: CharacterSummary = {
   aliases: ["The Quiet"],
   tags: ["oathbreaker"],
   importance: 5,
-  imageUrl: "/media/character-1/card",
+  imageUrl: "/media/00000000-0000-4000-8000-000000000002/card",
   placeholder: "none",
   relationship: null,
   updatedAt,
@@ -69,7 +69,7 @@ export const characterSummary: CharacterSummary = {
 
 export const npcSummary: CharacterSummary = {
   ...characterSummary,
-  id: "character-2",
+  id: "00000000-0000-4000-8000-000000000003",
   name: "Mira Voss",
   role: "npc",
   summary: "A smuggler captain.",
@@ -82,7 +82,7 @@ export const npcSummary: CharacterSummary = {
 };
 
 export const worldSection: WorldSection = {
-  id: "section-1",
+  id: "00000000-0000-4000-8000-000000000004",
   key: "current-situation",
   title: "Current situation",
   icon: "🌫️",
@@ -92,7 +92,7 @@ export const worldSection: WorldSection = {
 };
 
 export const event: EventRecord = {
-  id: "event-1",
+  id: "00000000-0000-4000-8000-000000000005",
   kind: "scene",
   title: "A favor at the docks",
   summary: "Kael bailed Mira out of a customs hold.",
@@ -109,7 +109,7 @@ export const event: EventRecord = {
 };
 
 export const item: ItemView = {
-  id: "item-1",
+  id: "00000000-0000-4000-8000-000000000006",
   name: "Guild token",
   icon: "🪙",
   type: "trinket",
@@ -126,7 +126,7 @@ export const item: ItemView = {
 };
 
 export const skill: SkillView = {
-  id: "skill-1",
+  id: "00000000-0000-4000-8000-000000000007",
   name: "Shadowstep",
   icon: "🌒",
   category: "Stealth",
@@ -140,7 +140,7 @@ export const skill: SkillView = {
 };
 
 export const factionSummary: FactionSummary = {
-  id: "faction-1",
+  id: "00000000-0000-4000-8000-000000000008",
   name: "Harbor Guild",
   status: "active",
   influence: 62,
@@ -210,7 +210,7 @@ export const characterDetail: CharacterDetail = {
   ],
   relationships: [
     {
-      id: "relationship-1",
+      id: "00000000-0000-4000-8000-00000000000a",
       fromCharacterId: characterSummary.id,
       fromName: "Kael",
       toCharacterId: npcSummary.id,
@@ -251,10 +251,10 @@ export const factionDetail: FactionDetail = {
   ],
   relations: [
     {
-      id: "relation-1",
+      id: "00000000-0000-4000-8000-00000000000b",
       fromFactionId: factionSummary.id,
       fromName: factionSummary.name,
-      toFactionId: "faction-2",
+      toFactionId: "00000000-0000-4000-8000-000000000009",
       toName: "The Inquisition",
       kind: "rival",
       affinity: -40,
