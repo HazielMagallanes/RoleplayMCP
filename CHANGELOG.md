@@ -24,6 +24,8 @@ and this project adheres to
   addresses, DNS pinning, allowlist wildcards, redirect revalidation, content
   type and size limits; MCP workflow tests for campaign, character, event,
   skill, item, inventory and faction tools.
+- Core resolver tests for id/name/alias lookup, ambiguity candidates, defaults
+  and campaign isolation, plus context/overview preview and truncation tests.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
