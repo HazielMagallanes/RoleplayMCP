@@ -168,6 +168,15 @@ variables. All labels go through i18next (EN/ES); campaign content is not
 translated. The theme editor and MCP `campaign_set_theme` share the same contrast
 rules.
 
+## Testing
+
+Fast unit, component and domain tests live with their package. Cross-cutting
+risk suites live under the repository `tests/` directory and use public package
+exports, HTTP, SQL and the filesystem. A shared PostgreSQL template and
+worker-scoped databases let those suites run in parallel. Suite ownership,
+isolation rules and the critical-behavior map are in
+[`docs/testing.md`](testing.md).
+
 ## OpenAPI
 
 `roleplay-web` uses `@hono/zod-openapi`; the spec is served at

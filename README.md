@@ -142,7 +142,8 @@ server cannot observe the chat by itself. Switch to **Build** for coding work.
 | `pnpm seed:demo`               | Seed the demo campaign if the demo slug is not present             |
 | `pnpm media:prune`             | Remove old unreferenced media rows/files                           |
 | `pnpm opencode:install`        | Dry-run the Roleplay agent installer; add `--apply` to write       |
-| `pnpm test`                    | Workspace suites plus the OpenCode installer tests                 |
+| `pnpm test`                    | Package tests, root risk suites and OpenCode installer tests       |
+| `pnpm test:suites`             | Contract, integrity, reliability and budget suites (see testing)   |
 | `pnpm test:e2e`                | Playwright smoke tests (needs the demo campaign and a running API) |
 | `pnpm lint` / `pnpm typecheck` | Quality gates                                                      |
 | `pnpm check`                   | format + lint + typecheck + test + build                           |

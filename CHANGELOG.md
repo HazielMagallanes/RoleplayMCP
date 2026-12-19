@@ -10,6 +10,12 @@ and this project adheres to
 
 ### Added
 
+- Root risk-test suites and a shared, worker-isolated PostgreSQL harness for
+  HTTP/OpenAPI contracts, direct-SQL campaign integrity, concurrent auth
+  failures, database-outage reliability, security headers, payload budgets and
+  temporary behavior characterization; see `docs/testing.md` and ADR 0026.
+- Component accessibility tests for token entry focus, labelling and error
+  announcements.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
@@ -42,6 +48,8 @@ and this project adheres to
 
 ### Changed
 
+- The OpenAPI document now lists the origin-rejection and rate-limit responses
+  for `DELETE /api/session`, matching the global middleware.
 - Concurrent turn and domain deltas are serialized per campaign; malformed
   pagination cursors return `400` instead of silently restarting at page one.
 - Image downloads now have a total wall-clock deadline covering DNS, redirects

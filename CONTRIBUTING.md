@@ -60,10 +60,14 @@ pnpm --filter @roleplay/web test
 pnpm --filter @roleplay/ui test
 pnpm test:installer
 pnpm --filter roleplay-enforcer test
+pnpm test:suites                    # all root risk and contract suites
+pnpm test:suites tests/security     # one root suite folder
 ```
 
-Core, MCP and web tests use Testcontainers; Docker must be running. The e2e suite
-needs the demo campaign and a running API.
+Core, MCP, web and root suite tests use Testcontainers; Docker must be running.
+The root suites share one PostgreSQL container and isolate data per worker; see
+[`docs/testing.md`](docs/testing.md) for suite ownership and harness rules. The
+e2e suite needs the demo campaign and a running API.
 
 ## Architecture and conventions
 

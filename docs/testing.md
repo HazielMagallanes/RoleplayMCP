@@ -1,0 +1,111 @@
+# Testing architecture
+
+Tests are organized by the risk they prove, not by which tool happens to run
+them. Every behavior has one primary suite; a higher-level suite repeats it only
+when it proves something a cheaper suite cannot, such as a real browser state or
+a cross-process boundary.
+
+## Rings and ownership
+
+- **Package-local tests** under `packages/*/test` are fast, white-box tests and
+  existing domain integration tests. They may import package internals.
+- **Root suites** under `tests/` cover cross-cutting risks through package
+  public exports, HTTP, SQL and the filesystem. They must not import package
+  source files directly.
+- **Browser suites** under `packages/ui/e2e` use Playwright against the built UI
+  and running web API.
+
+| Suite                                 | Location                                                      | Owns                                                                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit and contracts                    | `packages/contracts/test`, `packages/*/test`                  | Schema edge cases, pure calculations, pagination, theme and URL/IP policy.                                                                                                                                 |
+| Component and component accessibility | `packages/ui/test`, `packages/ui/test/a11y`                   | Labels, roles, focus, keyboard operation and interaction states in jsdom.                                                                                                                                  |
+| Integration                           | `packages/core/test`, `packages/web/test`                     | Services, real PostgreSQL, Drizzle transactions, the Hono app, media processing and existing route behavior.                                                                                               |
+| API contract                          | `tests/contract/http`                                         | OpenAPI operation parity with implemented routes, error envelope shape, documented auth/origin/rate-limit outcomes and response-schema conformance.                                                        |
+| Data integrity                        | `tests/data-integrity`                                        | Direct SQL writes that bypass services, campaign-scope triggers, cascades and database-enforced invariants.                                                                                                |
+| Concurrency                           | `packages/core/test/concurrency.test.ts`, `tests/concurrency` | Overlapping database operations on separate connections (serialized campaign writes, deltas, locks and merge outcomes) and simultaneous HTTP authentication bursts.                                        |
+| Reliability                           | `tests/reliability`                                           | Behavior under dependency failure and recovery, including database outage at the HTTP boundary.                                                                                                            |
+| Security                              | `tests/security`, policy unit tests, `packages/web/test`      | Authentication, origin and host checks, rate limits, SSRF, upload limits, headers and log redaction. Browser regression checks cover error and success responses alike.                                    |
+| Performance                           | `tests/performance`                                           | Deterministic response-size and pagination budgets on realistically large campaigns. Latency and load measurements are not hard pull-request gates.                                                        |
+| Characterization                      | `tests/characterization`                                      | Transitional records of observable legacy behavior before a refactor. Each file names its owner and is promoted to a named requirement or removed after the refactor.                                      |
+| End-to-end and browser accessibility  | `packages/ui/e2e`                                             | Critical human journeys and axe checks in a real browser against built assets. Serious and critical violations block; manual keyboard, zoom and screen-reader checks remain required for WCAG conformance. |
+
+`tests/support` is harness code, not a suite. It owns the migrated PostgreSQL
+template, worker database isolation, campaign builders, the real Hono app
+factory and the OpenAPI response validator.
+
+## Root-suite isolation
+
+`pnpm test:suites` starts one pinned PostgreSQL container, applies migrations
+once to a template database and provides the admin connection to workers through
+Vitest's provided context. Each fork creates its own database from that
+template. Files therefore run in parallel without truncating each other's data.
+`SuiteDatabase.reset()` discovers every public table instead of maintaining a
+hand-written truncation list.
+
+- Use `openSuiteDatabase()` in `beforeAll` and call `suite.reset()` in
+  `beforeEach`. Tests that overlap transactions use `openSecondConnection()`.
+- Use `createSuiteApp()` for HTTP tests so the real Hono app, security
+  middleware, error envelope and isolated media directory are exercised. Normal
+  tests use `app.request()`; only browser and load suites bind a port.
+- Build data through public services and small local fixtures. Do not depend on
+  the demo seed or on rows left by another test.
+- Inject synthetic resolvers, network peers, clocks or failing adapters at
+  process edges. Never replace the database or core services in integration,
+  integrity, security, concurrency or reliability tests.
+- Concurrency tests assert final invariants and allowed outcomes, not sleep
+  durations or lock internals.
+
+Select a folder with
+`pnpm test:suites tests/security` (or any other suite path). Use
+`pnpm --filter @roleplay/core test`, `pnpm --filter @roleplay/web test`,
+`pnpm --filter @roleplay/ui test` and the other existing package commands for
+targeted package runs.
+
+## Coverage
+
+Coverage is collected by package Vitest suites with V8 and enforced by each
+package's `vitest.config.ts`. Root risk suites do not contribute to those totals;
+they protect behavior that line coverage cannot express. E2E coverage is never
+merged into source coverage.
+
+Thresholds are floors that may only rise. When adding tests, raise the affected
+package threshold in the same change. Prefer testing branches to excluding
+files. Exclusions are reserved for generated code, schema declarations and thin
+entry points exercised by a process test; they need a reason in review.
+
+Meaningful coverage means all of the following, not one global percentage:
+
+1. Critical invariants in this document have an owning test.
+2. New or changed behavior has branch-level tests for its meaningful outcomes.
+3. Assertions fail when behavior changes; response-schema conformance and
+   mutation checks are preferred over snapshots or execution-only tests.
+4. Integrity, concurrency, reliability, security, accessibility and performance
+   risks are covered by the specialized suites above.
+5. Exceptions and characterization tests carry an owner and do not become
+   permanent parallel copies of requirements.
+
+## Current critical-behavior map
+
+| Behavior                                                                        | Primary evidence                                                  |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Campaign-owned join rows cannot cross campaigns, including on update            | `tests/data-integrity/cross-campaign.test.ts`, core service tests |
+| Deleting a campaign removes every owned row                                     | `tests/data-integrity/cross-campaign.test.ts`                     |
+| Concurrent turn deltas and direct adjustments neither lose updates nor conflict | `packages/core/test/concurrency.test.ts`                          |
+| A simultaneous failed-token burst cannot exceed the shared budget               | `tests/concurrency/auth-failure-burst.test.ts`                    |
+| Published JSON/media operations match the running app                           | `tests/contract/http/openapi.test.ts`                             |
+| Documented success and error responses match actual bodies                      | `tests/contract/http/openapi.test.ts`                             |
+| Protected operations document auth, origin and throttling outcomes              | `tests/contract/http/openapi.test.ts`                             |
+| Database outages return generic errors and hardening headers persist on errors  | `tests/reliability`, `tests/security/security-headers.test.ts`    |
+| Large campaign reads stay bounded and paginate without gaps                     | `tests/performance/payload-budgets.test.ts`                       |
+| Legacy middleware precedence is preserved during extraction                     | `tests/characterization/http-error-precedence.test.ts`            |
+| Token entry exposes its label, initial focus and error announcement             | `packages/ui/test/a11y/token-gate.test.tsx`                       |
+| Composed pages have no serious axe violations                                   | `packages/ui/e2e/smoke.spec.ts`                                   |
+
+## Adding a test
+
+1. Name the invariant, contract or user outcome being protected.
+2. Put it in the cheapest suite that crosses the required real boundary.
+3. Use the shared harness rather than creating another container or manual
+   table-truncation helper.
+4. Keep characterization temporary and label its owner.
+5. Run the targeted suite, type checking and lint before the full check.

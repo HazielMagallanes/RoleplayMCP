@@ -21,7 +21,8 @@
       "@roleplay/contracts": ["./packages/contracts/src/index.ts"],
       "@roleplay/core": ["./packages/core/src/index.ts"],
       "@roleplay/mcp": ["./packages/mcp/src/server.ts"],
-      "@roleplay/web": ["./packages/web/src/index.ts"]
+      "@roleplay/web": ["./packages/web/src/index.ts"],
+      "@roleplay/web/app": ["./packages/web/src/app.ts"]
     },
     "types": ["node"]
   },

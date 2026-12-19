@@ -65,7 +65,11 @@ export function registerOpenApi(app: App): void {
       path: "/api/session",
       tags: ["system"],
       security: [],
-      responses: { 200: json(z.object({ ok: z.literal(true) }), "Session cleared") },
+      responses: {
+        200: json(z.object({ ok: z.literal(true) }), "Session cleared"),
+        403: errorJson("Cross-origin request"),
+        429: errorJson("Rate limited"),
+      },
     }),
   );
   app.openAPIRegistry.registerPath(
