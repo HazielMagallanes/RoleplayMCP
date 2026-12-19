@@ -43,6 +43,12 @@ describe("image download bounds", () => {
     expect(requestMock).not.toHaveBeenCalled();
   });
 
+  it("still rejects private targets when no host allowlist is supplied", async () => {
+    await expect(downloadImage("https://127.0.0.1/image.webp")).rejects.toThrow(/private/i);
+    expect(lookupMock).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
   it("bounds DNS resolution by the same deadline", async () => {
     vi.useFakeTimers();
     lookupMock.mockImplementation(() => new Promise(() => undefined));

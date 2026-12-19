@@ -77,7 +77,7 @@ describe("roleplay MCP", () => {
     await server.close();
   });
 
-  it("does not let the agent rewrite the user's auto-art setting", async () => {
+  it("does not let the agent rewrite the user's image settings", async () => {
     const { client, server } = await connect();
     const created = await client.callTool({
       name: "campaign_create",
@@ -86,10 +86,14 @@ describe("roleplay MCP", () => {
     const campaign = created.structuredContent as { id: string };
     const updated = await client.callTool({
       name: "campaign_update",
-      arguments: { campaign: campaign.id, autoImagesEnabled: false },
+      arguments: { campaign: campaign.id, autoImagesEnabled: false, allowAnyImageHost: true },
     });
-    const campaignAfter = updated.structuredContent as { autoImagesEnabled: boolean };
+    const campaignAfter = updated.structuredContent as {
+      autoImagesEnabled: boolean;
+      allowAnyImageHost: boolean;
+    };
     expect(campaignAfter.autoImagesEnabled).toBe(true);
+    expect(campaignAfter.allowAnyImageHost).toBe(false);
     await client.close();
     await server.close();
   });

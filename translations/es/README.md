@@ -31,9 +31,11 @@ inventarios. El agente escribe la historia; RoleplayMCP es el canon.
   cambiar el tema.
 - **Imágenes asistidas por el agente** para PNJ, facciones, objetos y habilidades.
   Las URL/páginas remotas requieren el host en `ROLEPLAY_IMAGE_ALLOWED_HOSTS`
-  (vacío las deniega); las importaciones locales y las subidas del usuario no
-  se ven afectadas. Los personajes jugadores conservan el signo de interrogación
-  hasta que subas un retrato.
+  por defecto; cada campaña puede desactivar esa lista en Configuración con una
+  confirmación y un aviso. Las direcciones privadas, loopback y link-local siguen
+  bloqueadas; las importaciones locales y las subidas del usuario no se ven
+  afectadas. Los personajes jugadores conservan el signo de interrogación hasta
+  que subas un retrato.
 - **Importación desde chatbots** mediante el prompt `import_from_transcript`.
 - **Plugin de persistencia para OpenCode** (opcional) que empuja al agente a
   commitear un turno con cambios sin guardar.

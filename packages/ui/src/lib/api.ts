@@ -262,7 +262,7 @@ export function updateTheme(
 
 export function updateSettings(
   campaign: string,
-  settings: { autoImagesEnabled: boolean },
+  settings: { autoImagesEnabled?: boolean; allowAnyImageHost?: boolean },
 ): Promise<z.output<typeof campaignResponseSchema>> {
   return request(
     `/api/campaigns/${encodeURIComponent(campaign)}/settings`,

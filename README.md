@@ -7,6 +7,8 @@ roleplay campaign: characters met, relationships, shared history, factions, worl
 state, in-world time, stats, skills, items and player inventories. The agent
 writes the story; RoleplayMCP is the canon.
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/hazielmagallanes-roleplaymcp-gvfdtz?v=84f94db2701f5a966b1942744b0dbb72)](https://m8ven.ai/mcp/hazielmagallanes-roleplaymcp-gvfdtz?s=readme)
+
 **English** · [Español](translations/es/README.md)
 
 ![Campaign overview](docs/assets/overview.png)
@@ -27,9 +29,11 @@ writes the story; RoleplayMCP is the canon.
   the campaign theme too.
 - **Agent-assisted images**: NPCs, factions, items and skills can receive art
   through `image_attach`. Remote URL/page fetches require the host in
-  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` (empty denies them); local imports and user
-  uploads are unaffected. PCs keep an interrogation placeholder until the user
-  uploads a portrait in the UI.
+  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default; each campaign can opt out of the
+  allowlist in Settings with a confirmation and warning. Private, loopback and
+  link-local addresses remain blocked; local imports and user uploads are
+  unaffected. PCs keep an interrogation placeholder until the user uploads a
+  portrait in the UI.
 - **Import from chatbots** through the `import_from_transcript` MCP prompt.
 - **OpenCode persistence enforcer** plugin (optional) that nudges the agent to
   commit a dirty roleplay turn.

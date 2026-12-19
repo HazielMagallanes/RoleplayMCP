@@ -25,6 +25,7 @@ export type ResolvedCampaignShell = Pick<
   | "worldDateLabel"
   | "worldTimeOfDay"
   | "autoImagesEnabled"
+  | "allowAnyImageHost"
   | "lastPlayedAt"
   | "updatedAt"
   | "theme"
@@ -111,6 +112,7 @@ export async function resolveCampaignShell(
       worldDateLabel: campaigns.worldDateLabel,
       worldTimeOfDay: campaigns.worldTimeOfDay,
       autoImagesEnabled: campaigns.autoImagesEnabled,
+      allowAnyImageHost: campaigns.allowAnyImageHost,
       lastPlayedAt: campaigns.lastPlayedAt,
       updatedAt: campaigns.updatedAt,
       theme: campaigns.theme,

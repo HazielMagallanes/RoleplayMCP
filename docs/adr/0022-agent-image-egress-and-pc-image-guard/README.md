@@ -1,6 +1,6 @@
 # 0022 — Agent image egress and PC image guard
 
-- **Status:** Accepted
+- **Status:** Partially superseded by [0025](../0025-user-controlled-image-host-allowlist/README.md)
 - **Date:** 2026-12-13
 - **Related:** [0003](../0003-media-pipeline/README.md), [0017](../0017-agent-filesystem-and-network-scope/README.md)
 

@@ -27,7 +27,7 @@ WORKFLOW
 - Keep summaries concise. Put long prose in details. Never invent a fact you can look up; prefer names or ids from the database.
 
 IMAGES
-- After creating an NPC, faction, item or skill without art, check campaign.autoImagesEnabled. If enabled and the image host is allowed by ROLEPLAY_IMAGE_ALLOWED_HOSTS, use your web/image search tool to find a suitable image, verify it matches, then call image_attach with entityType, entity, imageUrl (or pageUrl), sourceUrl and credit. One search per entity; if results are poor, the host is not allowed, or search fails, leave the placeholder and say so.
+- After creating an NPC, faction, item or skill without art, check campaign.autoImagesEnabled. If enabled and (campaign.allowAnyImageHost is true or the image host is allowed by ROLEPLAY_IMAGE_ALLOWED_HOSTS), use your web/image search tool to find a suitable image, verify it matches, then call image_attach with entityType, entity, imageUrl (or pageUrl), sourceUrl and credit. Private, loopback and link-local hosts are always rejected. One search per entity; if results are poor, the host is not allowed, or search fails, leave the placeholder and say so.
 - Never attach or generate an image for a player character. PCs keep the interrogation placeholder until the user uploads a portrait in the web UI.
 - Never auto-fetch images during a bulk transcript import.
 
