@@ -103,6 +103,7 @@ Meaningful coverage means all of the following, not one global percentage:
 | Database outages return generic errors and hardening headers persist on errors              | `tests/reliability`, `tests/security/security-headers.test.ts`    |
 | Large campaign reads stay bounded and paginate without gaps                                 | `tests/performance/payload-budgets.test.ts`                       |
 | Context and overview read models preview prose, honor section toggles and report truncation | `packages/core/test/read-models.test.ts`                          |
+| Timeline recording is retry-safe; filters, cursor paging and previews stay consistent       | `packages/core/test/events.test.ts`                               |
 | Legacy middleware precedence is preserved during extraction                                 | `tests/characterization/http-error-precedence.test.ts`            |
 | Token entry exposes its label, initial focus and error announcement                         | `packages/ui/test/a11y/token-gate.test.tsx`                       |
 | App shell handles loading, locked, discovery failure and expired session events             | `packages/ui/test/app.test.tsx`                                   |

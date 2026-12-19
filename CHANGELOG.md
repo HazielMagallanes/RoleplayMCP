@@ -26,6 +26,8 @@ and this project adheres to
   skill, item, inventory and faction tools.
 - Core resolver tests for id/name/alias lookup, ambiguity candidates, defaults
   and campaign isolation, plus context/overview preview and truncation tests.
+- Timeline tests for retry-safe recording, partial updates, turn/kind/entity
+  filters, cursor paging, prose previews and per-character history.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
