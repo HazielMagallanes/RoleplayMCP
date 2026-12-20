@@ -19,7 +19,7 @@ export default defineConfig({
       reporter: ["text", "lcov"],
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/main.tsx"],
-      thresholds: { statements: 79, branches: 68, functions: 71, lines: 82 },
+      thresholds: { statements: 80, branches: 70, functions: 74, lines: 84 },
     },
   },
 });

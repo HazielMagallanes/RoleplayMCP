@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Route, Routes } from "react-router-dom";
 import "../src/i18n";
@@ -26,6 +26,7 @@ import {
   factionDetail,
   factionSummary,
   item,
+  npcSummary,
   skill,
   worldSection,
 } from "./fixtures";
@@ -181,5 +182,119 @@ describe("campaign pages", () => {
   it("renders the not-found page", () => {
     renderWithProviders(<NotFoundPage />);
     expect(screen.getByRole("heading", { name: "Lost in the dark" })).toBeInTheDocument();
+  });
+});
+
+describe("catalog filters, pagination and states", () => {
+  it("sends character role, status and debounced search filters", async () => {
+    renderWithProviders(<CharactersPage />);
+    expect(await screen.findByRole("heading", { name: "Kael" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "npc" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "missing" } });
+    await waitFor(() =>
+      expect(api.listCharacters).toHaveBeenCalledWith(
+        "demo",
+        expect.objectContaining({ role: "npc", status: "missing", limit: 50 }),
+      ),
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("Search by name or summary…"), {
+      target: { value: "mira" },
+    });
+    await waitFor(
+      () =>
+        expect(api.listCharacters).toHaveBeenCalledWith(
+          "demo",
+          expect.objectContaining({ q: "mira", role: "npc", status: "missing" }),
+        ),
+      { timeout: 1_500 },
+    );
+  });
+
+  it("loads the next character page with the cursor and hides the button on the last page", async () => {
+    vi.mocked(api.listCharacters)
+      .mockResolvedValueOnce({ items: [characterSummary], nextCursor: "next-characters" })
+      .mockResolvedValueOnce({ items: [npcSummary], nextCursor: null });
+    renderWithProviders(<CharactersPage />);
+    expect(await screen.findByRole("heading", { name: "Kael" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("heading", { name: "Mira Voss" })).toBeInTheDocument();
+    expect(api.listCharacters).toHaveBeenLastCalledWith(
+      "demo",
+      expect.objectContaining({ limit: 50, cursor: "next-characters" }),
+    );
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("shows an empty character state and recovers from an error with retry", async () => {
+    vi.mocked(api.listCharacters)
+      .mockRejectedValueOnce(new Error("Characters unavailable."))
+      .mockResolvedValueOnce({ items: [characterSummary], nextCursor: null });
+    renderWithProviders(<CharactersPage />);
+    expect(await screen.findByText("Characters unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Kael" })).toBeInTheDocument();
+
+    vi.mocked(api.listCharacters).mockResolvedValue({ items: [], nextCursor: null });
+    cleanup();
+    renderWithProviders(<CharactersPage />);
+    expect(await screen.findByText("Nothing matches these filters.")).toBeInTheDocument();
+  });
+
+  it("filters and paginates items with type, rarity and search values", async () => {
+    vi.mocked(api.listItems)
+      .mockResolvedValueOnce({
+        items: [item],
+        nextCursor: "next-items",
+      })
+      .mockResolvedValueOnce({
+        items: [{ ...item, id: "00000000-0000-4000-8000-000000000006", name: "Rope" }],
+        nextCursor: null,
+      });
+    renderWithProviders(<ItemsPage />);
+    expect(await screen.findByRole("heading", { name: "Guild token" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("heading", { name: "Rope" })).toBeInTheDocument();
+    expect(api.listItems).toHaveBeenLastCalledWith(
+      "demo",
+      expect.objectContaining({ cursor: "next-items", limit: 50 }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Rarity"), { target: { value: "rare" } });
+    fireEvent.change(screen.getByLabelText("Type"), { target: { value: "weapon" } });
+    await waitFor(
+      () =>
+        expect(api.listItems).toHaveBeenCalledWith(
+          "demo",
+          expect.objectContaining({ rarity: "rare" }),
+        ),
+      { timeout: 1_500 },
+    );
+    await waitFor(
+      () =>
+        expect(api.listItems).toHaveBeenLastCalledWith(
+          "demo",
+          expect.objectContaining({ rarity: "rare", type: "weapon" }),
+        ),
+      { timeout: 1_500 },
+    );
+  });
+
+  it("filters factions and shows an empty state when none match", async () => {
+    vi.mocked(api.listFactions)
+      .mockResolvedValueOnce({ items: [factionSummary], nextCursor: null })
+      .mockResolvedValueOnce({ items: [], nextCursor: null });
+    renderWithProviders(<FactionsPage />);
+    expect(await screen.findByRole("heading", { name: "Harbor Guild" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "hidden" } });
+    await waitFor(() =>
+      expect(api.listFactions).toHaveBeenCalledWith(
+        "demo",
+        expect.objectContaining({ status: "hidden" }),
+      ),
+    );
+    expect(await screen.findByText("No factions recorded yet.")).toBeInTheDocument();
   });
 });

@@ -36,6 +36,8 @@ and this project adheres to
   metadata clearing, partial world-time updates, slug suffixes and list caps.
 - Web route boundary tests for filtered read queries, session rate limiting,
   multipart upload validation and image-deletion entity validation.
+- UI catalogue-page tests for role/status/type/rarity filters, debounced search,
+  cursor-backed “show more”, empty states and retry recovery.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
