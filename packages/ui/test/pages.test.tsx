@@ -376,6 +376,83 @@ describe("catalog filters, pagination and states", () => {
     expect(await screen.findByText("No world sections have been written yet.")).toBeInTheDocument();
   });
 
+  it("redirects a single-campaign codex and covers home empty and error-retry states", async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce({ campaigns: [campaignSummary] });
+    const single = renderWithProviders(
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/c/:campaign" element={<h1>Campaign route</h1>} />
+      </Routes>,
+    );
+    expect(await screen.findByRole("heading", { name: "Campaign route" })).toBeInTheDocument();
+    single.unmount();
+
+    vi.mocked(api.listCampaigns).mockResolvedValueOnce({ campaigns: [] });
+    const empty = renderWithProviders(<HomePage />);
+    expect(await screen.findByText("No campaigns yet")).toBeInTheDocument();
+    empty.unmount();
+
+    vi.mocked(api.listCampaigns)
+      .mockRejectedValueOnce(new Error("Campaigns unavailable."))
+      .mockResolvedValueOnce({
+        campaigns: [
+          campaignSummary,
+          {
+            ...campaignSummary,
+            id: "00000000-0000-4000-8000-000000000011",
+            slug: "second",
+            name: "Second Crown",
+          },
+        ],
+      });
+    renderWithProviders(<HomePage />);
+    expect(await screen.findByText("Campaigns unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Demo Crown" })).toBeInTheDocument();
+  });
+
+  it("recovers overview, character and faction pages from fetch errors", async () => {
+    vi.mocked(api.getCampaignOverview)
+      .mockRejectedValueOnce(new Error("Overview unavailable."))
+      .mockResolvedValueOnce(campaignOverview);
+    const overview = renderWithProviders(<OverviewPage />);
+    expect(await screen.findByText("Overview unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Demo Crown" }),
+    ).toBeInTheDocument();
+    overview.unmount();
+
+    vi.mocked(api.getCharacter)
+      .mockRejectedValueOnce(new Error("Character unavailable."))
+      .mockResolvedValueOnce({ character: characterDetail });
+    const character = renderWithProviders(
+      <Routes>
+        <Route path="/c/:campaign/characters/:character" element={<CharacterDetailPage />} />
+      </Routes>,
+      { route: "/c/demo/characters/00000000-0000-4000-8000-000000000002" },
+    );
+    expect(await screen.findByText("Character unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Kael" })).toBeInTheDocument();
+    character.unmount();
+
+    vi.mocked(api.getFaction)
+      .mockRejectedValueOnce(new Error("Faction unavailable."))
+      .mockResolvedValueOnce({ faction: factionDetail, events: [event] });
+    renderWithProviders(
+      <Routes>
+        <Route path="/c/:campaign/factions/:faction" element={<FactionDetailPage />} />
+      </Routes>,
+      { route: "/c/demo/factions/00000000-0000-4000-8000-000000000008" },
+    );
+    expect(await screen.findByText("Faction unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Harbor Guild" }),
+    ).toBeInTheDocument();
+  });
+
   it("filters factions and shows an empty state when none match", async () => {
     vi.mocked(api.listFactions)
       .mockResolvedValueOnce({ items: [factionSummary], nextCursor: null })

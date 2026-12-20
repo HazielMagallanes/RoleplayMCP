@@ -108,7 +108,7 @@ Meaningful coverage means all of the following, not one global percentage:
 | Turn commits apply all change types atomically, guard relationships and dedupe concurrent retries      | `packages/core/test/turn.test.ts`                                 |
 | Campaign settings update partially, metadata clears safely, world time is partial and lists cap at 200 | `packages/core/test/campaign-settings.test.ts`                    |
 | Web read filters, exhausted session budgets and multipart/delete validation return documented outcomes | `packages/web/test/route-boundaries.test.ts`                      |
-| UI catalogue, timeline, skills and world pages filter, paginate, group and recover from errors/empties | `packages/ui/test/pages.test.tsx`                                 |
+| UI home/catalogue/timeline/skills/world/detail pages filter, paginate, redirect and recover            | `packages/ui/test/pages.test.tsx`                                 |
 | Legacy middleware precedence is preserved during extraction                                            | `tests/characterization/http-error-precedence.test.ts`            |
 | Token entry exposes its label, initial focus and error announcement                                    | `packages/ui/test/a11y/token-gate.test.tsx`                       |
 | App shell handles loading, locked, discovery failure and expired session events                        | `packages/ui/test/app.test.tsx`                                   |
