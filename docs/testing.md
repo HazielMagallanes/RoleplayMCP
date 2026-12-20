@@ -19,7 +19,7 @@ a cross-process boundary.
 | ------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unit and contracts                    | `packages/contracts/test`, `packages/*/test`                                     | Schema edge cases, pure calculations, pagination, theme and URL/IP policy.                                                                                                                                     |
 | Component and component accessibility | `packages/ui/test`, `packages/ui/test/a11y`                                      | Labels, roles, focus, keyboard operation and interaction states in jsdom.                                                                                                                                      |
-| Integration                           | `packages/core/test`, `packages/web/test`                                        | Services, real PostgreSQL, Drizzle transactions, the Hono app, media processing and existing route behavior.                                                                                                   |
+| Integration                           | `tests/integration`, `packages/core/test`, `packages/web/test`                   | Services, real PostgreSQL, Drizzle transactions, the Hono app, media processing and existing route behavior; the former core monolith is split by domain under `tests/integration/core`.                       |
 | API contract                          | `tests/contract/http`, `tests/contract/ui`, `packages/mcp/test/contract.test.ts` | OpenAPI operation parity with implemented routes, error-envelope shape, documented auth/origin/rate-limit outcomes, response-schema conformance; UI client parsing live server output; MCP docs/schema parity. |
 | Data integrity                        | `tests/data-integrity`                                                           | Direct SQL writes that bypass services, campaign-scope triggers, cascades and database-enforced invariants.                                                                                                    |
 | Concurrency                           | `packages/core/test/concurrency.test.ts`, `tests/concurrency`                    | Overlapping database operations on separate connections (serialized campaign writes, deltas, locks and merge outcomes) and simultaneous HTTP authentication bursts.                                            |
@@ -63,15 +63,21 @@ targeted package runs.
 
 ## Coverage
 
-Coverage is collected by package Vitest suites with V8 and enforced by each
-package's `vitest.config.ts`. Root risk suites do not contribute to those totals;
-they protect behavior that line coverage cannot express. E2E coverage is never
-merged into source coverage.
+`pnpm test:coverage` runs every package suite, the root risk suites and the
+installer tests with a JSON V8 reporter, then merges the results into one report
+under `coverage/` (`summary.txt`, `coverage-summary.json`, `coverage-final.json`,
+`lcov.info`). Root suites therefore contribute to package coverage totals, and
+moving a test into the shared harness no longer lowers a package's score.
+`pnpm test:coverage:merge` regenerates the merged report from the latest raw
+runs without re-running tests.
 
-Thresholds are floors that may only rise. When adding tests, raise the affected
-package threshold in the same change. Prefer testing branches to excluding
-files. Exclusions are reserved for generated code, schema declarations and thin
-entry points exercised by a process test; they need a reason in review.
+Thresholds are central gates in `scripts/testing/coverage.ts`, applied per scope
+and globally after merging. They are floors that may only rise; raise the
+affected gate in the same change. Only barrels and thin process entry points
+that cannot be loaded in-process are excluded. `seed/demo.ts`,
+`db/migrate.ts` and `media/prune.ts` are covered through exported functions and
+process-level tests, and migration upgrades are tested from a scratch database
+at the prior schema. E2E coverage is never merged into source coverage.
 
 Meaningful coverage means all of the following, not one global percentage:
 
@@ -105,6 +111,9 @@ Meaningful coverage means all of the following, not one global percentage:
 | Large campaign reads stay bounded and paginate without gaps                                            | `tests/performance/payload-budgets.test.ts`                       |
 | Context and overview read models preview prose, honor section toggles and report truncation            | `packages/core/test/read-models.test.ts`                          |
 | Timeline recording is retry-safe; filters, cursor paging and previews stay consistent                  | `packages/core/test/events.test.ts`                               |
+| Demo seeding, migration and prune CLIs are idempotent and exit successfully                            | `tests/reliability/process-scripts.test.ts`                       |
+| Web and MCP runtime entrypoints start, serve and shut down cleanly                                     | `tests/reliability/runtime-entrypoints.test.ts`                   |
+| Upgrade migrations preserve legacy data while backfilling PC guards and adding columns                 | `tests/data-integrity/migration-upgrade.test.ts`                  |
 | Turn commits apply all change types atomically, guard relationships and dedupe concurrent retries      | `packages/core/test/turn.test.ts`                                 |
 | Campaign settings update partially, metadata clears safely, world time is partial and lists cap at 200 | `packages/core/test/campaign-settings.test.ts`                    |
 | Web read filters, exhausted session budgets and multipart/delete validation return documented outcomes | `packages/web/test/route-boundaries.test.ts`                      |

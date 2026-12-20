@@ -13,3 +13,4 @@ playwright-report/
 test-results/
 .turbo/
 packages/*/drizzle/meta/_journal.json.tmp
+.coverage/

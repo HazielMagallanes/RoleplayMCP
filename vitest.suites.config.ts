@@ -16,5 +16,23 @@ export default defineConfig({
     pool: "forks",
     testTimeout: 60_000,
     hookTimeout: 120_000,
+    coverage: {
+      provider: "v8",
+      reporter: ["json"],
+      include: [
+        "packages/*/src/**/*.{ts,tsx}",
+        "scripts/opencode/**/*.ts",
+        "integrations/opencode/plugins/roleplay-enforcer/{logic,runtime}.ts",
+      ],
+      exclude: [
+        "**/*.test.{ts,tsx}",
+        "**/*.d.ts",
+        "packages/contracts/src/index.ts",
+        "packages/core/src/index.ts",
+        "packages/mcp/src/index.ts",
+        "packages/web/src/index.ts",
+        "packages/ui/src/main.tsx",
+      ],
+    },
   },
 });

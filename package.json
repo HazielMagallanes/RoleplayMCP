@@ -33,7 +33,7 @@
     "media:prune": "pnpm --filter @roleplay/core media:prune",
     "opencode:install": "tsx scripts/install-opencode-agent.ts",
     "test": "pnpm -r test && pnpm test:suites && pnpm test:installer",
-    "test:coverage": "pnpm -r exec vitest run --coverage && pnpm exec vitest run --coverage && pnpm test:suites",
+    "test:coverage": "tsx scripts/testing/coverage.ts",
     "test:installer": "vitest run",
     "test:watch": "pnpm --filter @roleplay/core test -- --watch",
     "test:e2e": "pnpm --filter @roleplay/ui test:e2e",
@@ -42,7 +42,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.scripts.json --noEmit && tsc -p tsconfig.json --noEmit",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
-    "test:suites": "vitest run --config vitest.suites.config.ts"
+    "test:suites": "vitest run --config vitest.suites.config.ts",
+    "test:coverage:merge": "tsx scripts/testing/coverage.ts --merge-only"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

@@ -42,6 +42,10 @@ and this project adheres to
   events, truncation notices, pagination and empty/error recovery.
 - Home redirect/empty/error states and overview/character/faction detail
   retry-recovery tests.
+- Unified V8 coverage across package, installer and root suites with central
+  scope gates; split core integration tests by domain under the shared harness.
+- Process-level tests for demo seeding, migrations, media prune, graceful web
+  shutdown and stdio MCP startup, plus upgrade-migration backfill coverage.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.

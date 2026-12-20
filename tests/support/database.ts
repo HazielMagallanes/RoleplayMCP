@@ -36,17 +36,11 @@ async function ensureWorkerDatabase(adminUrl: string, name: string): Promise<voi
   }
 }
 
-/**
- * Open the database owned by this Vitest worker. The schema comes from the
- * migrated template database, so files can run concurrently without paying for
- * a new container or migration pass per file.
- */
-export async function openSuiteDatabase(
+async function connectSuiteDatabase(
+  adminUrl: string,
+  name: string,
   options: CreateDatabaseOptions = {},
 ): Promise<SuiteDatabase> {
-  const adminUrl = inject("testDatabaseAdminUrl");
-  const name = workerDatabaseName();
-  await ensureWorkerDatabase(adminUrl, name);
   const connectionString = databaseUrl(adminUrl, name);
   const handle = createDatabase(connectionString, { max: 5, ...options });
 
@@ -71,6 +65,44 @@ export async function openSuiteDatabase(
       await handle.close();
     },
   };
+}
+
+/**
+ * Open the database owned by this Vitest worker. The schema comes from the
+ * migrated template database, so files can run concurrently without paying for
+ * a new container or migration pass per file.
+ */
+export async function openSuiteDatabase(
+  options: CreateDatabaseOptions = {},
+): Promise<SuiteDatabase> {
+  const adminUrl = inject("testDatabaseAdminUrl");
+  const name = workerDatabaseName();
+  await ensureWorkerDatabase(adminUrl, name);
+  return connectSuiteDatabase(adminUrl, name, options);
+}
+
+let scratchCounter = 0;
+
+/**
+ * Create an empty database for a test that must control its own migrations.
+ * The database is always dropped, even when the test fails.
+ */
+export async function withScratchDatabase<T>(
+  run: (database: SuiteDatabase) => Promise<T>,
+): Promise<T> {
+  const adminUrl = inject("testDatabaseAdminUrl");
+  scratchCounter += 1;
+  const name = `roleplay_scratch_${process.pid}_${scratchCounter}`;
+  const admin = postgres(adminUrl, { max: 1, onnotice: () => undefined });
+  await admin.unsafe(`create database "${name}"`);
+  const database = await connectSuiteDatabase(adminUrl, name, { max: 3 });
+  try {
+    return await run(database);
+  } finally {
+    await database.close();
+    await admin.unsafe(`drop database if exists "${name}" with (force)`);
+    await admin.end({ timeout: 5 });
+  }
 }
 
 /** A second independent connection for tests that overlap real transactions. */

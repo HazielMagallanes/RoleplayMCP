@@ -175,7 +175,9 @@ risk suites live under the repository `tests/` directory and use public package
 exports, HTTP, SQL and the filesystem. A shared PostgreSQL template and
 worker-scoped databases let those suites run in parallel. Suite ownership,
 isolation rules and the critical-behavior map are in
-[`docs/testing.md`](testing.md).
+[`docs/testing.md`](testing.md). `pnpm test:coverage` merges every package,
+installer and root suite into one report and enforces scope gates in
+`scripts/testing/coverage.ts`.
 
 ## OpenAPI
 

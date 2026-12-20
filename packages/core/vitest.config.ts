@@ -10,8 +10,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "lcov"],
       include: ["src/**/*.ts"],
-      exclude: ["src/index.ts", "src/db/migrate.ts", "src/media/prune.ts", "src/seed/demo.ts"],
-      thresholds: { statements: 84, branches: 77, functions: 82, lines: 88 },
+      exclude: ["src/index.ts"],
     },
   },
 });
