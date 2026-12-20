@@ -25,7 +25,7 @@ a cross-process boundary.
 | Concurrency                           | `packages/core/test/concurrency.test.ts`, `tests/concurrency`                    | Overlapping database operations on separate connections (serialized campaign writes, deltas, locks and merge outcomes) and simultaneous HTTP authentication bursts.                                                         |
 | Reliability                           | `tests/reliability`                                                              | Behavior under dependency failure and recovery, including database outage at the HTTP boundary.                                                                                                                             |
 | Security                              | `tests/security`, policy unit tests, `packages/web/test`                         | Authentication, origin and host checks, rate limits, SSRF, upload limits, headers and log redaction. Browser regression checks cover error and success responses alike.                                                     |
-| Performance                           | `tests/performance`                                                              | Deterministic response-size and pagination budgets on realistically large campaigns. Latency and load measurements are not hard pull-request gates.                                                                         |
+| Performance                           | `tests/performance`, `scripts/testing`                                           | Deterministic response-size, query-count and UI bundle budgets; pure hot-path benchmarks run nightly without absolute latency gates.                                                                                        |
 | Characterization                      | `tests/characterization`                                                         | Transitional records of observable legacy behavior before a refactor. Each file names its owner and is promoted to a named requirement or removed after the refactor.                                                       |
 | End-to-end and browser accessibility  | `packages/ui/e2e`                                                                | Critical journeys, auth/upload writes and axe checks against the built app; isolated PostgreSQL, fixture campaign, server and auth state are owned by global setup. Use the manual accessibility checklist before releases. |
 
@@ -98,44 +98,60 @@ Meaningful coverage means all of the following, not one global percentage:
 5. Exceptions and characterization tests carry an owner and do not become
    permanent parallel copies of requirements.
 
+## Performance and test-quality proof
+
+- `tests/performance/payload-budgets.test.ts` guards response sizes and cursor
+  traversal; `query-budgets.test.ts` uses `createDatabase({ onQuery })` to assert
+  constant query counts for seeded lists, details and overviews.
+- `pnpm test:bundle` guards built UI total raw/gzip size and largest chunk.
+- `pnpm test:mutation` applies targeted source mutations to contract policies,
+  requires the focused tests to fail, and always restores the source.
+- `pnpm test:benchmark` reports ops/sec and p95 for pure hot paths. The nightly
+  workflow runs mutation and benchmarks; PR CI keeps the deterministic query,
+  bundle, property and coverage gates.
+
 ## Current critical-behavior map
 
-| Behavior                                                                                               | Primary evidence                                                  |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| Campaign-owned join rows cannot cross campaigns, including on update                                   | `tests/data-integrity/cross-campaign.test.ts`, core service tests |
-| Deleting a campaign removes every owned row                                                            | `tests/data-integrity/cross-campaign.test.ts`                     |
-| References resolve by id/name/alias with explicit ambiguity and campaign isolation                     | `packages/core/test/resolvers.test.ts`                            |
-| Concurrent turn deltas and direct adjustments neither lose updates nor conflict                        | `packages/core/test/concurrency.test.ts`                          |
-| A simultaneous failed-token burst cannot exceed the shared budget                                      | `tests/concurrency/auth-failure-burst.test.ts`                    |
-| Published JSON/media operations match the running app                                                  | `tests/contract/http/openapi.test.ts`                             |
-| Documented success and error responses match actual bodies                                             | `tests/contract/http/openapi.test.ts`                             |
-| Protected operations document auth, origin and throttling outcomes                                     | `tests/contract/http/openapi.test.ts`                             |
-| UI API functions parse live read and mutation responses and reject schema drift                        | `tests/contract/ui/api-consumer.test.ts`                          |
-| MCP docs match registered tools/prompts, advertised schemas and invalid-input recovery                 | `packages/mcp/test/contract.test.ts`                              |
-| Remote images enforce HTTPS, host allowlists, public DNS pinning, redirect and size caps               | `packages/core/test/media-download-boundaries.test.ts`            |
-| MCP domain tools update, list and return schema-valid campaign/catalog/faction results                 | `packages/mcp/test/tool-workflows.test.ts`                        |
-| MCP prompts render required/optional arguments and reject missing required input                       | `packages/mcp/test/contract.test.ts`                              |
-| Database outages return generic errors and hardening headers persist on errors                         | `tests/reliability`, `tests/security/security-headers.test.ts`    |
-| Large campaign reads stay bounded and paginate without gaps                                            | `tests/performance/payload-budgets.test.ts`                       |
-| Context and overview read models preview prose, honor section toggles and report truncation            | `packages/core/test/read-models.test.ts`                          |
-| Timeline recording is retry-safe; filters, cursor paging and previews stay consistent                  | `packages/core/test/events.test.ts`                               |
-| Demo seeding, migration and prune CLIs are idempotent and exit successfully                            | `tests/reliability/process-scripts.test.ts`                       |
-| Web and MCP runtime entrypoints start, serve and shut down cleanly                                     | `tests/reliability/runtime-entrypoints.test.ts`                   |
-| Upgrade migrations preserve legacy data while backfilling PC guards and adding columns                 | `tests/data-integrity/migration-upgrade.test.ts`                  |
-| Failed migrations roll back completely and retry cleanly with the official migration                   | `tests/data-integrity/migration-upgrade.test.ts`                  |
-| Randomized mixed writes preserve every scoped and numeric invariant                                    | `tests/data-integrity/randomized-operations.test.ts`              |
-| Mid-write disk failure leaves no media row/files and a clean retry succeeds                            | `tests/reliability/storage-faults.test.ts`                        |
-| Browser auth, upload/remove journey, Spanish pages, mobile drawer and light theme pass axe             | `packages/ui/e2e/journeys.spec.ts`, `accessibility.spec.ts`       |
-| Turn commits apply all change types atomically, guard relationships and dedupe concurrent retries      | `packages/core/test/turn.test.ts`                                 |
-| Campaign settings update partially, metadata clears safely, world time is partial and lists cap at 200 | `packages/core/test/campaign-settings.test.ts`                    |
-| Web read filters, exhausted session budgets and multipart/delete validation return documented outcomes | `packages/web/test/route-boundaries.test.ts`                      |
-| UI home/catalogue/timeline/skills/world/detail pages filter, paginate, redirect and recover            | `packages/ui/test/pages.test.tsx`                                 |
-| Legacy middleware precedence is preserved during extraction                                            | `tests/characterization/http-error-precedence.test.ts`            |
-| Token entry exposes its label, initial focus and error announcement                                    | `packages/ui/test/a11y/token-gate.test.tsx`                       |
-| App shell handles loading, locked, discovery failure and expired session events                        | `packages/ui/test/app.test.tsx`                                   |
-| Theme editor validates contrast and saves presets, fonts and textures                                  | `packages/ui/test/settings.test.tsx`                              |
-| UI test fixtures satisfy the runtime contracts used by the API client                                  | `packages/ui/test/fixtures.contract.test.ts`                      |
-| Composed pages have no serious axe violations                                                          | `packages/ui/e2e/smoke.spec.ts`                                   |
+| Behavior                                                                                               | Primary evidence                                                                      |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Campaign-owned join rows cannot cross campaigns, including on update                                   | `tests/data-integrity/cross-campaign.test.ts`, core service tests                     |
+| Deleting a campaign removes every owned row                                                            | `tests/data-integrity/cross-campaign.test.ts`                                         |
+| References resolve by id/name/alias with explicit ambiguity and campaign isolation                     | `packages/core/test/resolvers.test.ts`                                                |
+| Concurrent turn deltas and direct adjustments neither lose updates nor conflict                        | `packages/core/test/concurrency.test.ts`                                              |
+| A simultaneous failed-token burst cannot exceed the shared budget                                      | `tests/concurrency/auth-failure-burst.test.ts`                                        |
+| Published JSON/media operations match the running app                                                  | `tests/contract/http/openapi.test.ts`                                                 |
+| Documented success and error responses match actual bodies                                             | `tests/contract/http/openapi.test.ts`                                                 |
+| Protected operations document auth, origin and throttling outcomes                                     | `tests/contract/http/openapi.test.ts`                                                 |
+| UI API functions parse live read and mutation responses and reject schema drift                        | `tests/contract/ui/api-consumer.test.ts`                                              |
+| MCP docs match registered tools/prompts, advertised schemas and invalid-input recovery                 | `packages/mcp/test/contract.test.ts`                                                  |
+| Remote images enforce HTTPS, host allowlists, public DNS pinning, redirect and size caps               | `packages/core/test/media-download-boundaries.test.ts`                                |
+| MCP domain tools update, list and return schema-valid campaign/catalog/faction results                 | `packages/mcp/test/tool-workflows.test.ts`                                            |
+| MCP prompts render required/optional arguments and reject missing required input                       | `packages/mcp/test/contract.test.ts`                                                  |
+| Database outages return generic errors and hardening headers persist on errors                         | `tests/reliability`, `tests/security/security-headers.test.ts`                        |
+| Large campaign reads stay bounded and paginate without gaps                                            | `tests/performance/payload-budgets.test.ts`                                           |
+| Seeded lists/details stay within constant query counts (no N+1)                                        | `tests/performance/query-budgets.test.ts`                                             |
+| Built UI JavaScript stays within total and per-chunk gzip budgets                                      | `scripts/testing/bundle-budget.ts`                                                    |
+| Pure policy tests kill the targeted mutation set                                                       | `scripts/testing/mutation-check.ts`                                                   |
+| Contract/core utilities hold properties across seeded random inputs                                    | `packages/contracts/test/properties.test.ts`, `packages/core/test/properties.test.ts` |
+| Context and overview read models preview prose, honor section toggles and report truncation            | `packages/core/test/read-models.test.ts`                                              |
+| Timeline recording is retry-safe; filters, cursor paging and previews stay consistent                  | `packages/core/test/events.test.ts`                                                   |
+| Demo seeding, migration and prune CLIs are idempotent and exit successfully                            | `tests/reliability/process-scripts.test.ts`                                           |
+| Web and MCP runtime entrypoints start, serve and shut down cleanly                                     | `tests/reliability/runtime-entrypoints.test.ts`                                       |
+| Upgrade migrations preserve legacy data while backfilling PC guards and adding columns                 | `tests/data-integrity/migration-upgrade.test.ts`                                      |
+| Failed migrations roll back completely and retry cleanly with the official migration                   | `tests/data-integrity/migration-upgrade.test.ts`                                      |
+| Randomized mixed writes preserve every scoped and numeric invariant                                    | `tests/data-integrity/randomized-operations.test.ts`                                  |
+| Mid-write disk failure leaves no media row/files and a clean retry succeeds                            | `tests/reliability/storage-faults.test.ts`                                            |
+| Browser auth, upload/remove journey, Spanish pages, mobile drawer and light theme pass axe             | `packages/ui/e2e/journeys.spec.ts`, `accessibility.spec.ts`                           |
+| Turn commits apply all change types atomically, guard relationships and dedupe concurrent retries      | `packages/core/test/turn.test.ts`                                                     |
+| Campaign settings update partially, metadata clears safely, world time is partial and lists cap at 200 | `packages/core/test/campaign-settings.test.ts`                                        |
+| Web read filters, exhausted session budgets and multipart/delete validation return documented outcomes | `packages/web/test/route-boundaries.test.ts`                                          |
+| UI home/catalogue/timeline/skills/world/detail pages filter, paginate, redirect and recover            | `packages/ui/test/pages.test.tsx`                                                     |
+| Legacy middleware precedence is preserved during extraction                                            | `tests/characterization/http-error-precedence.test.ts`                                |
+| Token entry exposes its label, initial focus and error announcement                                    | `packages/ui/test/a11y/token-gate.test.tsx`                                           |
+| App shell handles loading, locked, discovery failure and expired session events                        | `packages/ui/test/app.test.tsx`                                                       |
+| Theme editor validates contrast and saves presets, fonts and textures                                  | `packages/ui/test/settings.test.tsx`                                                  |
+| UI test fixtures satisfy the runtime contracts used by the API client                                  | `packages/ui/test/fixtures.contract.test.ts`                                          |
+| Composed pages have no serious axe violations                                                          | `packages/ui/e2e/smoke.spec.ts`                                                       |
 
 ## Adding a test
 

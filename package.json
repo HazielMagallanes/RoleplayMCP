@@ -41,9 +41,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.scripts.json --noEmit && tsc -p tsconfig.json --noEmit",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:bundle",
     "test:suites": "vitest run --config vitest.suites.config.ts",
-    "test:coverage:merge": "tsx scripts/testing/coverage.ts --merge-only"
+    "test:coverage:merge": "tsx scripts/testing/coverage.ts --merge-only",
+    "test:bundle": "tsx scripts/testing/bundle-budget.ts",
+    "test:mutation": "tsx scripts/testing/mutation-check.ts",
+    "test:benchmark": "tsx scripts/testing/benchmark.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

@@ -38,6 +38,9 @@ describe("theme presets", () => {
     const lowAccent = { ...DEFAULT_THEME, accent: "#3a6ea5" };
     expect(themeContrastIssues(lowAccent).some((issue) => issue.startsWith("accent/"))).toBe(true);
 
+    const lowText = { ...DEFAULT_THEME, text: "#6b7280" };
+    expect(themeContrastIssues(lowText).some((issue) => issue.startsWith("text/"))).toBe(true);
+
     expect(themeContrastIssues({ ...DEFAULT_THEME, accent: "#f5c56b" })).toEqual([]);
   });
 

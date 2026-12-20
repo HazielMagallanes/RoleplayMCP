@@ -52,6 +52,10 @@ and this project adheres to
   PostgreSQL fixture and web server, tests token unlock and portrait
   upload/removal, and runs axe checks in Spanish, open mobile navigation and a
   light theme; added the manual accessibility release checklist.
+- Query-count budgets via optional `onQuery` database instrumentation, built UI
+  bundle-size budgets, seeded property tests, targeted mutation checks and a
+  nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
+  `test:benchmark`.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
