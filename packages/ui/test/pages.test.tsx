@@ -282,6 +282,100 @@ describe("catalog filters, pagination and states", () => {
     );
   });
 
+  it("filters the timeline, toggles turns, loads more pages and groups undated events", async () => {
+    vi.mocked(api.listEvents)
+      .mockResolvedValueOnce({
+        items: [event],
+        nextCursor: "next-events",
+        truncated: ["eventDetails"],
+      })
+      .mockResolvedValueOnce({
+        items: [
+          {
+            ...event,
+            id: "00000000-0000-4000-8000-000000000020",
+            title: "Undated scene",
+            worldYear: null,
+            worldDateLabel: null,
+          },
+        ],
+        nextCursor: null,
+      });
+    renderWithProviders(<TimelinePage />);
+    expect(await screen.findByText("A favor at the docks")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/event details/i);
+    expect(screen.getByRole("heading", { name: /Year 342/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("Undated scene")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2, name: /Undated/ }).length).toBeGreaterThan(0);
+    expect(api.listEvents).toHaveBeenLastCalledWith(
+      "demo",
+      expect.objectContaining({ includeTurns: false, limit: 50, cursor: "next-events" }),
+    );
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show turn log" }));
+    await waitFor(() =>
+      expect(api.listEvents).toHaveBeenCalledWith(
+        "demo",
+        expect.objectContaining({ includeTurns: true, limit: 50 }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "milestone" } });
+    await waitFor(() =>
+      expect(api.listEvents).toHaveBeenCalledWith(
+        "demo",
+        expect.objectContaining({ includeTurns: true, kind: "milestone" }),
+      ),
+    );
+  });
+
+  it("paginates skills and covers empty and error-retry states", async () => {
+    vi.mocked(api.listSkills)
+      .mockResolvedValueOnce({ items: [skill], nextCursor: "next-skills" })
+      .mockResolvedValueOnce({
+        items: [
+          {
+            ...skill,
+            id: "00000000-0000-4000-8000-000000000021",
+            name: "Arcana",
+          },
+        ],
+        nextCursor: null,
+      });
+    const first = renderWithProviders(<SkillsPage />);
+    expect(await screen.findByRole("heading", { name: "Shadowstep" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("heading", { name: "Arcana" })).toBeInTheDocument();
+    expect(api.listSkills).toHaveBeenLastCalledWith("demo", { limit: 50, cursor: "next-skills" });
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+    first.unmount();
+
+    vi.mocked(api.listSkills).mockRejectedValueOnce(new Error("Skills unavailable."));
+    vi.mocked(api.listSkills).mockResolvedValueOnce({ items: [], nextCursor: null });
+    renderWithProviders(<SkillsPage />);
+    expect(await screen.findByText("Skills unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No skills recorded yet.")).toBeInTheDocument();
+  });
+
+  it("recovers the world page from an error and displays truncation and empty states", async () => {
+    vi.mocked(api.getWorld)
+      .mockRejectedValueOnce(new Error("World unavailable."))
+      .mockResolvedValueOnce({ sections: [worldSection], truncated: ["worldSectionContent"] });
+    const first = renderWithProviders(<WorldPage />);
+    expect(await screen.findByText("World unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Current situation")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/world section text/i);
+    first.unmount();
+
+    vi.mocked(api.getWorld).mockResolvedValue({ sections: [], truncated: [] });
+    renderWithProviders(<WorldPage />);
+    expect(await screen.findByText("No world sections have been written yet.")).toBeInTheDocument();
+  });
+
   it("filters factions and shows an empty state when none match", async () => {
     vi.mocked(api.listFactions)
       .mockResolvedValueOnce({ items: [factionSummary], nextCursor: null })

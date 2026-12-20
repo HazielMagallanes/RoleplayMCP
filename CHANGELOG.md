@@ -38,6 +38,8 @@ and this project adheres to
   multipart upload validation and image-deletion entity validation.
 - UI catalogue-page tests for role/status/type/rarity filters, debounced search,
   cursor-backed “show more”, empty states and retry recovery.
+- Timeline, skills and world page tests for turn/kind filters, grouped undated
+  events, truncation notices, pagination and empty/error recovery.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
