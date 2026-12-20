@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +42,10 @@ describe("database upgrade migrations", () => {
           migrationsFolder: partialMigrations,
           logger,
         });
+        const appliedBefore = await database.handle.sql<{ count: string }[]>`
+          select count(*)::text as count from drizzle.__drizzle_migrations
+        `;
+        expect(appliedBefore[0]?.count).toBe("11");
         const campaignId = "00000000-0000-4000-8000-0000000000c1";
         const pcId = "00000000-0000-4000-8000-0000000000c2";
         const npcId = "00000000-0000-4000-8000-0000000000c3";
@@ -88,6 +92,85 @@ describe("database upgrade migrations", () => {
       });
     } finally {
       await rm(partialMigrations, { recursive: true, force: true });
+    }
+  });
+
+  it("rolls back a failed migration without losing data or advance the journal", async () => {
+    const partialMigrations = await migrationsThrough(10);
+    const failingMigrations = await mkdtemp(join(tmpdir(), "roleplay-failing-migrations-"));
+    const logger = createLogger("silent", 1);
+    try {
+      await cp(partialMigrations, failingMigrations, { recursive: true });
+      const journalPath = join(failingMigrations, "meta", "_journal.json");
+      const journal = JSON.parse(await readFile(journalPath, "utf8")) as {
+        entries: (JournalEntry & { version: string; when: number; breakpoints: boolean })[];
+      };
+      const last = journal.entries.at(-1);
+      if (!last) throw new Error("migration journal is empty");
+      const tag = "0011_fail_after_partial";
+      journal.entries.push({
+        idx: last.idx + 1,
+        version: "7",
+        when: last.when + 10_000,
+        tag,
+        breakpoints: true,
+      });
+      await writeFile(
+        join(failingMigrations, `${tag}.sql`),
+        [
+          'CREATE TABLE "should_rollback" ("id" integer);',
+          'ALTER TABLE "missing_table" ADD COLUMN "x" integer;',
+        ].join("\n"),
+      );
+      await writeFile(journalPath, JSON.stringify(journal));
+
+      await withScratchDatabase(async (database) => {
+        await runMigrations({
+          databaseUrl: database.connectionString,
+          migrationsFolder: partialMigrations,
+          logger,
+        });
+        const campaignId = "00000000-0000-4000-8000-0000000000d1";
+        await database.handle.sql`
+          insert into campaigns (id, name, slug, theme)
+          values (${campaignId}, 'Pre-failure Crown', 'pre-failure-crown', '{}'::jsonb)
+        `;
+
+        await expect(
+          runMigrations({
+            databaseUrl: database.connectionString,
+            migrationsFolder: failingMigrations,
+            logger,
+          }),
+        ).rejects.toThrow();
+
+        const [table] = await database.handle.sql<{ name: string | null }[]>`
+          select to_regclass('public.should_rollback')::text as name
+        `;
+        expect(table?.name).toBeNull();
+        const applied = await database.handle.sql<{ count: string }[]>`
+          select count(*)::text as count from drizzle.__drizzle_migrations
+        `;
+        expect(applied[0]?.count).toBe("11");
+        const [campaign] = await database.handle.sql<{ name: string }[]>`
+          select name from campaigns where id = ${campaignId}
+        `;
+        expect(campaign?.name).toBe("Pre-failure Crown");
+
+        // The official next migration can still be applied after the failed attempt.
+        await runMigrations({
+          databaseUrl: database.connectionString,
+          migrationsFolder: fullMigrations,
+          logger,
+        });
+        const [upgraded] = await database.handle.sql<{ allow_any_image_host: boolean }[]>`
+          select allow_any_image_host from campaigns where id = ${campaignId}
+        `;
+        expect(upgraded?.allow_any_image_host).toBe(false);
+      });
+    } finally {
+      await rm(partialMigrations, { recursive: true, force: true });
+      await rm(failingMigrations, { recursive: true, force: true });
     }
   });
 });

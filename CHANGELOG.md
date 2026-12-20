@@ -46,6 +46,12 @@ and this project adheres to
   scope gates; split core integration tests by domain under the shared harness.
 - Process-level tests for demo seeding, migrations, media prune, graceful web
   shutdown and stdio MCP startup, plus upgrade-migration backfill coverage.
+- Deterministic randomized data-integrity tests, failed-migration rollback
+  tests and a mid-write storage-fault cleanup/retry test.
+- Self-contained Playwright setup that builds the app, owns an isolated
+  PostgreSQL fixture and web server, tests token unlock and portrait
+  upload/removal, and runs axe checks in Spanish, open mobile navigation and a
+  light theme; added the manual accessibility release checklist.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.

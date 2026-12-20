@@ -131,22 +131,22 @@ server cannot observe the chat by itself. Switch to **Build** for coding work.
 
 ## Scripts
 
-| Command                        | Purpose                                                            |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `pnpm dev`                     | Web API + Vite UI                                                  |
-| `pnpm build`                   | Build UI, MCP bundle and web server                                |
-| `pnpm start:mcp`               | Run stdio MCP from `packages/mcp/dist`                             |
-| `pnpm start:web`               | Run web/HTTP MCP from `packages/web/dist`                          |
-| `pnpm db:generate`             | Generate a Drizzle migration                                       |
-| `pnpm db:migrate`              | Apply migrations                                                   |
-| `pnpm seed:demo`               | Seed the demo campaign if the demo slug is not present             |
-| `pnpm media:prune`             | Remove old unreferenced media rows/files                           |
-| `pnpm opencode:install`        | Dry-run the Roleplay agent installer; add `--apply` to write       |
-| `pnpm test`                    | Package tests, root risk suites and OpenCode installer tests       |
-| `pnpm test:suites`             | Contract, integrity, reliability and budget suites (see testing)   |
-| `pnpm test:e2e`                | Playwright smoke tests (needs the demo campaign and a running API) |
-| `pnpm lint` / `pnpm typecheck` | Quality gates                                                      |
-| `pnpm check`                   | format + lint + typecheck + test + build                           |
+| Command                        | Purpose                                                          |
+| ------------------------------ | ---------------------------------------------------------------- |
+| `pnpm dev`                     | Web API + Vite UI                                                |
+| `pnpm build`                   | Build UI, MCP bundle and web server                              |
+| `pnpm start:mcp`               | Run stdio MCP from `packages/mcp/dist`                           |
+| `pnpm start:web`               | Run web/HTTP MCP from `packages/web/dist`                        |
+| `pnpm db:generate`             | Generate a Drizzle migration                                     |
+| `pnpm db:migrate`              | Apply migrations                                                 |
+| `pnpm seed:demo`               | Seed the demo campaign if the demo slug is not present           |
+| `pnpm media:prune`             | Remove old unreferenced media rows/files                         |
+| `pnpm opencode:install`        | Dry-run the Roleplay agent installer; add `--apply` to write     |
+| `pnpm test`                    | Package tests, root risk suites and OpenCode installer tests     |
+| `pnpm test:suites`             | Contract, integrity, reliability and budget suites (see testing) |
+| `pnpm test:e2e`                | Self-contained Playwright smoke, journey and a11y tests (Docker) |
+| `pnpm lint` / `pnpm typecheck` | Quality gates                                                    |
+| `pnpm check`                   | format + lint + typecheck + test + build                         |
 
 ## Architecture
 

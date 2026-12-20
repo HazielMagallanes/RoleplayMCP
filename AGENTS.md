@@ -46,8 +46,8 @@ pnpm test:suites tests/contract     # one suite folder
 
 Core, MCP, web and root suites use Testcontainers; Docker must be running. Root
 suite ownership, isolation rules and the critical-behavior map are documented in
-[`docs/testing.md`](docs/testing.md). The e2e suite needs the demo campaign and a
-running API.
+[`docs/testing.md`](docs/testing.md). The e2e suite builds the app and owns an
+isolated PostgreSQL fixture and web server; it does not use the demo database.
 
 ## Non-negotiables
 

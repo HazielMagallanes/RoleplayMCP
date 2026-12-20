@@ -67,7 +67,10 @@ pnpm test:suites tests/security     # one root suite folder
 Core, MCP, web and root suite tests use Testcontainers; Docker must be running.
 The root suites share one PostgreSQL container and isolate data per worker; see
 [`docs/testing.md`](docs/testing.md) for suite ownership and harness rules. The
-e2e suite needs the demo campaign and a running API.
+e2e suite is self-contained: it builds the app, starts an isolated PostgreSQL
+container, seeds its own fixture campaign, runs the built web server and tears
+everything down. Docker and Playwright Chromium are required; no local API or
+demo database is reused.
 
 ## Architecture and conventions
 

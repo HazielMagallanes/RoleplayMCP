@@ -36,16 +36,6 @@ jobs:
           git diff --exit-code packages/core/drizzle
       - name: Install Playwright Chromium
         run: pnpm --filter @roleplay/ui exec playwright install --with-deps chromium
-      - name: Seed database for e2e
-        run: |
-          mkdir -p data/media data/imports
-          docker compose up -d db
-          for i in $(seq 1 30); do
-            docker compose exec -T db pg_isready -U roleplay -d roleplay && break
-            sleep 1
-          done
-          pnpm db:migrate
-          pnpm seed:demo
       - run: pnpm test:e2e
       - name: Docker runtime smoke
         run: |
