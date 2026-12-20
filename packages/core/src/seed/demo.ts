@@ -219,6 +219,7 @@ export async function seedDemo(connectionString: string): Promise<string | null>
   }
 }
 
+/* v8 ignore start -- Process-only CLI wiring; exercised by process-scripts.test.ts. */
 if (import.meta.url === `file://${process.argv[1]}`) {
   loadEnvFiles();
   const config = loadConfig();
@@ -227,3 +228,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     slug ? `seeded demo campaign: ${slug}` : "a campaign already exists; demo seed skipped",
   );
 }
+/* v8 ignore stop */

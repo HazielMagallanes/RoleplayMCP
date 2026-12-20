@@ -110,6 +110,20 @@ Meaningful coverage means all of the following, not one global percentage:
   workflow runs mutation and benchmarks; PR CI keeps the deterministic query,
   bundle, property and coverage gates.
 
+## CI and API compatibility
+
+CI runs four jobs: `static` (format, lint, typecheck, peer checks, audits,
+OpenAPI check and migration drift), `tests` (merged coverage, changed-line
+coverage, build and bundle budget), `e2e` (isolated built app) and
+`docker-smoke` (Compose image). Nightly adds mutation, benchmarks and audits.
+
+`pnpm test:coverage:changed` compares against `COVERAGE_BASE_REF` (or
+`origin/main` locally) and fails on uncovered executable changed lines.
+`pnpm openapi:check` compares the generated OpenAPI document with the committed
+`docs/openapi.json` baseline and fails on breaking removals or stricter request
+requirements. Run `pnpm openapi:update` for intentional additive/breaking API
+changes and include the baseline diff in review.
+
 ## Current critical-behavior map
 
 | Behavior                                                                                               | Primary evidence                                                                      |

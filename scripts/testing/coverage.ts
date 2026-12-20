@@ -78,7 +78,10 @@ const SCOPES: Record<string, string[]> = {
   ui: ["packages/ui/src/"],
   web: ["packages/web/src/"],
   installer: ["scripts/opencode/"],
-  "roleplay-enforcer": ["integrations/opencode/plugins/roleplay-enforcer/"],
+  "roleplay-enforcer": [
+    "integrations/opencode/plugins/roleplay-enforcer/logic.ts",
+    "integrations/opencode/plugins/roleplay-enforcer/runtime.ts",
+  ],
 };
 
 // Central gates replace per-package thresholds because root suites now
@@ -145,10 +148,10 @@ function isIncluded(filePath: string): boolean {
   if (EXCLUDED_FILES.has(filePath)) return false;
   if (!/\.(?:ts|tsx)$/.test(filePath)) return false;
   if (/\.test\.(?:ts|tsx)$/.test(filePath) || filePath.endsWith(".d.ts")) return false;
-  return (
-    filePath.startsWith("packages/") ||
-    filePath.startsWith("scripts/opencode/") ||
-    filePath.startsWith("integrations/opencode/plugins/roleplay-enforcer/")
+  return Object.values(SCOPES).some((prefixes) =>
+    prefixes.some((prefix) =>
+      prefix.endsWith("/") ? filePath.startsWith(prefix) : filePath === prefix,
+    ),
   );
 }
 
@@ -329,22 +332,27 @@ function metric(covered: number, total: number): Metric {
   return { covered, total, pct: total === 0 ? 100 : (covered / total) * 100 };
 }
 
+function lineCounts(file: FileCoverage): Map<number, number> {
+  const lines = new Map<number, number>();
+  for (const [key, count] of Object.entries(file.s)) {
+    const line = file.statementMap[key]?.start.line;
+    if (line === undefined) continue;
+    lines.set(line, (lines.get(line) ?? 0) + count);
+  }
+  return lines;
+}
+
 function summarizeFile(file: FileCoverage): ScopeSummary {
   const statements = Object.values(file.s);
   const functions = Object.values(file.f);
   const branches = Object.values(file.b).flat();
-  const lineHits = new Map<number, boolean>();
-  for (const [key, count] of Object.entries(file.s)) {
-    const line = file.statementMap[key]?.start.line;
-    if (line === undefined) continue;
-    lineHits.set(line, (lineHits.get(line) ?? false) || count > 0);
-  }
-  const coveredLines = [...lineHits.values()].filter(Boolean).length;
+  const lines = lineCounts(file);
+  const coveredLines = [...lines.values()].filter((count) => count > 0).length;
   return {
     statements: metric(statements.filter((count) => count > 0).length, statements.length),
     branches: metric(branches.filter((count) => count > 0).length, branches.length),
     functions: metric(functions.filter((count) => count > 0).length, functions.length),
-    lines: metric(coveredLines, lineHits.size),
+    lines: metric(coveredLines, lines.size),
   };
 }
 
@@ -414,6 +422,94 @@ function format(summary: ScopeSummary): string {
   ].join("  ");
 }
 
+interface ChangedHunk {
+  file: string;
+  line: number;
+}
+
+function changedLines(baseRef: string): ChangedHunk[] {
+  const mergeBaseResult = spawnSync("git", ["merge-base", baseRef, "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (mergeBaseResult.status !== 0) {
+    throw new Error(
+      `Could not find merge base for ${baseRef}: ${mergeBaseResult.stderr.trim() || "git failed"}`,
+    );
+  }
+  const mergeBase = mergeBaseResult.stdout.trim();
+  const diff = spawnSync(
+    "git",
+    [
+      "diff",
+      "--unified=0",
+      "--no-color",
+      mergeBase,
+      "--",
+      "packages",
+      "scripts/opencode",
+      "integrations/opencode/plugins/roleplay-enforcer",
+    ],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+  );
+  if (diff.status !== 0) throw new Error(`git diff failed: ${diff.stderr.trim()}`);
+  const changed: ChangedHunk[] = [];
+  let currentFile: string | null = null;
+  for (const line of diff.stdout.split("\n")) {
+    if (line.startsWith("+++ b/")) {
+      currentFile = line.slice(6);
+      continue;
+    }
+    if (line.startsWith("+++ /dev/null")) {
+      currentFile = null;
+      continue;
+    }
+    if (!currentFile || !line.startsWith("@@ ")) continue;
+    if (!isIncluded(currentFile)) continue;
+    const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!match) continue;
+    const start = Number(match[1]);
+    const count = match[2] === undefined ? 1 : Number(match[2]);
+    for (let offset = 0; offset < count; offset += 1) {
+      changed.push({ file: currentFile, line: start + offset });
+    }
+  }
+  return changed;
+}
+
+function checkChangedLines(files: CoverageFinal, failures: string[]): string {
+  const baseRef = process.env.COVERAGE_BASE_REF ?? "origin/main";
+  const changed = changedLines(baseRef);
+  if (changed.length === 0) return `Changed coverage (${baseRef}): no changed source lines`;
+  let executable = 0;
+  let covered = 0;
+  const uncovered: string[] = [];
+  const missingFiles = new Set<string>();
+  for (const entry of changed) {
+    const coverage = files[entry.file];
+    if (!coverage) {
+      missingFiles.add(entry.file);
+      continue;
+    }
+    const lines = lineCounts(coverage);
+    if (!lines.has(entry.line)) continue;
+    executable += 1;
+    if ((lines.get(entry.line) ?? 0) > 0) covered += 1;
+    else uncovered.push(`${entry.file}:${entry.line}`);
+  }
+  if (missingFiles.size > 0) {
+    failures.push(`changed files missing from merged coverage: ${[...missingFiles].join(", ")}`);
+  }
+  if (uncovered.length > 0) {
+    const preview = uncovered.slice(0, 12).join(", ");
+    failures.push(
+      `changed-line coverage is ${covered}/${executable}; uncovered: ${preview}${uncovered.length > 12 ? ` (+${uncovered.length - 12} more)` : ""}`,
+    );
+  }
+  const pct = executable === 0 ? 100 : (covered / executable) * 100;
+  return `Changed coverage (${baseRef}): ${covered}/${executable} executable changed lines (${pct.toFixed(1)}%)`;
+}
+
 function main(): void {
   if (!process.argv.includes("--merge-only")) runCoverage();
   const files = mergeCoverage();
@@ -440,6 +536,11 @@ function main(): void {
     table.push(`${scope.padEnd(20)} ${format(summary)}`);
   }
   const failures: string[] = [];
+  let changedSummary: string | undefined;
+  if (process.argv.includes("--changed")) {
+    changedSummary = checkChangedLines(files, failures);
+    table.push("", changedSummary);
+  }
   for (const [scope, gate] of Object.entries(GATES)) {
     const summary = summaries[scope];
     if (!summary) continue;

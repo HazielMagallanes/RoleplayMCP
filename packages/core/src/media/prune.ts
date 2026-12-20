@@ -32,6 +32,7 @@ function isMainModule(): boolean {
   return process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 }
 
+/* v8 ignore start -- Process-only CLI wiring; exercised by process-scripts.test.ts. */
 if (isMainModule()) {
   loadEnvFiles();
   const config = loadConfig();
@@ -47,3 +48,4 @@ if (isMainModule()) {
     process.exitCode = 1;
   }
 }
+/* v8 ignore stop */

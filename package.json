@@ -46,7 +46,10 @@
     "test:coverage:merge": "tsx scripts/testing/coverage.ts --merge-only",
     "test:bundle": "tsx scripts/testing/bundle-budget.ts",
     "test:mutation": "tsx scripts/testing/mutation-check.ts",
-    "test:benchmark": "tsx scripts/testing/benchmark.ts"
+    "test:benchmark": "tsx scripts/testing/benchmark.ts",
+    "test:coverage:changed": "tsx scripts/testing/coverage.ts --merge-only --changed",
+    "openapi:check": "tsx scripts/testing/openapi-contract.ts",
+    "openapi:update": "tsx scripts/testing/openapi-contract.ts --update"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

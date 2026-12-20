@@ -56,6 +56,9 @@ and this project adheres to
   bundle-size budgets, seeded property tests, targeted mutation checks and a
   nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
   `test:benchmark`.
+- Changed-line coverage enforcement, committed OpenAPI compatibility baseline
+  with `openapi:check`/`openapi:update`, parallel CI jobs for static checks,
+  tests, isolated E2E and Docker smoke, and nightly dependency audits.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
