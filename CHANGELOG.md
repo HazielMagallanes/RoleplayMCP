@@ -34,6 +34,8 @@ and this project adheres to
   transcript arguments, including rejected missing required arguments.
 - Campaign shell/settings tests for partial image-policy updates, nullable
   metadata clearing, partial world-time updates, slug suffixes and list caps.
+- Web route boundary tests for filtered read queries, session rate limiting,
+  multipart upload validation and image-deletion entity validation.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
