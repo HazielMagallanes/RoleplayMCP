@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { createCampaign, createCharacter } from "@roleplay/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openSuiteDatabase, type SuiteDatabase } from "../support/database.js";
 
@@ -98,6 +99,84 @@ describe("runtime process entrypoints", () => {
       expect(await exited, stderr).toBe(0);
     } finally {
       if (child.exitCode === null) child.kill("SIGKILL");
+    }
+  });
+
+  it("keeps uploaded media available after a hard process kill and restart", async () => {
+    await suite.reset();
+    const campaign = await createCampaign(suite.handle.db, { name: "Crash Crown" });
+    const pc = await createCharacter(suite.handle.db, {
+      campaign: campaign.id,
+      name: "Kael",
+      role: "pc",
+    });
+    const mediaDir = join(workDir, "crash-media");
+    await mkdir(mediaDir, { recursive: true });
+    const port = await freePort();
+    const startServer = () =>
+      spawn(tsxBin, ["packages/web/src/index.ts"], {
+        cwd: repoRoot,
+        env: baseEnv({
+          ROLEPLAY_WEB_HOST: "127.0.0.1",
+          ROLEPLAY_WEB_PORT: String(port),
+          ROLEPLAY_MEDIA_DIR: mediaDir,
+          ROLEPLAY_IMPORT_DIR: mediaDir,
+        }),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    const first = startServer();
+    let second: ChildProcess | undefined;
+    try {
+      await waitForHealth(`http://127.0.0.1:${port}/api/health`);
+      const form = new FormData();
+      form.set("campaign", campaign.slug);
+      form.set("entityType", "character");
+      form.set("entity", pc.id);
+      form.set(
+        "file",
+        new File(
+          [
+            Buffer.from(
+              "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFklEQVQYlWMQkdP4TwxmGFUoQtfgAQBnLYbFEKfWTwAAAABJRU5ErkJggg==",
+              "base64",
+            ),
+          ],
+          "portrait.png",
+          { type: "image/png" },
+        ),
+      );
+      const upload = await fetch(`http://127.0.0.1:${port}/api/images`, {
+        method: "POST",
+        body: form,
+      });
+      expect(upload.status).toBe(201);
+      const uploaded = (await upload.json()) as { image: { id: string } };
+      const mediaUrl = `http://127.0.0.1:${port}/media/${uploaded.image.id}/card`;
+      expect((await fetch(mediaUrl)).status).toBe(200);
+
+      const killed = waitForExit(first);
+      first.kill("SIGKILL");
+      await killed;
+
+      second = startServer();
+      await waitForHealth(`http://127.0.0.1:${port}/api/health`);
+      const servedAfterRestart = await fetch(mediaUrl);
+      expect(servedAfterRestart.status).toBe(200);
+      expect(servedAfterRestart.headers.get("content-type")).toBe("image/webp");
+      const detail = await fetch(
+        `http://127.0.0.1:${port}/api/campaigns/${campaign.slug}/characters/${pc.id}`,
+      );
+      expect(detail.status).toBe(200);
+      const body = (await detail.json()) as { character: { imageUrl: string | null } };
+      expect(body.character.imageUrl).toContain(`/media/${uploaded.image.id}/`);
+
+      const stopped = waitForExit(second);
+      second.kill("SIGTERM");
+      // tsx may forward the signal after the inner process has already exited cleanly.
+      expect([0, null]).toContain(await stopped);
+    } finally {
+      if (first.exitCode === null) first.kill("SIGKILL");
+      if (second && second.exitCode === null) second.kill("SIGKILL");
     }
   });
 

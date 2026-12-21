@@ -56,6 +56,9 @@ and this project adheres to
   bundle-size budgets, seeded property tests, targeted mutation checks and a
   nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
   `test:benchmark`.
+- Crash/restart media persistence test, interleaved two-campaign randomized
+  invariants, Chromium visual baselines for overview and light-theme settings,
+  and a release accessibility record template.
 - Expanded mutation checks for core utilities and media URL/IP policy, OpenAPI
   checker unit tests and base-ref comparison, crash-safe CLI failure tests,
   migration-prefix upgrades, HTTP read load harness, cross-browser nightly E2E

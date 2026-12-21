@@ -185,6 +185,16 @@ describe("randomized operation sequences", () => {
       quantity: 2,
     });
 
+    const foreignCampaign = await createCampaign(db, { name: "Foreign Crown" });
+    await createCharacter(db, { campaign: foreignCampaign.id, name: "Other", role: "pc" });
+    await createItem(db, { campaign: foreignCampaign.id, name: "Relic" });
+    await addInventory(db, {
+      campaign: foreignCampaign.id,
+      character: "Other",
+      item: "Relic",
+      quantity: 4,
+    });
+
     const random = seededRandom(0x5eedc0de);
     const integer = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
     const log: string[] = [];
@@ -278,8 +288,18 @@ describe("randomized operation sequences", () => {
           standing,
         });
       }
+      if (step % 5 === 0) {
+        await commitTurn(db, {
+          campaign: foreignCampaign.id,
+          clientTurnId: `foreign-turn-${step}`,
+          summary: `Foreign turn ${step}.`,
+          participants: ["Other"],
+          changes: [{ op: "inventory", character: "Other", item: "Relic", quantityDelta: 1 }],
+        });
+      }
       const violations = await invariantViolations(db, campaign.id);
       expect(violations, log.join("\n")).toEqual([]);
+      expect(await invariantViolations(db, foreignCampaign.id), log.join("\n")).toEqual([]);
     }
 
     const events = await listEvents(db, {
@@ -294,6 +314,9 @@ describe("randomized operation sequences", () => {
     expect(kael.relationships.find((edge) => edge.kind === "ally")).toBeDefined();
     const detail = await getCampaignDetail(db, campaign.id);
     expect(detail.worldYear).toBe(10);
+
+    const foreign = await getCharacterById(db, foreignCampaign.id, "Other");
+    expect(foreign.inventory.find((entry) => entry.name === "Relic")?.quantity).toBe(10);
 
     // A separate deterministic clock operation keeps date changes in the mix.
     const dated = await setWorldTime(db, {
