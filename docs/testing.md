@@ -104,8 +104,9 @@ Meaningful coverage means all of the following, not one global percentage:
   traversal; `query-budgets.test.ts` uses `createDatabase({ onQuery })` to assert
   constant query counts for seeded lists, details and overviews.
 - `pnpm test:bundle` guards built UI total raw/gzip size and largest chunk.
-- `pnpm test:mutation` applies targeted source mutations to contract policies,
-  requires the focused tests to fail, and always restores the source.
+- `pnpm test:mutation:fast` / `:full` apply targeted source mutations to contract,
+  core utility and media URL/IP policies, require focused tests to fail, and
+  always restore the source.
 - `pnpm test:benchmark` reports ops/sec and p95 for pure hot paths. The nightly
   workflow runs mutation and benchmarks; PR CI keeps the deterministic query,
   bundle, property and coverage gates.
@@ -118,7 +119,8 @@ coverage, build and bundle budget), `e2e` (isolated built app) and
 `docker-smoke` (Compose image). Nightly adds mutation, benchmarks and audits.
 
 `pnpm test:coverage:changed` compares against `COVERAGE_BASE_REF` (or
-`origin/main` locally) and fails on uncovered executable changed lines.
+`origin/main` locally) and fails on uncovered executable changed lines and
+changed branch paths.
 `pnpm openapi:check` compares the generated OpenAPI document with the committed
 `docs/openapi.json` baseline and fails on breaking removals or stricter request
 requirements. Run `pnpm openapi:update` for intentional additive/breaking API

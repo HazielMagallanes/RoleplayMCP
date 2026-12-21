@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { createLogger } from "../../packages/core/src/index.js";
 import { createWebApp } from "../../packages/web/src/app.js";
@@ -17,7 +18,7 @@ const HTTP_METHODS = ["get", "post", "put", "patch", "delete"] as const;
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const baselinePath = join(repoRoot, "docs", "openapi.json");
 
-async function generateSpec(): Promise<Json> {
+export async function generateSpec(): Promise<Json> {
   const { app } = createWebApp({
     db: {} as never,
     config: {
@@ -76,6 +77,43 @@ function compareSchema(
       for (const value of baseEnum) {
         if (!currentEnum.some((candidate) => isDeepStrictEqual(candidate, value))) {
           issues.push(`${path}: enum value ${JSON.stringify(value)} removed`);
+        }
+      }
+    }
+  }
+
+  for (const key of ["pattern", "format"] as const) {
+    if (base[key] !== current[key] && (base[key] !== undefined || direction === "request")) {
+      issues.push(
+        `${path}: ${key} changed from ${JSON.stringify(base[key])} to ${JSON.stringify(current[key])}`,
+      );
+    }
+  }
+  if (direction === "request") {
+    for (const key of ["minLength", "minimum"] as const) {
+      const before = typeof base[key] === "number" ? (base[key] as number) : undefined;
+      const after = typeof current[key] === "number" ? (current[key] as number) : undefined;
+      if (before !== undefined && after !== undefined && after > before) {
+        issues.push(`${path}: ${key} constraint tightened`);
+      }
+    }
+    for (const key of ["maxLength", "maximum"] as const) {
+      const before = typeof base[key] === "number" ? (base[key] as number) : undefined;
+      const after = typeof current[key] === "number" ? (current[key] as number) : undefined;
+      if (before !== undefined && after !== undefined && after < before) {
+        issues.push(`${path}: ${key} constraint tightened`);
+      }
+    }
+  }
+  if (base.additionalProperties === true && current.additionalProperties === false) {
+    issues.push(`${path}: additionalProperties became false`);
+  }
+  for (const unionKey of ["oneOf", "anyOf"] as const) {
+    if (Array.isArray(base[unionKey])) {
+      const currentOptions = Array.isArray(current[unionKey]) ? current[unionKey] : [];
+      for (const option of base[unionKey] as unknown[]) {
+        if (!currentOptions.some((candidate) => isDeepStrictEqual(candidate, option))) {
+          issues.push(`${path}: ${unionKey} option removed`);
         }
       }
     }
@@ -190,7 +228,7 @@ function compareOperation(
   }
 }
 
-function breakingChanges(base: Json, current: Json): string[] {
+export function breakingChanges(base: Json, current: Json): string[] {
   const issues: string[] = [];
   const basePaths = asObject(base.paths) ?? {};
   const currentPaths = asObject(current.paths) ?? {};
@@ -214,26 +252,64 @@ function breakingChanges(base: Json, current: Json): string[] {
   return issues;
 }
 
-const current = await generateSpec();
-const operationCount = Object.values(asObject(current.paths) ?? {}).reduce<number>(
-  (sum, methods) => sum + Object.keys(asObject(methods) ?? {}).length,
-  0,
-);
-
-if (process.argv.includes("--update")) {
-  writeFileSync(baselinePath, `${JSON.stringify(current, null, 2)}\n`);
-  console.log(`Updated ${baselinePath} with ${operationCount} operations.`);
-} else {
-  if (!existsSync(baselinePath)) {
-    console.error(`Missing OpenAPI baseline at ${baselinePath}. Run pnpm openapi:update.`);
-    process.exit(1);
+function baselineFromRef(ref: string): Json {
+  const result = spawnSync("git", ["show", `${ref}:docs/openapi.json`], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  if (result.status !== 0) {
+    throw new Error(`Could not read docs/openapi.json from ${ref}: ${result.stderr.trim()}`);
   }
-  const baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Json;
+  return JSON.parse(result.stdout) as Json;
+}
+
+async function main(): Promise<void> {
+  const current = await generateSpec();
+  const operationCount = Object.values(asObject(current.paths) ?? {}).reduce<number>(
+    (sum, methods) => sum + Object.keys(asObject(methods) ?? {}).length,
+    0,
+  );
+
+  if (process.argv.includes("--update")) {
+    writeFileSync(baselinePath, `${JSON.stringify(current, null, 2)}\n`);
+    console.log(`Updated ${baselinePath} with ${operationCount} operations.`);
+    return;
+  }
+
+  const baseIndex = process.argv.indexOf("--base");
+  const baseRef = baseIndex >= 0 ? process.argv[baseIndex + 1] : process.env.OPENAPI_BASE_REF;
+  let baseline: Json;
+  let sourceLabel: string;
+  if (baseRef) {
+    try {
+      baseline = baselineFromRef(baseRef);
+      sourceLabel = `${baseRef}:docs/openapi.json`;
+    } catch {
+      // The first PR introducing the baseline has no copy on its base yet.
+      baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Json;
+      sourceLabel = "docs/openapi.json (base ref has no baseline yet)";
+    }
+  } else {
+    if (!existsSync(baselinePath)) {
+      console.error(`Missing OpenAPI baseline at ${baselinePath}. Run pnpm openapi:update.`);
+      process.exit(1);
+    }
+    baseline = JSON.parse(readFileSync(baselinePath, "utf8")) as Json;
+    sourceLabel = "docs/openapi.json";
+  }
   const issues = breakingChanges(baseline, current);
   if (issues.length > 0) {
-    console.error(`OpenAPI breaking changes (${issues.length}):\n- ${issues.join("\n- ")}`);
+    console.error(
+      `OpenAPI breaking changes vs ${sourceLabel} (${issues.length}):\n- ${issues.join("\n- ")}`,
+    );
     process.exitCode = 1;
   } else {
-    console.log(`OpenAPI contract: no breaking changes across ${operationCount} operations.`);
+    console.log(
+      `OpenAPI contract: no breaking changes vs ${sourceLabel} across ${operationCount} operations.`,
+    );
   }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
 }

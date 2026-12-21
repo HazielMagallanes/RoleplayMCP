@@ -46,6 +46,23 @@ describe("ConnectionSettings", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid token.");
   });
 
+  it("keeps the copy label when clipboard access fails", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy config" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("mcp")));
+    expect(screen.getByRole("button", { name: "Copy config" })).toBeInTheDocument();
+  });
+
+  it("does not clear the session when locking is cancelled", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Lock codex" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(api.clearSession).not.toHaveBeenCalled();
+  });
+
   it("copies the stdio config", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {

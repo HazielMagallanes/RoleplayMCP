@@ -1,16 +1,47 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../src/App";
 import "../src/i18n";
 import * as api from "@/lib/api";
-import { campaignSummary } from "./fixtures";
+import {
+  campaignOverview,
+  campaignShell,
+  campaignSummary,
+  characterDetail,
+  characterSummary,
+  event,
+  factionDetail,
+  factionSummary,
+  item,
+  skill,
+  worldSection,
+} from "./fixtures";
+
+vi.mock("@/components/CampaignLayout", async () => {
+  const { Outlet } = await import("react-router-dom");
+  return {
+    CampaignLayout: Outlet,
+    useCampaign: () => ({ campaign: "demo", detail: campaignShell }),
+  };
+});
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof api>();
   return {
     ...actual,
     getSession: vi.fn(),
+    getCampaignMeta: vi.fn(),
+    getCampaignOverview: vi.fn(),
+    listCharacters: vi.fn(),
+    getCharacter: vi.fn(),
+    listItems: vi.fn(),
+    listSkills: vi.fn(),
+    listFactions: vi.fn(),
+    getFaction: vi.fn(),
+    listEvents: vi.fn(),
+    getWorld: vi.fn(),
     listCampaigns: vi.fn(),
+    updateTheme: vi.fn(),
   };
 });
 
@@ -31,6 +62,17 @@ beforeEach(() => {
       },
     ],
   });
+  vi.mocked(api.getCampaignMeta).mockResolvedValue(campaignShell);
+  vi.mocked(api.getCampaignOverview).mockResolvedValue(campaignOverview);
+  vi.mocked(api.listCharacters).mockResolvedValue({ items: [characterSummary], nextCursor: null });
+  vi.mocked(api.getCharacter).mockResolvedValue({ character: characterDetail });
+  vi.mocked(api.listItems).mockResolvedValue({ items: [item], nextCursor: null });
+  vi.mocked(api.listSkills).mockResolvedValue({ items: [skill], nextCursor: null });
+  vi.mocked(api.listFactions).mockResolvedValue({ items: [factionSummary], nextCursor: null });
+  vi.mocked(api.getFaction).mockResolvedValue({ faction: factionDetail, events: [event] });
+  vi.mocked(api.listEvents).mockResolvedValue({ items: [event], nextCursor: null });
+  vi.mocked(api.getWorld).mockResolvedValue({ sections: [worldSection] });
+  vi.mocked(api.updateTheme).mockResolvedValue({ campaign: campaignOverview.campaign });
 });
 
 afterEach(() => {
@@ -96,6 +138,29 @@ describe("App shell", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Lost in the dark" }),
     ).toBeInTheDocument();
+  });
+
+  it("loads every campaign route through the lazy router", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ tokenRequired: false, authenticated: true });
+    const routes = [
+      "/c/demo",
+      "/c/demo/characters",
+      "/c/demo/characters/00000000-0000-4000-8000-000000000002",
+      "/c/demo/items",
+      "/c/demo/skills",
+      "/c/demo/factions",
+      "/c/demo/factions/00000000-0000-4000-8000-000000000008",
+      "/c/demo/timeline",
+      "/c/demo/world",
+      "/c/demo/settings",
+      "/c/demo/does-not-exist",
+    ];
+    for (const route of routes) {
+      window.history.pushState({}, "", route);
+      const view = render(<App />);
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument());
+      view.unmount();
+    }
   });
 
   it("continues without storage when removeItem is blocked", async () => {

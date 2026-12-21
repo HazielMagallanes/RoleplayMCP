@@ -56,6 +56,11 @@ and this project adheres to
   bundle-size budgets, seeded property tests, targeted mutation checks and a
   nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
   `test:benchmark`.
+- Expanded mutation checks for core utilities and media URL/IP policy, OpenAPI
+  checker unit tests and base-ref comparison, crash-safe CLI failure tests,
+  migration-prefix upgrades, HTTP read load harness, cross-browser nightly E2E
+  matrix, artifact uploads and changed-branch coverage enforcement; added the
+  accessibility release record template.
 - Changed-line coverage enforcement, committed OpenAPI compatibility baseline
   with `openapi:check`/`openapi:update`, parallel CI jobs for static checks,
   tests, isolated E2E and Docker smoke, and nightly dependency audits.

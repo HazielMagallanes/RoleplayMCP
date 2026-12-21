@@ -87,14 +87,14 @@ const SCOPES: Record<string, string[]> = {
 // Central gates replace per-package thresholds because root suites now
 // contribute coverage to the same source files.
 const GATES: Record<string, Gate> = {
-  global: { statements: 86, branches: 76, functions: 86, lines: 89 },
-  contracts: { statements: 97, branches: 78, functions: 96, lines: 98 },
-  core: { statements: 84, branches: 77, functions: 83, lines: 88 },
-  mcp: { statements: 92, branches: 62, functions: 94, lines: 92 },
-  ui: { statements: 83, branches: 74, functions: 79, lines: 86 },
-  web: { statements: 91, branches: 79, functions: 93, lines: 94 },
-  installer: { statements: 81, branches: 73, functions: 94, lines: 86 },
-  "roleplay-enforcer": { statements: 81, branches: 73, functions: 91, lines: 87 },
+  global: { statements: 88, branches: 78, functions: 89, lines: 91 },
+  contracts: { statements: 99, branches: 84, functions: 100, lines: 100 },
+  core: { statements: 86, branches: 79, functions: 84, lines: 90 },
+  mcp: { statements: 98, branches: 67, functions: 99, lines: 98 },
+  ui: { statements: 87, branches: 75, functions: 88, lines: 89 },
+  web: { statements: 92, branches: 80, functions: 94, lines: 95 },
+  installer: { statements: 82, branches: 74, functions: 97, lines: 87 },
+  "roleplay-enforcer": { statements: 82, branches: 74, functions: 93, lines: 88 },
 };
 
 const RUNS: { name: string; args: string[] }[] = [
@@ -483,7 +483,10 @@ function checkChangedLines(files: CoverageFinal, failures: string[]): string {
   if (changed.length === 0) return `Changed coverage (${baseRef}): no changed source lines`;
   let executable = 0;
   let covered = 0;
+  let branchPaths = 0;
+  let coveredBranchPaths = 0;
   const uncovered: string[] = [];
+  const uncoveredBranches: string[] = [];
   const missingFiles = new Set<string>();
   for (const entry of changed) {
     const coverage = files[entry.file];
@@ -492,10 +495,20 @@ function checkChangedLines(files: CoverageFinal, failures: string[]): string {
       continue;
     }
     const lines = lineCounts(coverage);
-    if (!lines.has(entry.line)) continue;
-    executable += 1;
-    if ((lines.get(entry.line) ?? 0) > 0) covered += 1;
-    else uncovered.push(`${entry.file}:${entry.line}`);
+    if (lines.has(entry.line)) {
+      executable += 1;
+      if ((lines.get(entry.line) ?? 0) > 0) covered += 1;
+      else uncovered.push(`${entry.file}:${entry.line}`);
+    }
+    for (const [key, metadata] of Object.entries(coverage.branchMap)) {
+      if (metadata.line !== entry.line) continue;
+      const counts = coverage.b[key] ?? [];
+      counts.forEach((count, index) => {
+        branchPaths += 1;
+        if (count > 0) coveredBranchPaths += 1;
+        else uncoveredBranches.push(`${entry.file}:${entry.line}#${index}`);
+      });
+    }
   }
   if (missingFiles.size > 0) {
     failures.push(`changed files missing from merged coverage: ${[...missingFiles].join(", ")}`);
@@ -506,8 +519,15 @@ function checkChangedLines(files: CoverageFinal, failures: string[]): string {
       `changed-line coverage is ${covered}/${executable}; uncovered: ${preview}${uncovered.length > 12 ? ` (+${uncovered.length - 12} more)` : ""}`,
     );
   }
+  if (uncoveredBranches.length > 0) {
+    const preview = uncoveredBranches.slice(0, 12).join(", ");
+    failures.push(
+      `changed-branch coverage is ${coveredBranchPaths}/${branchPaths}; uncovered: ${preview}${uncoveredBranches.length > 12 ? ` (+${uncoveredBranches.length - 12} more)` : ""}`,
+    );
+  }
   const pct = executable === 0 ? 100 : (covered / executable) * 100;
-  return `Changed coverage (${baseRef}): ${covered}/${executable} executable changed lines (${pct.toFixed(1)}%)`;
+  const branchPct = branchPaths === 0 ? 100 : (coveredBranchPaths / branchPaths) * 100;
+  return `Changed coverage (${baseRef}): ${covered}/${executable} lines (${pct.toFixed(1)}%), ${coveredBranchPaths}/${branchPaths} branch paths (${branchPct.toFixed(1)}%)`;
 }
 
 function main(): void {

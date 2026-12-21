@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -186,6 +186,40 @@ describe("MCP campaign, character, relationship and event tools", () => {
       const items = listed.items as { id: string; title: string }[];
       expect(items).toHaveLength(1);
       expect(items[0]?.title).toBe("A favor at the East Docks");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
+describe("MCP image tools", () => {
+  it("attaches a local import image to an NPC and removes it", async () => {
+    const { client, server } = await connect();
+    try {
+      const slug = await seedCampaign(client);
+      await writeFile(
+        join(mediaDir, "npc-portrait.png"),
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFklEQVQYlWMQkdP4TwxmGFUoQtfgAQBnLYbFEKfWTwAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      );
+      const attached = await call(client, "image_attach", {
+        campaign: slug,
+        entityType: "character",
+        entity: "Mira",
+        imagePath: join(mediaDir, "npc-portrait.png"),
+        credit: "Local fixture",
+      });
+      expect((attached.image as { id: string }).id).toBeTruthy();
+
+      const removed = await call(client, "image_remove", {
+        campaign: slug,
+        entityType: "character",
+        entity: "Mira",
+      });
+      expect(removed).toEqual({ ok: true });
     } finally {
       await client.close();
       await server.close();
