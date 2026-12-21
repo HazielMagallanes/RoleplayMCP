@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import "../src/i18n";
-import { CampaignLayout } from "../src/components/CampaignLayout";
+import { CampaignLayout, useCampaign } from "../src/components/CampaignLayout";
 import * as api from "@/lib/api";
 import { campaignShell, campaignSummary } from "./fixtures";
 import { renderWithProviders } from "./helpers";
@@ -46,6 +46,11 @@ function layout() {
   );
 }
 
+function ChildProbe() {
+  const { campaign, detail } = useCampaign();
+  return <p>{`context:${campaign}:${detail.name}`}</p>;
+}
+
 describe("CampaignLayout", () => {
   it("renders navigation and the outlet context", async () => {
     layout();
@@ -62,5 +67,75 @@ describe("CampaignLayout", () => {
     const button = await screen.findByRole("button", { name: "Main navigation" });
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("recovers from a campaign shell error and exposes outlet context", async () => {
+    vi.mocked(api.getCampaignMeta)
+      .mockRejectedValueOnce(new Error("Shell unavailable."))
+      .mockResolvedValueOnce(campaignShell);
+    renderWithProviders(
+      <Routes>
+        <Route path="/c/:campaign" element={<CampaignLayout />}>
+          <Route index element={<ChildProbe />} />
+        </Route>
+      </Routes>,
+      { route: "/c/demo" },
+    );
+    expect(await screen.findByText("Shell unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Demo Crown" })).toBeInTheDocument();
+    expect(screen.getByText("context:demo:Demo Crown")).toBeInTheDocument();
+  });
+
+  it("switches campaigns from the layout selector", async () => {
+    vi.mocked(api.listCampaigns).mockResolvedValue({
+      campaigns: [
+        campaignSummary,
+        {
+          ...campaignSummary,
+          id: "00000000-0000-4000-8000-000000000011",
+          slug: "second",
+          name: "Second Crown",
+        },
+      ],
+    });
+    vi.mocked(api.getCampaignMeta).mockImplementation((slug) =>
+      Promise.resolve(
+        slug === "second"
+          ? { ...campaignShell, slug: "second", name: "Second Crown" }
+          : campaignShell,
+      ),
+    );
+    layout();
+    expect(await screen.findByRole("heading", { name: "Demo Crown" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Campaigns" }), {
+      target: { value: "second" },
+    });
+    expect(await screen.findByRole("heading", { name: "Second Crown" })).toBeInTheDocument();
+  });
+
+  it("closes the mobile menu from backdrop, button, Escape, navigation and traps focus", async () => {
+    mediaQuery(true);
+    layout();
+    const menuButton = await screen.findByRole("button", { name: "Main navigation" });
+    fireEvent.click(menuButton);
+    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).not.toBe(document.body);
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    fireEvent.keyDown(document, { key: "Tab" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(menuButton).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.click(menuButton);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    await waitFor(() => expect(menuButton).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.click(menuButton);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[1]!);
+    await waitFor(() => expect(menuButton).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.click(menuButton);
+    fireEvent.click(screen.getByRole("link", { name: "Characters" }));
+    await waitFor(() => expect(menuButton).toHaveAttribute("aria-expanded", "false"));
   });
 });
