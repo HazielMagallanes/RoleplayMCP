@@ -1,49 +1,52 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { uuidv7 } from "uuidv7";
-import { createDatabase, type DatabaseHandle } from "../src/db/client.js";
-import { events } from "../src/db/schema.js";
 import {
   createCampaign,
+  events,
   getRecentEvents,
   isDatabaseBusy,
   setWorldSection,
   setWorldTime,
   type AppError,
-} from "../src/index.js";
-import { startTestDatabase, type TestDatabase } from "./test-db.js";
+} from "@roleplay/core";
 
-let testDb: TestDatabase;
+import {
+  openSecondConnection,
+  openSuiteDatabase,
+  type SuiteDatabase,
+} from "../../support/database.js";
+import type { DatabaseHandle } from "@roleplay/core";
+let suite: SuiteDatabase;
 let second: DatabaseHandle;
 
 beforeAll(async () => {
-  testDb = await startTestDatabase();
-  second = createDatabase(testDb.connectionString, { max: 5 });
-}, 120_000);
+  suite = await openSuiteDatabase();
+  second = openSecondConnection(suite.connectionString);
+});
 
 afterAll(async () => {
   await second.close();
-  await testDb.stop();
-}, 60_000);
+  await suite.close();
+});
 
 beforeEach(async () => {
-  await testDb.reset();
+  await suite.reset();
 }, 30_000);
 
 describe("write conflicts", () => {
   it("maps a world-section key collision to a conflict", async () => {
-    const campaign = await createCampaign(testDb.handle.db, { name: "World Crown" });
-    const first = await setWorldSection(testDb.handle.db, {
+    const campaign = await createCampaign(suite.handle.db, { name: "World Crown" });
+    const first = await setWorldSection(suite.handle.db, {
       campaign: campaign.id,
       title: "Alpha",
       content: "First",
     });
-    const second = await setWorldSection(testDb.handle.db, {
+    const second = await setWorldSection(suite.handle.db, {
       campaign: campaign.id,
       title: "Beta",
       content: "Second",
     });
 
-    const error = await setWorldSection(testDb.handle.db, {
+    const error = await setWorldSection(suite.handle.db, {
       campaign: campaign.id,
       id: second.id,
       key: first.key,
@@ -56,7 +59,7 @@ describe("write conflicts", () => {
 
   it("retries a concurrent campaign slug collision", async () => {
     const results = await Promise.allSettled([
-      createCampaign(testDb.handle.db, { name: "Same Name" }),
+      createCampaign(suite.handle.db, { name: "Same Name" }),
       createCampaign(second.db, { name: "Same Name" }),
     ]);
     const fulfilled = results.filter(
@@ -68,10 +71,14 @@ describe("write conflicts", () => {
   });
 
   it("orders recent events by id when timestamps match", async () => {
-    const campaign = await createCampaign(testDb.handle.db, { name: "Event Crown" });
+    const campaign = await createCampaign(suite.handle.db, { name: "Event Crown" });
     const createdAt = new Date("2026-01-01T00:00:00.000Z");
-    const ids = [uuidv7(), uuidv7(), uuidv7()].sort();
-    await testDb.handle.db.insert(events).values(
+    const ids = [
+      "00000000-0000-4000-8000-000000000003",
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+    ].sort();
+    await suite.handle.db.insert(events).values(
       ids.map((id, index) => ({
         id,
         campaignId: campaign.id,
@@ -83,13 +90,13 @@ describe("write conflicts", () => {
       })),
     );
 
-    const recent = await getRecentEvents(testDb.handle.db, campaign.id, 10);
+    const recent = await getRecentEvents(suite.handle.db, campaign.id, 10);
     expect(recent.map((event) => event.id)).toEqual([...ids].sort().reverse());
   });
 
   it("keeps absolute world time updates available after a turn", async () => {
-    const campaign = await createCampaign(testDb.handle.db, { name: "Time Crown" });
-    const updated = await setWorldTime(testDb.handle.db, {
+    const campaign = await createCampaign(suite.handle.db, { name: "Time Crown" });
+    const updated = await setWorldTime(suite.handle.db, {
       campaign: campaign.id,
       worldYear: 42,
       worldDateLabel: "Late Frost",

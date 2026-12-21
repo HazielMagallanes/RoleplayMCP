@@ -7,25 +7,25 @@ import {
   getCampaignOverview,
   recordEvent,
   setWorldSection,
-} from "../src/index.js";
-import { startTestDatabase, type TestDatabase } from "./test-db.js";
+} from "@roleplay/core";
 
-let testDb: TestDatabase;
+import { openSuiteDatabase, type SuiteDatabase } from "../../support/database.js";
+let suite: SuiteDatabase;
 
 beforeAll(async () => {
-  testDb = await startTestDatabase();
-}, 120_000);
+  suite = await openSuiteDatabase();
+});
 
 afterAll(async () => {
-  await testDb.stop();
-}, 60_000);
+  await suite.close();
+});
 
 beforeEach(async () => {
-  await testDb.reset();
+  await suite.reset();
 }, 30_000);
 
 async function seedReadModel() {
-  const db = testDb.handle.db;
+  const db = suite.handle.db;
   const campaign = await createCampaign(db, {
     name: "Read Model Crown",
     premise: "Context and overview previews.",

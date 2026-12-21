@@ -19,25 +19,25 @@ import {
   resolveItem,
   resolveSkill,
   skills,
-} from "../src/index.js";
-import { startTestDatabase, type TestDatabase } from "./test-db.js";
+} from "@roleplay/core";
 
-let testDb: TestDatabase;
+import { openSuiteDatabase, type SuiteDatabase } from "../../support/database.js";
+let suite: SuiteDatabase;
 
 beforeAll(async () => {
-  testDb = await startTestDatabase();
-}, 120_000);
+  suite = await openSuiteDatabase();
+});
 
 afterAll(async () => {
-  await testDb.stop();
-}, 60_000);
+  await suite.close();
+});
 
 beforeEach(async () => {
-  await testDb.reset();
+  await suite.reset();
 }, 30_000);
 
 async function campaigns() {
-  const db = testDb.handle.db;
+  const db = suite.handle.db;
   const alpha = await createCampaign(db, {
     name: "Alpha Crown",
     premise: "The first campaign.",
@@ -64,7 +64,7 @@ describe("campaign resolution", () => {
   });
 
   it("auto-selects a single campaign and reports ambiguity when no reference is supplied", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     const only = await createCampaign(db, { name: "Only Crown" });
     await expect(resolveCampaign(db)).resolves.toMatchObject({ id: only.id });
 
@@ -77,7 +77,7 @@ describe("campaign resolution", () => {
   });
 
   it("reports no active campaign, name ambiguity and missing references", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     await expect(resolveCampaign(db)).rejects.toMatchObject({
       code: "NOT_FOUND",
       status: 404,

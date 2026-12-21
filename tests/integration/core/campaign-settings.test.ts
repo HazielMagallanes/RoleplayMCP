@@ -9,26 +9,26 @@ import {
   setWorldTime,
   updateCampaign,
   updateCampaignSettings,
-} from "../src/index.js";
-import { startTestDatabase, type TestDatabase } from "./test-db.js";
+} from "@roleplay/core";
 
-let testDb: TestDatabase;
+import { openSuiteDatabase, type SuiteDatabase } from "../../support/database.js";
+let suite: SuiteDatabase;
 
 beforeAll(async () => {
-  testDb = await startTestDatabase();
-}, 120_000);
+  suite = await openSuiteDatabase();
+});
 
 afterAll(async () => {
-  await testDb.stop();
-}, 60_000);
+  await suite.close();
+});
 
 beforeEach(async () => {
-  await testDb.reset();
+  await suite.reset();
 }, 30_000);
 
 describe("campaign settings and shell", () => {
   it("updates image-policy settings partially and preserves the omitted gate", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     const campaign = await createCampaign(db, {
       name: "Settings Crown",
       autoImagesEnabled: false,
@@ -52,7 +52,7 @@ describe("campaign settings and shell", () => {
   });
 
   it("returns a compact shell for a campaign", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     const campaign = await createCampaign(db, {
       name: "Shell Crown",
       genre: "Dark fantasy",
@@ -74,7 +74,7 @@ describe("campaign settings and shell", () => {
 
 describe("campaign update and world time", () => {
   it("clears nullable metadata and preserves omitted fields", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     const campaign = await createCampaign(db, {
       name: "Update Crown",
       system: "D&D",
@@ -117,7 +117,7 @@ describe("campaign update and world time", () => {
   });
 
   it("requires a world-time field and updates only the fields that were provided", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     const campaign = await createCampaign(db, {
       name: "Time Crown",
       worldYear: 12,
@@ -147,7 +147,7 @@ describe("campaign update and world time", () => {
   });
 
   it("generates a unique suffix for duplicate campaign names and caps list results", async () => {
-    const db = testDb.handle.db;
+    const db = suite.handle.db;
     const first = await createCampaign(db, { name: "Same Crown" });
     const second = await createCampaign(db, { name: "Same Crown" });
     expect(first.slug).toBe("same-crown");
