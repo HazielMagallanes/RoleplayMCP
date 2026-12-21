@@ -56,6 +56,8 @@ and this project adheres to
   bundle-size budgets, seeded property tests, targeted mutation checks and a
   nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
   `test:benchmark`.
+- Web security/limiter/error helper tests, raising web coverage to 95.3%
+  statements and 85.6% branches.
 - Coverage gap reporting command and expanded MCP optional-branch coverage.
 - Optional MCP filter/context branches and display/bar formatting coverage,
   raising MCP branch coverage to 76.9% and UI branch coverage to 78.7%.
