@@ -5,16 +5,18 @@ import type { CharacterStat, CharacterSummary } from "@roleplay/contracts";
 import en from "../src/i18n/en.json";
 import es from "../src/i18n/es.json";
 import "../src/i18n";
-import { StatBar } from "../src/components/Bars";
+import { MasteryBar, StatBar } from "../src/components/Bars";
 import { CharacterCard } from "../src/components/cards/CharacterCard";
 import { ImageCredit } from "../src/components/ImageCredit";
 import { TruncatedNotice } from "../src/components/TruncatedNotice";
 import {
+  cn,
   formatDate,
   formatWorldDate,
   imageSrcSet,
   imageThumbSrcSet,
   rarityClasses,
+  relationshipColor,
   relationshipTone,
   statusDot,
 } from "../src/lib/format";
@@ -134,5 +136,87 @@ describe("CharacterCard", () => {
       "href",
       "/c/test-campaign/characters/01a25383-24aa-7898-a431-fd4c9f2efc85",
     );
+  });
+});
+
+describe("display formatting branches", () => {
+  it("maps every relationship tone/color and rarity/status bucket", () => {
+    expect(relationshipTone(null)).toBe("neutral");
+    expect(relationshipTone(-40)).toBe("hostile");
+    expect(relationshipTone(-39)).toBe("cold");
+    expect(relationshipTone(-10)).toBe("neutral");
+    expect(relationshipTone(11)).toBe("warm");
+    expect(relationshipTone(41)).toBe("trusted");
+    for (const affinity of [null, -50, -20, 0, 30, 60]) {
+      expect(relationshipColor(affinity)).toContain("border-");
+    }
+    expect(relationshipColor(-50)).toContain("red");
+    expect(relationshipColor(-20)).toContain("orange");
+    expect(relationshipColor(0)).toContain("stone");
+    expect(relationshipColor(30)).toContain("emerald");
+    expect(relationshipColor(60)).toContain("sky");
+    for (const [rarity, color] of [
+      ["uncommon", "emerald"],
+      ["rare", "sky"],
+      ["epic", "violet"],
+      ["legendary", "amber"],
+      ["unique", "rose"],
+      ["common", "stone"],
+    ] as const) {
+      expect(rarityClasses(rarity.toUpperCase())).toContain(color);
+    }
+    for (const [status, color] of [
+      ["alive", "emerald"],
+      ["active", "emerald"],
+      ["dead", "red"],
+      ["destroyed", "red"],
+      ["missing", "amber"],
+      ["hidden", "amber"],
+      ["former", "stone"],
+      ["disbanded", "stone"],
+      ["unknown", "sky"],
+    ] as const) {
+      expect(statusDot(status)).toContain(color);
+    }
+    expect(cn("px-2", { hidden: false, block: true }, "px-4")).toBe("block px-4");
+  });
+
+  it("formats undated/years/times and renders stat bars with and without maxima", () => {
+    expect(formatWorldDate(null, null, null, "Undated")).toBe("Undated");
+    expect(formatWorldDate(7, "Frost", "night", "Undated", "Year")).toBe("Frost · Year 7 · night");
+    const { rerender } = render(
+      <StatBar
+        stat={{
+          key: "hp",
+          name: "Health",
+          value: 30,
+          maxValue: 20,
+          minValue: 0,
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.getByRole("progressbar")).toHaveStyle({ width: "100%" });
+    rerender(
+      <StatBar
+        stat={{
+          key: "open",
+          name: "Open",
+          value: 5,
+          maxValue: null,
+          minValue: 0,
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    rerender(<MasteryBar name="Stealth" mastery={42} rank="Adept" />);
+    expect(screen.getByRole("progressbar", { name: "Stealth" })).toBeInTheDocument();
+    rerender(<MasteryBar name="Stealth" mastery={42} />);
+    expect(screen.getByText("42/100")).toBeInTheDocument();
   });
 });

@@ -227,6 +227,120 @@ describe("MCP image tools", () => {
   });
 });
 
+describe("MCP optional argument branches", () => {
+  it("covers filters, cursors, page markers and optional campaign context flags", async () => {
+    const { client, server } = await connect();
+    try {
+      const slug = await seedCampaign(client);
+      await call(client, "skill_create", { campaign: slug, name: "Shadowstep" });
+      await call(client, "skill_create", { campaign: slug, name: "Arcana" });
+      const skillsFirst = await call(client, "skill_list", { campaign: slug, limit: 1 });
+      expect(skillsFirst.nextCursor).toBeTruthy();
+      await call(client, "skill_list", {
+        campaign: slug,
+        limit: 1,
+        cursor: skillsFirst.nextCursor as string,
+      });
+
+      await call(client, "item_create", {
+        campaign: slug,
+        name: "Lantern",
+        type: "tool",
+        rarity: "rare",
+      });
+      await call(client, "item_create", {
+        campaign: slug,
+        name: "Rope",
+        type: "tool",
+        rarity: "rare",
+      });
+      const itemsFirst = await call(client, "item_list", {
+        campaign: slug,
+        q: "r",
+        type: "tool",
+        rarity: "rare",
+        limit: 1,
+      });
+      expect(itemsFirst.nextCursor).toBeTruthy();
+      await call(client, "item_list", {
+        campaign: slug,
+        limit: 1,
+        cursor: itemsFirst.nextCursor as string,
+      });
+
+      await call(client, "faction_create", { campaign: slug, name: "Harbor Guild" });
+      await call(client, "event_record", {
+        campaign: slug,
+        title: "Event one",
+        summary: "First scene.",
+        participants: ["Kael"],
+        factions: ["Harbor Guild"],
+        kind: "scene",
+      });
+      await call(client, "event_record", {
+        campaign: slug,
+        title: "Event two",
+        summary: "Second scene.",
+        participants: ["Kael"],
+        factions: ["Harbor Guild"],
+        kind: "scene",
+      });
+      const eventsFirst = await call(client, "event_list", {
+        campaign: slug,
+        character: "Kael",
+        faction: "Harbor Guild",
+        kind: "scene",
+        q: "event",
+        includeTurns: true,
+        limit: 1,
+      });
+      expect(eventsFirst.nextCursor).toBeTruthy();
+      await call(client, "event_list", {
+        campaign: slug,
+        cursor: eventsFirst.nextCursor as string,
+      });
+
+      const characters = await call(client, "character_list", { campaign: slug, limit: 1 });
+      expect(characters.nextCursor).toBeTruthy();
+
+      const minimalContext = await call(client, "campaign_context", {
+        campaign: slug,
+        recentEvents: 0,
+        includeFactions: false,
+        includePcs: false,
+        includeKeyNpcs: false,
+      });
+      expect(minimalContext).toMatchObject({
+        playerCharacters: [],
+        keyNpcs: [],
+        factions: [],
+        recentEvents: [],
+      });
+      await call(client, "campaign_context", {
+        campaign: slug,
+        recentEvents: 2,
+        includeFactions: true,
+        includePcs: true,
+        includeKeyNpcs: true,
+      });
+
+      const themed = await call(client, "campaign_set_theme", {
+        campaign: slug,
+        theme: { preset: "slate" },
+      });
+      expect((themed.theme as { preset: string }).preset).toBe("slate");
+      const timed = await call(client, "world_time_set", {
+        campaign: slug,
+        worldDateLabel: "High Noon",
+      });
+      expect(timed.worldDateLabel).toBe("High Noon");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+});
+
 describe("MCP catalog, inventory and faction tools", () => {
   it("updates skills and items, adds/removes inventory and lists the results", async () => {
     const { client, server } = await connect();

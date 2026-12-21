@@ -172,8 +172,8 @@ describe("runtime process entrypoints", () => {
 
       const stopped = waitForExit(second);
       second.kill("SIGTERM");
-      // tsx may forward the signal after the inner process has already exited cleanly.
-      expect([0, null]).toContain(await stopped);
+      // The tsx wrapper can report the forwarded signal instead of the inner graceful exit code.
+      expect([0, null, 143]).toContain(await stopped);
     } finally {
       if (first.exitCode === null) first.kill("SIGKILL");
       if (second && second.exitCode === null) second.kill("SIGKILL");
