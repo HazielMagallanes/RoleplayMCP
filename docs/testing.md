@@ -78,6 +78,9 @@ under `coverage/` (`summary.txt`, `coverage-summary.json`, `coverage-final.json`
 moving a test into the shared harness no longer lowers a package's score.
 `pnpm test:coverage:merge` regenerates the merged report from the latest raw
 runs without re-running tests.
+`pnpm coverage:gaps` prints uncovered statement lines, branch locations and
+function names per file from the latest merged report; use it as the work queue
+for closing remaining files.
 
 Thresholds are central gates in `scripts/testing/coverage.ts`, applied per scope
 and globally after merging. They are floors that may only rise; raise the

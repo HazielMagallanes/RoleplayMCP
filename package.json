@@ -52,7 +52,8 @@
     "openapi:update": "tsx scripts/testing/openapi-contract.ts --update",
     "test:mutation:fast": "tsx scripts/testing/mutation-check.ts",
     "test:mutation:full": "tsx scripts/testing/mutation-check.ts --full",
-    "test:load": "tsx scripts/testing/load.ts"
+    "test:load": "tsx scripts/testing/load.ts",
+    "coverage:gaps": "tsx scripts/testing/coverage-gaps.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

@@ -90,7 +90,7 @@ const GATES: Record<string, Gate> = {
   global: { statements: 88, branches: 79, functions: 89, lines: 91 },
   contracts: { statements: 99, branches: 84, functions: 100, lines: 100 },
   core: { statements: 86, branches: 80, functions: 84, lines: 90 },
-  mcp: { statements: 98, branches: 76, functions: 99, lines: 98 },
+  mcp: { statements: 99, branches: 90, functions: 100, lines: 100 },
   ui: { statements: 89, branches: 78, functions: 88, lines: 90 },
   web: { statements: 92, branches: 80, functions: 94, lines: 95 },
   installer: { statements: 82, branches: 74, functions: 97, lines: 87 },

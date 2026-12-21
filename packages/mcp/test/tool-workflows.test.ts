@@ -213,6 +213,8 @@ describe("MCP image tools", () => {
         credit: "Local fixture",
       });
       expect((attached.image as { id: string }).id).toBeTruthy();
+      const loaded = await call(client, "character_get", { campaign: slug, character: "Mira" });
+      expect((loaded.imageAction as { status: string }).status).toBe("assigned");
 
       const removed = await call(client, "image_remove", {
         campaign: slug,
@@ -324,16 +326,124 @@ describe("MCP optional argument branches", () => {
         includeKeyNpcs: true,
       });
 
-      const themed = await call(client, "campaign_set_theme", {
+      const noCampaignEvents = await call(client, "event_list", {});
+      expect(noCampaignEvents.items).toBeDefined();
+      await call(client, "faction_list", {});
+      await call(client, "faction_create", { campaign: slug, name: "Harbor Court" });
+      const factionsPage = await call(client, "faction_list", {
         campaign: slug,
+        q: "harbor",
+        status: "active",
+        limit: 1,
+      });
+      expect(factionsPage.nextCursor).toBeTruthy();
+      await call(client, "faction_list", {
+        campaign: slug,
+        limit: 1,
+        cursor: factionsPage.nextCursor as string,
+      });
+      const noRankMember = await call(client, "faction_member_set", {
+        campaign: slug,
+        faction: "Harbor Guild",
+        character: "Mira",
+      });
+      expect(noRankMember.rank).toBeNull();
+      await call(client, "item_list", {});
+      await call(client, "relationship_set", {
+        campaign: slug,
+        from: "Kael",
+        to: "Mira",
+        kind: "ally",
+      });
+      await call(client, "relationship_set", {
+        campaign: slug,
+        from: "Mira",
+        to: "Kael",
+        kind: "rival",
+      });
+      const relationshipsFirst = await call(client, "relationship_list", {
+        campaign: slug,
+        limit: 1,
+      });
+      expect(relationshipsFirst.nextCursor).toBeTruthy();
+      await call(client, "relationship_list", {
+        campaign: slug,
+        limit: 1,
+        cursor: relationshipsFirst.nextCursor as string,
+      });
+
+      const themed = await call(client, "campaign_set_theme", {
         theme: { preset: "slate" },
       });
       expect((themed.theme as { preset: string }).preset).toBe("slate");
-      const timed = await call(client, "world_time_set", {
-        campaign: slug,
-        worldDateLabel: "High Noon",
+      await call(client, "world_time_set", { campaign: slug, worldDateLabel: "High Noon" });
+      await call(client, "world_time_set", { campaign: slug, worldYear: 20 });
+
+      const sparse = await call(client, "campaign_create", { name: "Sparse Crown" });
+      const sparseSlug = sparse.slug as string;
+      await call(client, "campaign_context", { campaign: sparseSlug });
+      const sparseTime = await call(client, "world_time_set", {
+        campaign: sparseSlug,
+        worldTimeOfDay: "dusk",
       });
-      expect(timed.worldDateLabel).toBe("High Noon");
+      expect(sparseTime.worldTimeOfDay).toBe("dusk");
+      const other = await call(client, "campaign_create", { name: "Other Crown" });
+      const otherSlug = other.slug as string;
+      await call(client, "world_time_set", { campaign: otherSlug, worldDateLabel: "Noon" });
+
+      await call(client, "event_record", {
+        campaign: slug,
+        title: "Long context event",
+        summary: "Long details.",
+        details: "D".repeat(1_500),
+      });
+      const contextWithTruncation = await call(client, "campaign_context", {
+        campaign: slug,
+        includePcs: false,
+        includeKeyNpcs: false,
+        includeFactions: false,
+      });
+      expect(contextWithTruncation.truncated).toContain("eventDetails");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  it("covers turn dedupe, multi-change output and session metadata", async () => {
+    const { client, server } = await connect();
+    try {
+      const slug = await seedCampaign(client);
+      await call(client, "item_create", { campaign: slug, name: "Torch" });
+      const input = {
+        campaign: slug,
+        clientTurnId: "mcp-duplicate-turn",
+        summary: "A two-change turn.",
+        participants: ["Kael"],
+        changes: [
+          { op: "inventory" as const, character: "Kael", item: "Torch", quantityDelta: 1 },
+          { op: "inventory" as const, character: "Kael", item: "Torch", quantityDelta: 1 },
+        ],
+      };
+      const first = await client.callTool({ name: "turn_commit", arguments: input });
+      expect(first.isError).not.toBe(true);
+      const second = await client.callTool({ name: "turn_commit", arguments: input });
+      expect(second.isError).not.toBe(true);
+      expect((second.structuredContent as { deduplicated?: boolean }).deduplicated).toBe(true);
+      const third = await client.callTool({
+        name: "turn_commit",
+        arguments: {
+          campaign: slug,
+          clientTurnId: "mcp-single-session-turn",
+          summary: "A single-change turn.",
+          participants: ["Kael"],
+          changes: [
+            { op: "inventory" as const, character: "Kael", item: "Torch", quantityDelta: 1 },
+          ],
+        },
+        _meta: { "ai.opencode/sessionID": "session-123" },
+      });
+      expect(third.isError).not.toBe(true);
     } finally {
       await client.close();
       await server.close();
