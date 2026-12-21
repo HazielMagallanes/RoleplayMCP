@@ -54,7 +54,11 @@ function runScript(script: string, extraEnv: Record<string, string> = {}) {
   return result;
 }
 
-async function insertOldOrphan(db: Database, suffix: string): Promise<string> {
+async function insertOldOrphan(
+  db: Database,
+  suffix: string,
+  ageMs = 2 * 60 * 60 * 1000,
+): Promise<string> {
   const [row] = await db
     .insert(media)
     .values({
@@ -67,7 +71,7 @@ async function insertOldOrphan(db: Database, suffix: string): Promise<string> {
       height: 10,
       byteSize: 100,
       variants: {},
-      createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      createdAt: new Date(Date.now() - ageMs),
     })
     .returning({ id: media.id });
   if (!row) throw new Error("orphan fixture was not inserted");
@@ -110,8 +114,36 @@ describe("core process entrypoints", () => {
     expect(second.stdout).toContain("demo seed skipped");
   });
 
+  it("exits non-zero with actionable failures and no credentials on invalid configuration", () => {
+    const migrateFailure = runScript("packages/core/src/db/migrate.ts", {
+      ROLEPLAY_MIGRATIONS_DIR: join(mediaDir, "missing-migrations"),
+    });
+    expect(migrateFailure.status).toBe(1);
+    const migrateOutput = `${migrateFailure.stdout}${migrateFailure.stderr}`;
+    expect(migrateOutput).toContain("database migration failed");
+    expect(migrateOutput).not.toContain("postgresql://");
+    expect(migrateOutput).not.toContain("roleplay:roleplay");
+
+    const pruneFailure = runScript("packages/core/src/media/prune.ts", {
+      DATABASE_URL: "postgresql://roleplay:super-secret-password@127.0.0.1:1/unreachable",
+    });
+    expect(pruneFailure.status).toBe(1);
+    const pruneOutput = `${pruneFailure.stdout}${pruneFailure.stderr}`;
+    expect(pruneOutput).toContain("media prune failed");
+    expect(pruneOutput).not.toContain("super-secret-password");
+  });
+
   it("prunes old orphan media in-process and through the CLI", async () => {
     const logger = createLogger("silent", 1);
+    const recentId = await insertOldOrphan(suite.handle.db, "c", 0);
+    const withinDefaultGrace = await runMediaPrune({
+      databaseUrl: suite.connectionString,
+      mediaDir: join(mediaDir, "media"),
+      logger,
+    });
+    expect(withinDefaultGrace).toBe(0);
+    const recentRows = await suite.handle.db.select().from(media).where(eq(media.id, recentId));
+    expect(recentRows).toHaveLength(1);
     const firstId = await insertOldOrphan(suite.handle.db, "a");
     const removed = await runMediaPrune({
       databaseUrl: suite.connectionString,

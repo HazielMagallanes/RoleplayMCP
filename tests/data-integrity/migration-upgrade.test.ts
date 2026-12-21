@@ -95,6 +95,40 @@ describe("database upgrade migrations", () => {
     }
   });
 
+  it.each([0, 5, 11])(
+    "upgrades cleanly from migration prefix %i to the current schema",
+    async (prefix) => {
+      const partialMigrations = await migrationsThrough(prefix);
+      const logger = createLogger("silent", 1);
+      try {
+        await withScratchDatabase(async (database) => {
+          await runMigrations({
+            databaseUrl: database.connectionString,
+            migrationsFolder: partialMigrations,
+            logger,
+          });
+          await runMigrations({
+            databaseUrl: database.connectionString,
+            migrationsFolder: fullMigrations,
+            logger,
+          });
+          const [columns] = await database.handle.sql<{ count: string }[]>`
+            select count(*)::text as count from information_schema.columns
+            where table_name = 'campaigns' and column_name = 'allow_any_image_host'
+          `;
+          expect(columns?.count).toBe("1");
+          const [triggers] = await database.handle.sql<{ count: string }[]>`
+            select count(*)::text as count from pg_trigger
+            where tgname like 'roleplay_campaign_integrity_%'
+          `;
+          expect(Number(triggers?.count)).toBeGreaterThanOrEqual(9);
+        });
+      } finally {
+        await rm(partialMigrations, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("rolls back a failed migration without losing data or advance the journal", async () => {
     const partialMigrations = await migrationsThrough(10);
     const failingMigrations = await mkdtemp(join(tmpdir(), "roleplay-failing-migrations-"));
