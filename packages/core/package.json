@@ -31,7 +31,7 @@
     "drizzle-orm": "^0.45.0",
     "ipaddr.js": "^2.5.0",
     "pino": "^10.4.0",
-    "postgres": "^4.2.0",
+    "postgres": "^4.3.0",
     "sharp": "^0.35.0",
     "uuidv7": "^1.2.0",
     "zod": "^4.6.0"
