@@ -79,6 +79,41 @@ describe("ImageUpload", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
+  it("rejects wrong file types and oversized images before uploading", async () => {
+    renderWithProviders(
+      <ImageUpload campaign="demo" entityType="character" entity="character-1" hasImage={false} />,
+    );
+    const input = screen.getByLabelText("Choose an image");
+    fireEvent.change(input, {
+      target: { files: [new File(["text"], "note.txt", { type: "text/plain" })] },
+    });
+    expect(await screen.findByText("Choose an image file.")).toBeInTheDocument();
+    const huge = new File(["x"], "huge.png", { type: "image/png" });
+    Object.defineProperty(huge, "size", { value: 21 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [huge] } });
+    expect(await screen.findByText("The image is larger than 20 MB.")).toBeInTheDocument();
+    expect(api.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it("surfaces upload failures and handles remove cancellation and errors", async () => {
+    vi.mocked(api.uploadImage).mockRejectedValueOnce("offline");
+    vi.mocked(api.removeImage).mockRejectedValueOnce(new Error("Remove failed."));
+    renderWithProviders(
+      <ImageUpload campaign="demo" entityType="character" entity="character-1" hasImage />,
+    );
+    fireEvent.change(screen.getByLabelText("Choose an image"), {
+      target: { files: [new File(["image"], "portrait.png", { type: "image/png" })] },
+    });
+    expect(await screen.findByText("The image could not be uploaded.")).toBeInTheDocument();
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+    expect(api.removeImage).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+    expect(await screen.findByText("Remove failed.")).toBeInTheDocument();
+  });
+
   it("removes an existing image after confirmation", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     renderWithProviders(
