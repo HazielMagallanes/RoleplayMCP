@@ -8,12 +8,14 @@ import { LocalMediaStore, createDatabase, createLogger } from "../../packages/co
 import { runMigrations } from "../../packages/core/src/db/migrate.js";
 import { seedDemo } from "../../packages/core/src/seed/demo.js";
 import { createWebApp } from "../../packages/web/src/app.js";
+import { checkLoadCeilings, loadCeilingsFromEnv } from "./load-budget.js";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const requests = Number(process.env.LOAD_REQUESTS ?? "60");
 const concurrency = Number(process.env.LOAD_CONCURRENCY ?? "8");
 const postgresImage =
   "postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71";
+const ceilings = loadCeilingsFromEnv();
 
 interface LoadResult {
   scenario: string;
@@ -115,7 +117,16 @@ try {
     runScenario("characters list", `/api/campaigns/${slug}/characters?limit=50`, runRequest),
     runScenario("timeline", `/api/campaigns/${slug}/events?limit=50`, runRequest),
   ]);
-  const results = { generatedAt: new Date().toISOString(), requests, concurrency, scenarios };
+  const violations = checkLoadCeilings(scenarios, ceilings);
+  const results = {
+    generatedAt: new Date().toISOString(),
+    requests,
+    concurrency,
+    ceilings,
+    withinCeilings: violations.length === 0,
+    violations,
+    scenarios,
+  };
   console.log(JSON.stringify(results, null, 2));
   await mkdir(join(repoRoot, "performance-results"), { recursive: true });
   const { writeFile } = await import("node:fs/promises");
@@ -123,6 +134,10 @@ try {
     join(repoRoot, "performance-results", "http.json"),
     `${JSON.stringify(results, null, 2)}\n`,
   );
+  if (violations.length > 0) {
+    console.error(`Load latency ceilings exceeded:\n- ${violations.join("\n- ")}`);
+    process.exitCode = 1;
+  }
 } finally {
   await database?.close();
   await container.stop();

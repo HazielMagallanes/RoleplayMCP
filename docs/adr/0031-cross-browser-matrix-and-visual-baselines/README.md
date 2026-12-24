@@ -1,6 +1,6 @@
 # 0031 — Cross-browser matrix, visual baselines and load reporting
 
-- **Status:** Accepted
+- **Status:** Partially superseded by [0033](../0033-load-ceilings-and-ci-aggregate-gate/README.md)
 - **Date:** 2026-12-20
 - **Related:** [0028](../0028-isolated-browser-e2e/README.md), [0029](../0029-query-bundle-budgets-and-mutation-checks/README.md), [0030](../0030-ci-governance-and-api-compat/README.md)
 

@@ -110,3 +110,21 @@ jobs:
       - name: Docker logs on failure
         if: failure()
         run: docker compose --profile app logs app db
+
+  check:
+    if: always()
+    needs: [static, tests, e2e, docker-smoke]
+    runs-on: ubuntu-latest
+    env:
+      STATIC_RESULT: ${{ needs.static.result }}
+      TESTS_RESULT: ${{ needs.tests.result }}
+      E2E_RESULT: ${{ needs.e2e.result }}
+      DOCKER_SMOKE_RESULT: ${{ needs['docker-smoke'].result }}
+    steps:
+      - name: Require every CI job to pass
+        run: |
+          echo "static=$STATIC_RESULT tests=$TESTS_RESULT e2e=$E2E_RESULT docker-smoke=$DOCKER_SMOKE_RESULT"
+          test "$STATIC_RESULT" = "success"
+          test "$TESTS_RESULT" = "success"
+          test "$E2E_RESULT" = "success"
+          test "$DOCKER_SMOKE_RESULT" = "success"

@@ -10,6 +10,14 @@ and this project adheres to
 
 ### Added
 
+- HTTP load checks now enforce per-scenario error and p50/p95/p99 latency
+  ceilings with configurable `LOAD_MAX_*` limits; CI has an aggregate `check`
+  job that preserves the required branch-protection context across parallel
+  jobs.
+- Corrected moved test paths in `docs/testing.md` and added ADR 0033; upgraded
+  `hono` to 4.13.27 to resolve the low-severity AWS Lambda host-header advisory
+  while honoring the minimum release age policy.
+
 - Per-file 100% statements, branches, functions and lines across contracts,
   core, MCP, UI, web, installer and roleplay-enforcer; all scope and global
   coverage gates are now 100%, `pnpm test:coverage` enforces the per-file

@@ -35,5 +35,6 @@ superseded rather than rewriting history.
 | [0028](0028-isolated-browser-e2e/README.md)                         | Accepted                     | Isolated browser E2E fixture and built application                    |
 | [0029](0029-query-bundle-budgets-and-mutation-checks/README.md)     | Accepted                     | Query/bundle budgets, property checks and targeted mutation guards    |
 | [0030](0030-ci-governance-and-api-compat/README.md)                 | Accepted                     | CI governance, changed-line coverage and API compatibility            |
-| [0031](0031-cross-browser-matrix-and-visual-baselines/README.md)    | Accepted                     | Cross-browser matrix, visual baselines and load reporting             |
+| [0031](0031-cross-browser-matrix-and-visual-baselines/README.md)    | Partially superseded by 0033 | Cross-browser matrix, visual baselines and load reporting             |
 | [0032](0032-full-per-file-coverage/README.md)                       | Accepted                     | Full per-file coverage and unreachable-branch removal                 |
+| [0033](0033-load-ceilings-and-ci-aggregate-gate/README.md)          | Accepted                     | Load latency ceilings, CI aggregate gate and age-gated hono patch     |
