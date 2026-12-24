@@ -4,11 +4,26 @@ import {
   createLogger,
   loadConfig,
   loadEnvFiles,
+  preparePackagedRuntime,
 } from "@roleplay/core";
 import { serve } from "@hono/node-server";
+import { spawn } from "node:child_process";
 import { createWebApp } from "./app.js";
 
+function openBrowser(url: string): void {
+  const [command, args] =
+    process.platform === "win32"
+      ? ["cmd", ["/c", "start", "", url]]
+      : process.platform === "darwin"
+        ? ["open", [url]]
+        : ["xdg-open", [url]];
+  const child = spawn(command, args, { detached: true, stdio: "ignore" });
+  child.on("error", () => undefined);
+  child.unref();
+}
+
 loadEnvFiles();
+if (process.env.ROLEPLAY_PACKAGED === "1") await preparePackagedRuntime();
 const config = loadConfig();
 const logger = createLogger(config.logLevel, 1);
 const database = createDatabase(config.databaseUrl, { max: 10 });
@@ -37,6 +52,9 @@ const server = serve(
       },
       "roleplay web listening",
     );
+    if (process.env.ROLEPLAY_OPEN_BROWSER === "1") {
+      openBrowser(`http://${config.webHost}:${info.port}`);
+    }
   },
 );
 

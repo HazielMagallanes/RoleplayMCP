@@ -159,9 +159,15 @@ function addPermissionRules(text: string, config: JsonObject): string {
   return text;
 }
 
+export interface RuntimeConfigOptions {
+  nodePath?: string;
+  mcpEntry?: string;
+  runtimeEnv?: Record<string, string>;
+}
+
 export function planConfigUpdate(
   originalText: string,
-  options: { repoRoot: string; uninstall?: boolean },
+  options: { repoRoot: string; uninstall?: boolean } & RuntimeConfigOptions,
 ): ConfigPlan {
   let text =
     originalText.trim().length > 0
@@ -180,12 +186,16 @@ export function planConfigUpdate(
   const server: JsonObject = {
     ...(existingServer ?? {}),
     type: "local",
-    command: ["node", join(options.repoRoot, "packages", "mcp", "dist", "index.js")],
+    command: [
+      options.nodePath ?? "node",
+      options.mcpEntry ?? join(options.repoRoot, "packages", "mcp", "dist", "index.js"),
+    ],
     cwd: options.repoRoot,
     codemode: false,
     environment: {
       ...(asObject(existingServer?.environment) ?? {}),
       LOG_LEVEL: "warn",
+      ...(options.runtimeEnv ?? {}),
     },
   };
   for (const key of ["url", "headers", "oauth", "protocol", "pool", "disabled", "enabled"]) {
@@ -210,14 +220,16 @@ export function planConfigUpdate(
   };
 }
 
-export async function buildInstallPlan(input: {
-  repoRoot: string;
-  configDir: string;
-  configFile?: string;
-  configText?: string;
-  withPlugin?: boolean;
-  uninstall?: boolean;
-}): Promise<InstallPlan> {
+export async function buildInstallPlan(
+  input: {
+    repoRoot: string;
+    configDir: string;
+    configFile?: string;
+    configText?: string;
+    withPlugin?: boolean;
+    uninstall?: boolean;
+  } & RuntimeConfigOptions,
+): Promise<InstallPlan> {
   const configFile = input.configFile ?? resolveConfigFile(input.configDir);
   const originalText =
     input.configText !== undefined
@@ -230,6 +242,9 @@ export async function buildInstallPlan(input: {
   const configPlan = planConfigUpdate(originalText, {
     repoRoot: input.repoRoot,
     uninstall,
+    ...(input.nodePath !== undefined ? { nodePath: input.nodePath } : {}),
+    ...(input.mcpEntry !== undefined ? { mcpEntry: input.mcpEntry } : {}),
+    ...(input.runtimeEnv !== undefined ? { runtimeEnv: input.runtimeEnv } : {}),
   });
 
   const agentFile = join(input.configDir, "agents", "roleplay.md");
@@ -448,6 +463,7 @@ export function resolveConfigFile(configDir: string): string {
   return jsonc;
 }
 
+// TODO(agents): add detection and setup for Claude Code, Codex CLI, Cursor and Windsurf.
 export function detectConfigDir(env: NodeJS.ProcessEnv = process.env): string {
   if (env.OPENCODE_CONFIG_DIR) return resolve(env.OPENCODE_CONFIG_DIR);
   const home = env.HOME ?? homedir();

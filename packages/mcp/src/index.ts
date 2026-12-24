@@ -4,11 +4,13 @@ import {
   createLogger,
   loadConfig,
   loadEnvFiles,
+  preparePackagedRuntime,
 } from "@roleplay/core";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createRoleplayServer } from "./server.js";
 
 loadEnvFiles();
+if (process.env.ROLEPLAY_PACKAGED === "1") await preparePackagedRuntime();
 const config = loadConfig();
 const logger = createLogger(config.logLevel, 2);
 const database = createDatabase(config.databaseUrl, { max: 5 });

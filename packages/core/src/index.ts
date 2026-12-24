@@ -2,6 +2,7 @@ export * from "./config.js";
 export * from "./db/client.js";
 export * from "./db/schema.js";
 export * from "./errors.js";
+export * from "./local-db.js";
 export * from "./logger.js";
 export * from "./media/download.js";
 export * from "./media/processor.js";

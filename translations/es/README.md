@@ -18,7 +18,28 @@ Sin cuenta en la nube. Sin repetir el trasfondo en cada sesión. Tu campaña es 
 
 ![Vista general de una campaña en RoleplayMCP con el estado del mundo, personajes, facciones y escenas recientes](../../docs/assets/overview.png)
 
-[Por qué RoleplayMCP](#por-qué-roleplaymcp) · [Probalo en un minuto](#probalo-en-un-minuto) · [Jugá con tu agente](#jugá-con-tu-agente-de-ia) · [Qué incluye](#qué-incluye) · [Docs](#documentación)
+[Descargar](#descargar) · [Por qué RoleplayMCP](#por-qué-roleplaymcp) · [Probalo en un minuto](#probalo-en-un-minuto) · [Jugá con tu agente](#jugá-con-tu-agente-de-ia) · [Qué incluye](#qué-incluye) · [Docs](#documentación)
+
+## Descargar
+
+Instalá la app autocontenida con un solo comando. RoleplayMCP incluye su propio runtime de Node.js y PostgreSQL, así que **no** necesitás Docker, Docker Compose, WSL, Node.js, pnpm, Git, permisos de administrador ni servicios del sistema.
+
+**Linux o macOS (x64 o arm64):**
+
+```bash
+curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.sh | sh
+```
+
+**Windows x64 (PowerShell):**
+
+```powershell
+irm https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.ps1 | iex
+```
+
+El instalador verifica los checksums SHA-256, instala por usuario, inicia un PostgreSQL local en loopback con contraseña aleatoria, aplica migraciones, crea un lanzador/acceso directo y configura OpenCode automáticamente con rutas absolutas incluidas en el paquete. En esta versión el códice se abre en tu navegador; la app de escritorio con navegador integrado está planificada para la próxima. Los paquetes sin firma de Windows/macOS pueden mostrar una advertencia del sistema hasta que se configure la firma de código.
+
+- [Instalación, actualizaciones, desinstalación, copias de seguridad y notas de seguridad](../../docs/install.md) (en inglés)
+- **Próximos pasos (TODO):** configuración automática para más agentes de IA (Claude Code, Codex CLI, Cursor, Windsurf) y app de escritorio con navegador integrado; hoy OpenCode se configura automáticamente.
 
 ## Por qué RoleplayMCP
 
@@ -32,7 +53,7 @@ Los agentes de IA son brillantes improvisadores y pésimos archivistas. Cuando s
 
 ## Probalo en un minuto
 
-Necesitás **Node.js 24+**, **pnpm 11** y **Docker + Docker Compose**.
+Para ejecutar desde el código fuente o contribuir, necesitás **Node.js 24+**, **pnpm 11** y **Docker + Docker Compose**.
 
 ```bash
 pnpm install
@@ -55,7 +76,7 @@ Abrí <http://127.0.0.1:4317>. Compose publica el puerto solo en loopback y apli
 
 ### OpenCode (recomendado)
 
-RoleplayMCP incluye un instalador para un agente **Roleplay** dedicado. Compila el servidor MCP, respalda tu configuración de OpenCode, agrega el servidor local stdio, instala el agente Roleplay y la skill de importación de transcripciones, y limita las herramientas de rol a ese agente. Build, Plan y los demás agentes nunca las ven.
+El instalador de [Descargar](#descargar) configura OpenCode automáticamente usando el runtime incluido. Desde un checkout del código fuente, RoleplayMCP incluye un instalador para un agente **Roleplay** dedicado. Compila el servidor MCP, respalda tu configuración de OpenCode, agrega el servidor local stdio, instala el agente Roleplay y la skill de importación de transcripciones, y limita las herramientas de rol a ese agente. Build, Plan y los demás agentes nunca las ven.
 
 Cerrá primero todas las ventanas de OpenCode — una TUI abierta reinicia el servicio en segundo plano, así que detener solo el servicio no alcanza.
 
@@ -73,13 +94,13 @@ Abrí OpenCode, elegí el agente **Roleplay** y empezá a jugar:
 - `/roleplay:start_session` — cargá el contexto, obtené un resumen y retomá donde lo dejaste.
 - `/roleplay:end_session` — guardá el estado pendiente, registrá la sesión y actualizá los hilos abiertos.
 
-Para jugar solo con el agente alcanza con PostgreSQL; no hace falta el daemon web. El códice web sigue necesitando `pnpm dev` o la app Docker. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
+Para jugar solo con el agente alcanza con PostgreSQL; no hace falta el daemon web. Desde un checkout, el códice web sigue necesitando `pnpm dev` o la app Docker; el instalador empaquetado inicia PostgreSQL incluido y la interfaz en el navegador juntos con `roleplaymcp start`. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
 
 Ver [docs/opencode-agent.md](../../docs/opencode-agent.md) para el modelo de permisos, la advertencia del modo global y la configuración HTTP remota.
 
 ### Otros clientes MCP
 
-Ejecutá `pnpm dev`, o ejecutá `pnpm build` y después `pnpm start:web`, y apuntá un cliente Streamable HTTP sin estado a:
+La configuración automática para Claude Code, Codex CLI, Cursor y Windsurf es un **TODO**; hoy OpenCode es el único agente que se configura automáticamente. Para conectar otro cliente MCP a mano, ejecutá `pnpm dev`, o ejecutá `pnpm build` y después `pnpm start:web`, y apuntá un cliente Streamable HTTP sin estado a:
 
 ```text
 http://127.0.0.1:4317/mcp
@@ -121,6 +142,7 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 
 ### Usar RoleplayMCP
 
+- [Instalación, actualizaciones y desinstalación](../../docs/install.md) (en inglés)
 - [Herramientas y prompts MCP](../../docs/mcp-tools.md)
 - [Importar campañas desde chatbots](../../docs/importing.md)
 - [Temas y accesibilidad](../../docs/theming.md)
@@ -162,7 +184,9 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 
 ## Estado del proyecto
 
-RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, el códice en React, los temas, la interfaz en inglés/español y la integración con OpenCode están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
+RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, el códice en React, los temas, la interfaz en inglés/español, la integración con OpenCode y los instaladores autocontenidos para Linux, macOS y Windows están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
+
+**Próximas versiones (TODO):** configuración automática para más agentes MCP (Claude Code, Codex CLI, Cursor, Windsurf), la app de escritorio con navegador integrado y firma/notarización de paquetes de Windows y macOS.
 
 ## Contribución
 

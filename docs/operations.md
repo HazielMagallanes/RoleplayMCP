@@ -1,5 +1,19 @@
 # Operations
 
+## Packaged app (no Docker)
+
+End users install RoleplayMCP as a self-contained per-user bundle with its own
+Node.js runtime and native PostgreSQL binaries, automatic OpenCode setup and
+web launcher. It needs no Docker, Docker Compose, WSL, admin rights or system
+services; see [install.md](install.md) for download, update, uninstall, backup
+and security notes. The development, testing and Docker Compose workflows in
+this document remain the contributor path.
+
+Release bundles are built on native runners from a tag with
+`pnpm build && pnpm exec tsx scripts/testing/package-release.ts --target=<target>`
+(see `.github/workflows/release.yml`); they publish checksummed stable assets
+for Linux x64/arm64, macOS x64/arm64 and Windows x64.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and adjust:

@@ -16,7 +16,28 @@ No cloud account. No repeated lore dumps. Your campaign stays yours.
 
 ![RoleplayMCP campaign overview showing the world state, characters, factions and recent scenes](docs/assets/overview.png)
 
-[Why RoleplayMCP](#why-roleplaymcp) · [Try it in a minute](#try-it-in-a-minute) · [Play with your agent](#play-with-your-ai-agent) · [What's inside](#whats-inside) · [Docs](#documentation)
+[Download](#download) · [Why RoleplayMCP](#why-roleplaymcp) · [Try it in a minute](#try-it-in-a-minute) · [Play with your agent](#play-with-your-ai-agent) · [What's inside](#whats-inside) · [Docs](#documentation)
+
+## Download
+
+Install the self-contained app in one command. RoleplayMCP bundles its own Node.js and PostgreSQL runtime, so you do **not** need Docker, Docker Compose, WSL, Node.js, pnpm, Git, administrator rights or system services.
+
+**Linux or macOS (x64 or arm64):**
+
+```bash
+curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.sh | sh
+```
+
+**Windows x64 (PowerShell):**
+
+```powershell
+irm https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.ps1 | iex
+```
+
+The installer verifies SHA-256 checksums, installs per user, starts a loopback PostgreSQL with a random password, applies migrations, creates a launcher/app shortcut and configures OpenCode automatically with bundled absolute paths. The codex opens in your browser in this release; an embedded-browser desktop app is planned for the next release. Unsigned Windows/macOS packages may show an OS warning until signing is configured.
+
+- [Installation, updates, uninstall, backups and security notes](docs/install.md)
+- **TODO / roadmap:** automatic setup for more AI agents (Claude Code, Codex CLI, Cursor, Windsurf) and the embedded-browser desktop app; OpenCode is configured automatically today.
 
 ## Why RoleplayMCP
 
@@ -30,7 +51,7 @@ AI agents are brilliant improvisers and terrible record keepers. Once the contex
 
 ## Try it in a minute
 
-You will need **Node.js 24+**, **pnpm 11** and **Docker + Docker Compose**.
+To run from source or contribute, you will need **Node.js 24+**, **pnpm 11** and **Docker + Docker Compose**.
 
 ```bash
 pnpm install
@@ -53,7 +74,7 @@ Open <http://127.0.0.1:4317>. Compose publishes the port on loopback only and ap
 
 ### OpenCode (recommended)
 
-RoleplayMCP ships with an installer for a dedicated **Roleplay** agent. It builds the MCP server, backs up your OpenCode config, adds the local stdio server, installs the Roleplay agent and transcript-import skill, and scopes the roleplay tools to that agent. Build, Plan and other agents never see them.
+The [Download](#download) installer configures OpenCode automatically using the bundled runtime. From a source checkout, RoleplayMCP ships with an installer for a dedicated **Roleplay** agent. It builds the MCP server, backs up your OpenCode config, adds the local stdio server, installs the Roleplay agent and transcript-import skill, and scopes the roleplay tools to that agent. Build, Plan and other agents never see them.
 
 Quit every OpenCode window first — an open TUI restarts the background service, so stopping the service alone is not enough.
 
@@ -71,13 +92,13 @@ Open OpenCode, choose the **Roleplay** agent and start playing:
 - `/roleplay:start_session` — load context, get a recap and pick up where you left off.
 - `/roleplay:end_session` — commit outstanding state, record the session and update open threads.
 
-Roleplay-only play needs PostgreSQL, not the web daemon. The codex UI still runs with `pnpm dev` or the Docker app. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
+Roleplay-only play needs PostgreSQL, not the web daemon. From a checkout, the codex UI still runs with `pnpm dev` or the Docker app; the packaged installer starts the bundled PostgreSQL and browser UI together via `roleplaymcp start`. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
 
 See [docs/opencode-agent.md](docs/opencode-agent.md) for the permission model, global-mode caveat and remote HTTP setup.
 
 ### Other MCP clients
 
-Run `pnpm dev`, or run `pnpm build` and then `pnpm start:web`, and point a stateless Streamable HTTP client at:
+Automatic setup for Claude Code, Codex CLI, Cursor and Windsurf is a **TODO**; OpenCode is the only agent configured automatically today. To wire another MCP client manually, run `pnpm dev`, or run `pnpm build` and then `pnpm start:web`, and point a stateless Streamable HTTP client at:
 
 ```text
 http://127.0.0.1:4317/mcp
@@ -119,6 +140,7 @@ RoleplayMCP is built to run on your machine, not as a hosted service.
 
 ### Use RoleplayMCP
 
+- [Install, update and uninstall](docs/install.md)
 - [MCP tools and prompts](docs/mcp-tools.md)
 - [Importing campaigns from chatbots](docs/importing.md)
 - [Theming and accessibility](docs/theming.md)
@@ -160,7 +182,9 @@ RoleplayMCP is built to run on your machine, not as a hosted service.
 
 ## Project status
 
-RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the React codex, themes, English/Spanish UI and OpenCode integration are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
+RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the React codex, themes, English/Spanish UI, OpenCode integration and self-contained installers for Linux, macOS and Windows are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
+
+**Next releases (TODO):** automatic setup for more MCP agents (Claude Code, Codex CLI, Cursor, Windsurf), the embedded-browser desktop app, and code signing/notarization for Windows and macOS packages.
 
 ## Contributing
 

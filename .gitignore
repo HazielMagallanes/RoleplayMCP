@@ -15,3 +15,4 @@ test-results/
 packages/*/drizzle/meta/_journal.json.tmp
 .coverage/
 performance-results/
+release/

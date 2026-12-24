@@ -8,6 +8,22 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Self-contained one-command installers for Linux x64/arm64, macOS x64/arm64
+  and Windows x64 that bundle Node.js and native PostgreSQL binaries, install
+  per user without Docker, WSL, admin rights or system services, configure
+  OpenCode automatically with absolute bundled paths, launch the codex in the
+  system browser, and support updates and uninstall while preserving campaign
+  data.
+- Packaged runtime CLI (`setup`, `start`, `stop`, `status`, `uninstall`) and
+  embedded per-user PostgreSQL lifecycle with random credentials, loopback-only
+  binding, startup locking, migrations and `ROLEPLAY_DATA_DIR` override; new
+  `docs/install.md`, ADR 0035, README Download sections (English/Spanish) and
+  native multi-platform release workflow publishing checksummed archives.
+- Visible roadmap TODOs for additional AI agents (Claude Code, Codex CLI, Cursor,
+  Windsurf), an embedded-browser desktop app and Windows/macOS code signing.
+
 ### Fixed
 
 - Buttons no longer animate background colors, so theme preview and primary
