@@ -73,7 +73,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsonc-parser": "^3.3.1",
-    "postgres": "^4.2.0",
+    "postgres": "^4.3.0",
     "prettier": "^3.10.3",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
