@@ -172,9 +172,10 @@
     font-size: 0.875rem;
     font-weight: 500;
     cursor: pointer;
+    /* Keep foreground/background contrast stable during theme switches. */
     transition:
       border-color 160ms ease,
-      background 160ms ease;
+      box-shadow 160ms ease;
   }
 
   .btn:hover {
