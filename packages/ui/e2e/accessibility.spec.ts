@@ -8,7 +8,10 @@ async function expectNoAxeViolations(page: Page, label: string): Promise<void> {
     results.violations.map((violation) => ({
       id: violation.id,
       impact: violation.impact,
-      nodes: violation.nodes.map((node) => node.target),
+      nodes: violation.nodes.map((node) => ({
+        target: node.target,
+        failureSummary: node.failureSummary,
+      })),
     })),
     label,
   ).toEqual([]);

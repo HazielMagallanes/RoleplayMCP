@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Buttons no longer animate background colors, so theme preview and primary
+  actions keep valid contrast during theme switches in WebKit as well as
+  Chromium and Firefox; E2E accessibility failures include axe failure
+  summaries.
+
 ### Added
 
 - HTTP load checks now enforce per-scenario error and p50/p95/p99 latency

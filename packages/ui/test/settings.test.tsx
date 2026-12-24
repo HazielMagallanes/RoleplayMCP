@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import type { Theme } from "@roleplay/contracts";
+import { themeForPreset, type Theme } from "@roleplay/contracts";
 import "../src/i18n";
 import { ConnectionSettings } from "../src/pages/settings/ConnectionSettings";
 import { ThemeEditor } from "../src/pages/settings/ThemeEditor";
@@ -223,6 +223,18 @@ describe("ThemeEditor", () => {
 });
 
 describe("ThemeSidebar", () => {
+  it("renders the preview action through theme variables without inline overrides", () => {
+    const theme = themeForPreset("parchment");
+    renderWithProviders(<ThemeSidebar campaign="demo" detail={campaignShell} theme={theme} />);
+    const action = screen.getByText("Sample action");
+    expect(action).toHaveClass("btn", "btn-primary", "mt-4");
+    expect(action).not.toHaveAttribute("style");
+    expect(action.closest("section")).toHaveStyle({
+      "--accent": theme.accent,
+      "--accent-contrast": "#ffffff",
+    });
+  });
+
   it("toggles automatic agent art", async () => {
     renderWithProviders(
       <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
