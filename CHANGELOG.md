@@ -141,6 +141,9 @@ and this project adheres to
 
 ### Changed
 
+- Rewrote the root README as a user-facing product guide and updated the
+  Spanish translation to match; developer commands moved into a collapsible
+  reference.
 - The OpenAPI document now lists the origin-rejection and rate-limit responses
   for `DELETE /api/session`, matching the global middleware.
 - Concurrent turn and domain deltas are serialized per campaign; malformed

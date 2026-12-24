@@ -1,238 +1,167 @@
 # RoleplayMCP
 
-**Persistent campaign memory for tabletop-style roleplay with AI agents.**
+**Your AI writes the story. RoleplayMCP remembers the world.**
 
-RoleplayMCP is an MCP server and local web codex that remembers what happens in a
-roleplay campaign: characters met, relationships, shared history, factions, world
-state, in-world time, stats, skills, items and player inventories. The agent
-writes the story; RoleplayMCP is the canon.
+RoleplayMCP is a local-first campaign codex and MCP memory for tabletop-style roleplay with AI agents. Play with OpenCode or any MCP-capable agent while keeping every character, relationship, faction, clue, stat, item and consequence in canon — across sessions.
+
+No cloud account. No repeated lore dumps. Your campaign stays yours.
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/hazielmagallanes-roleplaymcp-gvfdtz?v=84f94db2701f5a966b1942744b0dbb72)](https://m8ven.ai/mcp/hazielmagallanes-roleplaymcp-gvfdtz?s=readme)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-5fa04e.svg)](https://nodejs.org)
+[![MCP tools: 41](https://img.shields.io/badge/MCP%20tools-41-7c3aed.svg)](docs/mcp-tools.md)
+[![Local-first](https://img.shields.io/badge/local--first-0f766e.svg)](#private-and-local-by-default)
 
 **English** · [Español](translations/es/README.md)
 
-![Campaign overview](docs/assets/overview.png)
+![RoleplayMCP campaign overview showing the world state, characters, factions and recent scenes](docs/assets/overview.png)
 
-## What it does
+[Why RoleplayMCP](#why-roleplaymcp) · [Try it in a minute](#try-it-in-a-minute) · [Play with your agent](#play-with-your-ai-agent) · [What's inside](#whats-inside) · [Docs](#documentation)
 
-- **MCP server** with 41 tools over stdio and stateless Streamable HTTP.
-- **PostgreSQL** storage (Docker Compose included) for durable, queryable canon.
-- **Per-turn commits** via `turn_commit`: one atomic tool call applies stats,
-  inventory, skills, relationships, faction changes, world state and time.
-- **Curated timeline**: hidden turn log plus visible scene/milestone/session events.
-- **Factions** with membership, faction-to-faction relations, influence and
-  per-character reputation.
-- **Freeform stats and skills** per campaign — D&D, Call of Cthulhu, custom systems.
-- **Web codex** built with React: character cards with hero portraits, item and
-  skill cards with icons, faction emblems, world sections and a timeline.
-- **Theme editor** with presets and accessible custom palettes; agents can set
-  the campaign theme too.
-- **Agent-assisted images**: NPCs, factions, items and skills can receive art
-  through `image_attach`. Remote URL/page fetches require the host in
-  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default; each campaign can opt out of the
-  allowlist in Settings with a confirmation and warning. Private, loopback and
-  link-local addresses remain blocked; local imports and user uploads are
-  unaffected. PCs keep an interrogation placeholder until the user uploads a
-  portrait in the UI.
-- **Import from chatbots** through the `import_from_transcript` MCP prompt.
-- **OpenCode persistence enforcer** plugin (optional) that nudges the agent to
-  commit a dirty roleplay turn.
+## Why RoleplayMCP
 
-| Character sheet                                     | Faction detail                             |
-| --------------------------------------------------- | ------------------------------------------ |
-| ![Character sheet](docs/assets/character-sheet.png) | ![Faction detail](docs/assets/faction.png) |
+AI agents are brilliant improvisers and terrible record keepers. Once the context window runs out, NPCs forget their names and last night's choices stop mattering. RoleplayMCP gives your agent a real memory — and gives you a codex you will actually want to open.
 
-## Requirements
+- **A memory your agent can use.** 41 MCP tools cover campaigns, characters, relationships, factions, events, stats, skills, items, inventory and world state. Names and aliases resolve naturally; ambiguous references come back with candidate IDs.
+- **One atomic save per turn.** When the fiction changes, the agent calls `turn_commit` once. Stats, inventory, skills, relationships, faction standing, world sections and time apply together in a single PostgreSQL transaction — and retries are deduplicated.
+- **A campaign you can see.** The React web codex turns your canon into character sheets, hero placeholder and portrait cards, faction emblems, item and skill cards, a curated timeline, world pages and a searchable, paginated campaign view.
+- **Rules that fit your table.** Freeform per-campaign stats, skills, items, relationships and factions work for D&D, Call of Cthulhu or a system you invented last night.
+- **Art when you want it, safely.** Agents can illustrate NPCs, factions, items and skills through `image_attach`. Remote fetches are deny-by-default, private addresses stay blocked, and player-character portraits remain user-uploaded only.
 
-- Node.js 24+
-- pnpm 11 (the repo is pinned via `packageManager`)
-- Docker + Docker Compose (for PostgreSQL)
-- Optional: OpenCode, or any MCP-capable agent
+## Try it in a minute
 
-## Quickstart
+You will need **Node.js 24+**, **pnpm 11** and **Docker + Docker Compose**.
 
 ```bash
 pnpm install
-pnpm bootstrap          # starts PostgreSQL on 127.0.0.1:55432 and migrates
-pnpm seed:demo          # optional demo campaign
-# quit every OpenCode window first; an open TUI restarts the background service
-opencode service stop
-pnpm opencode:install --apply
-pnpm dev                # web API on :4317 + Vite UI on :5173
+pnpm bootstrap     # start local PostgreSQL on 127.0.0.1:55432 and apply migrations
+pnpm seed:demo     # optional: load the demo campaign
+pnpm dev           # web API on :4317 + web codex on :5173
 ```
 
-Open <http://127.0.0.1:5173>. For the production-style build served by the API:
+Open <http://127.0.0.1:5173> and explore the demo codex. Defaults work without a `.env`; copy `.env.example` when you want to change ports, paths or the default campaign.
+
+**Prefer containers?**
 
 ```bash
-pnpm build
-pnpm start:web        # http://127.0.0.1:4317
+docker compose --profile app up -d --build
 ```
 
-Default configuration works without a `.env`; copy `.env.example` to `.env` to
-change ports, storage paths or the default campaign.
+Open <http://127.0.0.1:4317>. Compose publishes the port on loopback only and applies migrations on startup.
 
-## Connect an agent
+## Play with your AI agent
 
-### OpenCode Roleplay agent
+### OpenCode (recommended)
 
-The recommended OpenCode setup installs a dedicated **Roleplay** primary agent
-and scopes the MCP server to it. Build, Plan and other agents never see the
-roleplay tools or server instructions.
+RoleplayMCP ships with an installer for a dedicated **Roleplay** agent. It builds the MCP server, backs up your OpenCode config, adds the local stdio server, installs the Roleplay agent and transcript-import skill, and scopes the roleplay tools to that agent. Build, Plan and other agents never see them.
+
+Quit every OpenCode window first — an open TUI restarts the background service, so stopping the service alone is not enough.
 
 ```bash
-pnpm opencode:install            # dry run, prints the exact changes
-# quit every OpenCode window first; an open TUI restarts the background service
 opencode service stop
-pnpm opencode:install --apply
+pnpm opencode:install            # optional dry run: print the exact changes
+pnpm opencode:install --apply    # back up config and install the agent + MCP server
 ```
 
-Stopping the background service alone is not enough while a TUI is open: the
-TUI starts it again. The installer names the blocking TUI if you miss one.
+If `opencode:install --apply` reports that a TUI is still restarting the service, close that window and retry. Existing providers, MCP servers, plugins and secrets are preserved.
 
-The installer builds the MCP, backs up your OpenCode config, adds the local
-stdio server, installs the agent and import skill, and adds permission rules that
-deny roleplay tools to every other agent. The Roleplay agent reads transcripts
-only under `data/imports/**`; other filesystem and network tools ask first. Run
-it again to update. The optional persistence plugin is added only with
-`--with-plugin` after the base setup works.
+Open OpenCode, choose the **Roleplay** agent and start playing:
 
-Select **Roleplay** in the agent menu and start playing. Roleplay-only use does
-not require the web daemon; PostgreSQL is enough. The codex UI still needs
-`pnpm dev` or the Docker app.
+- `/roleplay:new_campaign` — set up the setting, premise, PCs, stats, skills, items and factions.
+- `/roleplay:start_session` — load context, get a recap and pick up where you left off.
+- `/roleplay:end_session` — commit outstanding state, record the session and update open threads.
 
-See [docs/opencode-agent.md](docs/opencode-agent.md) for the permission model,
-global-mode caveat and remote HTTP alternative.
+Roleplay-only play needs PostgreSQL, not the web daemon. The codex UI still runs with `pnpm dev` or the Docker app. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
+
+See [docs/opencode-agent.md](docs/opencode-agent.md) for the permission model, global-mode caveat and remote HTTP setup.
 
 ### Other MCP clients
 
-Run `pnpm dev` or `pnpm start:web`, then point a Streamable HTTP client at:
+Run `pnpm dev` or `pnpm start:web` and point a stateless Streamable HTTP client at:
 
 ```text
 http://127.0.0.1:4317/mcp
 ```
 
-Or use the stdio binary at `packages/mcp/dist/index.js`. See
-[`integrations/opencode/`](integrations/opencode/) for config examples, the
-persistence enforcer plugin and the transcript-import skill.
+Or build and use the stdio binary with `pnpm start:mcp`. When `ROLEPLAY_API_TOKEN` is set, send `Authorization: Bearer <token>`. See [`integrations/opencode/`](integrations/opencode/) for configuration examples.
 
-## First session
+## A look inside the codex
 
-In OpenCode, select the **Roleplay** agent, then:
+| Character sheets                                                                  | Factions, relations and reputation                                       |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Character sheet view in the RoleplayMCP codex](docs/assets/character-sheet.png) | ![Faction detail view in the RoleplayMCP codex](docs/assets/faction.png) |
 
-1. Use the MCP prompt `/roleplay:new_campaign` (or ask the agent to create a campaign).
-2. Use `/roleplay:start_session` to load context and recap.
-3. Play. The agent calls `turn_commit` after each turn where state changes and
-   `event_record` at scene boundaries.
-4. Use `/roleplay:end_session` to update the rolling story and open threads.
+The codex is a real web app: browse a campaign overview, filter and paginate every catalogue, open full character and faction sheets, inspect inventories and relationships, review the timeline and tune the campaign palette.
 
-The server instructions tell the agent to update the DB whenever fiction
-changes; the OpenCode plugin adds an extra nudge. It is still agent-driven — the
-server cannot observe the chat by itself. Switch to **Build** for coding work.
+## What's inside
 
-## Scripts
+- **Campaign memory.** Capture a premise, rolling `story_so_far`, in-world year and date label, time of day, Markdown world sections, recent scenes, the latest committed turn and campaign counts. `campaign_context` loads it all for the agent at session start.
+- **Characters that grow with the story.** PCs and NPCs carry status, aliases, tags, importance, summaries, backstories, appearance and freeform stats with per-character caps. Skills gain mastery and derived ranks; inventories track quantities, equipped state and notes; relationships are directed with affinity, trust and notes; every sheet can show shared history.
+- **Factions with teeth.** Record ideology, goals, current agenda, resources, influence, standing, members with ranks and active/former state, relationships with other factions and reputation toward individual characters.
+- **A timeline without clutter.** `turn_commit` writes hidden turn events for audit and retries; `event_record` writes the scenes, milestones and session logs you want to see. Filter by character, faction, kind or text, with cursor pagination and prose previews.
+- **Agent-assisted art with safe defaults.** `image_attach` accepts a direct HTTPS URL, a source page with an Open Graph image, or a file under `ROLEPLAY_IMPORT_DIR`. Remote agent fetches require the host in `ROLEPLAY_IMAGE_ALLOWED_HOSTS` unless the user enables the per-campaign opt-out in Settings, which asks for confirmation and shows a warning. Private, loopback and link-local addresses are always blocked; images are capped, validated and re-encoded as WebP with source and credit stored. PC portraits can only be uploaded or removed through the web UI.
+- **Themes and two languages.** Switch between Slate, Arcane, Ember, Verdant, Astral, Frost, Sanguine and Parchment presets, or shape a custom palette with validated 4.5:1 contrast, bundled fonts and optional texture. The interface and theme editor are available in English and Spanish, and the agent can apply a campaign palette with `campaign_set_theme`.
+- **Bring an existing campaign from a chatbot.** The `import_from_transcript` prompt lets an agent read an exported ChatGPT, Claude or Gemini transcript under `data/imports/`, produce an extraction report, and import the canon in a confirmable order.
+- **Optional persistence nudge.** For OpenCode users who want extra assurance that a dirty turn gets committed, the enforcer plugin watches roleplay sessions and queues a reminder when state changed without `turn_commit` or `event_record`.
 
-| Command                        | Purpose                                                          |
-| ------------------------------ | ---------------------------------------------------------------- |
-| `pnpm dev`                     | Web API + Vite UI                                                |
-| `pnpm build`                   | Build UI, MCP bundle and web server                              |
-| `pnpm start:mcp`               | Run stdio MCP from `packages/mcp/dist`                           |
-| `pnpm start:web`               | Run web/HTTP MCP from `packages/web/dist`                        |
-| `pnpm db:generate`             | Generate a Drizzle migration                                     |
-| `pnpm db:migrate`              | Apply migrations                                                 |
-| `pnpm seed:demo`               | Seed the demo campaign if the demo slug is not present           |
-| `pnpm media:prune`             | Remove old unreferenced media rows/files                         |
-| `pnpm opencode:install`        | Dry-run the Roleplay agent installer; add `--apply` to write     |
-| `pnpm test`                    | Package tests, root risk suites and OpenCode installer tests     |
-| `pnpm test:suites`             | Contract, integrity, reliability and budget suites (see testing) |
-| `pnpm test:e2e`                | Self-contained Playwright smoke, journey and a11y tests (Docker) |
-| `pnpm lint` / `pnpm typecheck` | Quality gates                                                    |
-| `pnpm check`                   | format + lint + typecheck + test + build                         |
+## Private and local by default
 
-## Architecture
+RoleplayMCP is built to run on your machine, not as a hosted service.
 
-```text
-opencode / MCP clients                    browser
-   │ stdio          │ HTTP /mcp              │
-   ▼                ▼                        ▼
-roleplay-mcp     roleplay-web ───────────────┘
-                     ├── /api (+ OpenAPI/Scalar)
-                     ├── /media
-                     └── React SPA
-   └────────┬────────┘
-            ▼
-      @roleplay/core
-      ├── Drizzle → PostgreSQL
-      └── media store → data/media
-```
-
-- `packages/contracts` — zod schemas and shared types.
-- `packages/core` — database, services, resolvers, media pipeline.
-- `packages/mcp` — MCP tools, prompts and server instructions.
-- `packages/web` — Hono API, OpenAPI, media routes, HTTP MCP, static UI.
-- `packages/ui` — React 19 + Vite + Tailwind campaign codex.
-
-More: [`docs/architecture.md`](docs/architecture.md).
+- **Localhost by default.** The web app binds to `127.0.0.1`, PostgreSQL runs locally through Compose, and media lives in `data/media`. There is no cloud account or hosted database to sign up for.
+- **Token-ready when you cross a boundary.** `ROLEPLAY_API_TOKEN` is optional on loopback and required for a specific non-loopback bind host. The browser exchanges it for an HttpOnly session cookie; agents send it as a Bearer header. Token length and origin requirements are enforced.
+- **Hardened image handling.** Downloads use HTTPS only, public DNS/address validation, redirect revalidation and deadlines. Uploads are checked for type and size, re-encoded with `sharp`, and subject to a global 512 MB media quota. SVG/PDF inputs are rejected.
+- **Scoped agent access.** Host and mutation-origin allowlists, shared auth-failure budgets, request rate limits, campaign-scoped database integrity triggers and the OpenCode agent's narrow import-file permissions reduce blast radius.
+- **Prose stays out of logs.** Campaign summaries and story text are not logged; database errors and request logs redact sensitive details.
+- **Pre-1.0, local-first, single-user.** Do not expose the app publicly without TLS, a reverse proxy and your own authentication layer. See [SECURITY.md](SECURITY.md) and [docs/operations.md](docs/operations.md) for the full security and hardening model.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [MCP tools](docs/mcp-tools.md)
-- [Importing campaigns](docs/importing.md)
-- [Theming](docs/theming.md)
-- [HTTP API](docs/api.md)
-- [Operations](docs/operations.md)
+### Use RoleplayMCP
+
+- [MCP tools and prompts](docs/mcp-tools.md)
+- [Importing campaigns from chatbots](docs/importing.md)
+- [Theming and accessibility](docs/theming.md)
 - [OpenCode Roleplay agent](docs/opencode-agent.md)
-- [OpenCode plugin](docs/opencode-plugin.md)
-- [ADRs](docs/adr/)
-- [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Security](SECURITY.md)
+- [OpenCode persistence plugin](docs/opencode-plugin.md)
+
+### Run and develop
+
+- [Operations, configuration and backups](docs/operations.md)
+- [HTTP API and OpenAPI](docs/api.md) — live spec at `/api/openapi.json`, interactive docs at `/api/docs`
+- [Architecture](docs/architecture.md)
+- [Testing architecture](docs/testing.md)
+- [Architecture Decision Records](docs/adr/)
+- [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 - [Translations](translations/README.md)
-- [Agent instructions](AGENTS.md)
-- API spec: `/api/openapi.json` · interactive docs: `/api/docs`
 
-## Security
+<details>
+<summary>Developer command reference</summary>
 
-- Binds to `127.0.0.1` by default. Do not expose it publicly without a reverse
-  proxy and authentication; multiplayer auth is not implemented yet.
-- `ROLEPLAY_API_TOKEN` protects `/mcp`, API reads and media. It is optional on
-  loopback and required for a specific non-loopback `ROLEPLAY_WEB_HOST`. A
-  wildcard bind without a token must explicitly opt in with
-  `ROLEPLAY_ALLOW_INSECURE_WILDCARD=true`; Compose does this because it publishes
-  the port on `127.0.0.1`. A direct `docker run -p` without a token is refused.
-  The browser exchanges the token for an HttpOnly session cookie; JavaScript
-  never stores the token, although the server-set cookie carries it. Agents use
-  a Bearer header. Hosts and mutation origins are allowlisted, so a reverse
-  proxy can be configured with `ROLEPLAY_ALLOWED_HOSTS` and normalized exact
-  `ROLEPLAY_ALLOWED_ORIGINS`.
-- `ROLEPLAY_TRUST_PROXY` is opt-in and only trusts `X-Forwarded-For` when the
-  deployment actually runs behind a trusted proxy.
-- Image downloads are HTTPS-only with DNS pinning, private-address blocking, size
-  limits and `sharp` re-encoding. Uploads are re-encoded; SVG/PDF are rejected.
-- Media storage is capped globally at 512 MB. `turn_commit` deduplicates retries
-  in the same session and identical payloads within a five-minute window; pass
-  `clientTurnId` for longer-lived or stateless HTTP retries.
-- Campaign prose is not logged; database errors are sanitized before logging and
-  request logs use route patterns.
-- Report vulnerabilities privately per [SECURITY.md](SECURITY.md); do not open a
-  public issue for an unfixed vulnerability.
+| Command                        | Purpose                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------- |
+| `pnpm dev`                     | Web API + Vite UI                                                          |
+| `pnpm build`                   | Build UI, MCP bundle and web server                                        |
+| `pnpm start:mcp`               | Run the stdio MCP server from `packages/mcp/dist`                          |
+| `pnpm start:web`               | Run the web/HTTP MCP server from `packages/web/dist`                       |
+| `pnpm db:generate`             | Generate a Drizzle migration                                               |
+| `pnpm db:migrate`              | Apply migrations                                                           |
+| `pnpm seed:demo`               | Seed the demo campaign when absent                                         |
+| `pnpm media:prune`             | Remove old unreferenced media rows/files                                   |
+| `pnpm opencode:install`        | Dry-run the OpenCode installer; add `--apply` to write                     |
+| `pnpm test`                    | Package tests, root risk suites and installer tests                        |
+| `pnpm test:coverage`           | Merged per-file 100% coverage gate                                         |
+| `pnpm test:suites`             | Contract, integrity, reliability and budget suites (see `docs/testing.md`) |
+| `pnpm test:e2e`                | Self-contained Playwright smoke, journey, visual and accessibility tests   |
+| `pnpm lint` / `pnpm typecheck` | Static quality gates                                                       |
+| `pnpm check`                   | Format + lint + typecheck + tests + build + bundle budget                  |
+
+</details>
+
+## Project status
+
+RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the React codex, themes, English/Spanish UI and OpenCode integration are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), follow the
-[Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities privately per
-[SECURITY.md](SECURITY.md). Documentation translations live in
-[`translations/`](translations/README.md); English is canonical. AI coding
-agents should read [AGENTS.md](AGENTS.md).
-
-## License
-
-MIT © 2026 Haziel Magallanes. See [LICENSE](LICENSE).
-
-## Status
-
-This is an early, working build: core campaign memory, MCP tools, factions,
-media, web codex, i18n and theming are implemented. The import prompt and
-OpenCode plugin are included. Multiplayer auth, realtime UI push and bundled
-import/export are future work.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities privately per [SECURITY.md](SECURITY.md). Documentation translations live in [`translations/`](translations/README.md); English is canonical. AI coding agents should read [AGENTS.md](AGENTS.md). This project is licensed under the [MIT License](LICENSE).
