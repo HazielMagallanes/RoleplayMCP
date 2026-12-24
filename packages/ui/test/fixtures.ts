@@ -35,6 +35,7 @@ export const campaignSummary: CampaignSummary = {
   worldTimeOfDay: "night",
   autoImagesEnabled: true,
   allowAnyImageHost: false,
+  imageAllowedHosts: [],
   lastPlayedAt: updatedAt,
   updatedAt,
 };

@@ -144,7 +144,14 @@ describe("configuration edge branches", () => {
     expect(() =>
       loadConfig({ ROLEPLAY_ALLOWED_ORIGINS: "not a url" } as NodeJS.ProcessEnv),
     ).toThrow(/Invalid ROLEPLAY_ALLOWED_ORIGINS/);
-    for (const value of ["*", "foo..bar.test", ".leading.test", "leading.test.", "bad host"]) {
+    for (const value of [
+      "*",
+      "foo..bar.test",
+      ".leading.test",
+      "leading.test.",
+      "bad host",
+      "a".repeat(254),
+    ]) {
       expect(() =>
         loadConfig({ ROLEPLAY_IMAGE_ALLOWED_HOSTS: value } as NodeJS.ProcessEnv),
       ).toThrow(/Invalid ROLEPLAY_IMAGE_ALLOWED_HOSTS/);

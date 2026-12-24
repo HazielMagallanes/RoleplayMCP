@@ -174,6 +174,7 @@ describe("campaign pages", () => {
   it("renders settings and saves a palette", async () => {
     renderWithProviders(<SettingsPage />);
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Images" })).toBeInTheDocument();
     screen.getByRole("button", { name: "Save palette" }).click();
     await waitFor(() => expect(api.updateTheme).toHaveBeenCalled());
     expect(api.updateTheme).toHaveBeenCalledWith("demo", expect.any(Object));

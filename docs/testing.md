@@ -112,6 +112,13 @@ Meaningful coverage means all of the following, not one global percentage:
 5. Exceptions and characterization tests carry an owner and do not become
    permanent parallel copies of requirements.
 
+Packaged runtime behavior uses real bundled PostgreSQL binaries in
+`packages/core/test/local-db.test.ts` and the packaged CLI lifecycle/config
+contract in `scripts/opencode/cli.test.ts`; both are part of the 100% per-file
+coverage gate. The release workflow packages every supported platform natively
+and verifies the staged archive contents; installer shell scripts are also
+syntax-checked before release.
+
 ## Performance and test-quality proof
 
 - `tests/performance/payload-budgets.test.ts` guards response sizes and cursor

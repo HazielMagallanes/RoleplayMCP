@@ -33,7 +33,11 @@ describe("campaign settings and shell", () => {
       name: "Settings Crown",
       autoImagesEnabled: false,
     });
-    expect(campaign).toMatchObject({ autoImagesEnabled: false, allowAnyImageHost: false });
+    expect(campaign).toMatchObject({
+      autoImagesEnabled: false,
+      allowAnyImageHost: false,
+      imageAllowedHosts: [],
+    });
 
     const autoOnly = await updateCampaignSettings(db, {
       campaign: campaign.id,
@@ -49,6 +53,25 @@ describe("campaign settings and shell", () => {
 
     const persisted = await getCampaignDetail(db, campaign.id);
     expect(persisted).toMatchObject({ autoImagesEnabled: true, allowAnyImageHost: true });
+
+    const hosts = await updateCampaignSettings(db, {
+      campaign: campaign.id,
+      imageAllowedHosts: [" CDN.Example.com ", "cdn.example.com", "*.Images.Example.org"],
+    });
+    expect(hosts.imageAllowedHosts).toEqual(["cdn.example.com", "*.images.example.org"]);
+    expect(hosts).toMatchObject({ autoImagesEnabled: true, allowAnyImageHost: true });
+
+    const cleared = await updateCampaignSettings(db, {
+      campaign: campaign.id,
+      imageAllowedHosts: [],
+    });
+    expect(cleared.imageAllowedHosts).toEqual([]);
+    expect(cleared).toMatchObject({ autoImagesEnabled: true, allowAnyImageHost: true });
+
+    const shell = await getCampaignShell(db, campaign.slug);
+    expect(shell.imageAllowedHosts).toEqual([]);
+    const listed = await listCampaigns(db);
+    expect(listed[0]?.imageAllowedHosts).toEqual([]);
   });
 
   it("returns a compact shell for a campaign", async () => {

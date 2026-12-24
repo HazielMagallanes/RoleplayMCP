@@ -42,6 +42,7 @@ type CampaignSummaryRow = Pick<
   | "worldTimeOfDay"
   | "autoImagesEnabled"
   | "allowAnyImageHost"
+  | "imageAllowedHosts"
   | "lastPlayedAt"
   | "updatedAt"
 >;
@@ -60,6 +61,7 @@ function mapSummary(row: CampaignSummaryRow): CampaignSummary {
     worldTimeOfDay: row.worldTimeOfDay,
     autoImagesEnabled: row.autoImagesEnabled,
     allowAnyImageHost: row.allowAnyImageHost,
+    imageAllowedHosts: row.imageAllowedHosts,
     lastPlayedAt: toIso(row.lastPlayedAt),
     updatedAt: toIso(row.updatedAt)!,
   };
@@ -165,6 +167,7 @@ export async function listCampaigns(
       worldTimeOfDay: campaigns.worldTimeOfDay,
       autoImagesEnabled: campaigns.autoImagesEnabled,
       allowAnyImageHost: campaigns.allowAnyImageHost,
+      imageAllowedHosts: campaigns.imageAllowedHosts,
       lastPlayedAt: campaigns.lastPlayedAt,
       updatedAt: campaigns.updatedAt,
     })
@@ -229,6 +232,11 @@ export async function updateCampaignSettings(
   }
   if (parsed.allowAnyImageHost !== undefined) {
     update.allowAnyImageHost = parsed.allowAnyImageHost;
+  }
+  if (parsed.imageAllowedHosts !== undefined) {
+    update.imageAllowedHosts = [
+      ...new Set(parsed.imageAllowedHosts.map((host) => host.toLowerCase())),
+    ];
   }
   const row = await db.transaction(async (tx) => {
     await lockCampaign(tx, campaign.id);

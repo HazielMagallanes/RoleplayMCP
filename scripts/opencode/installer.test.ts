@@ -761,4 +761,44 @@ describe("OpenCode installer more configuration paths", () => {
     await applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000010" });
     expect(parse(await readFile(missingConfig, "utf8")).mcp.servers.roleplay).toBeDefined();
   });
+
+  it("writes packaged runtime paths and environment into the OpenCode config", async () => {
+    const configDir = await tempConfigDir();
+    const original = JSON.stringify({
+      $schema: "https://opencode.ai/config.json",
+      mcp: {
+        servers: {
+          roleplay: {
+            environment: { EXISTING: "keep", ROLEPLAY_DATA_DIR: "/old" },
+          },
+        },
+      },
+    });
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, original, "utf8");
+    const plan = await buildInstallPlan({
+      repoRoot,
+      configDir,
+      configFile,
+      nodePath: "/opt/RoleplayMCP/node",
+      mcpEntry: "/opt/RoleplayMCP/packages/mcp/dist/index.js",
+      runtimeEnv: {
+        ROLEPLAY_PACKAGED: "1",
+        ROLEPLAY_DATA_DIR: "/home/player/.local/share/roleplaymcp/data",
+        ROLEPLAY_MIGRATIONS_DIR: "/opt/RoleplayMCP/packages/core/drizzle",
+      },
+    });
+    const config = parse(plan.nextText);
+    expect(config.mcp.servers.roleplay.command).toEqual([
+      "/opt/RoleplayMCP/node",
+      "/opt/RoleplayMCP/packages/mcp/dist/index.js",
+    ]);
+    expect(config.mcp.servers.roleplay.environment).toEqual({
+      EXISTING: "keep",
+      LOG_LEVEL: "warn",
+      ROLEPLAY_PACKAGED: "1",
+      ROLEPLAY_DATA_DIR: "/home/player/.local/share/roleplaymcp/data",
+      ROLEPLAY_MIGRATIONS_DIR: "/opt/RoleplayMCP/packages/core/drizzle",
+    });
+  });
 });

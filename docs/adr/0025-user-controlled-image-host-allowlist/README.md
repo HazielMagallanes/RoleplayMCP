@@ -1,6 +1,6 @@
 # 0025 — User-controlled image host allowlist
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [0036](../0036-per-campaign-image-host-allowlist/README.md)
 - **Date:** 2026-12-19
 - **Related:** [0003](../0003-media-pipeline/README.md), [0017](../0017-agent-filesystem-and-network-scope/README.md), [0022](../0022-agent-image-egress-and-pc-image-guard/README.md)
 

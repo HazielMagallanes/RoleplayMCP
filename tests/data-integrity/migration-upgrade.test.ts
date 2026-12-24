@@ -67,9 +67,13 @@ describe("database upgrade migrations", () => {
         });
 
         const [campaign] = await database.handle.sql<
-          { name: string; allow_any_image_host: boolean }[]
-        >`select name, allow_any_image_host from campaigns where id = ${campaignId}`;
-        expect(campaign).toEqual({ name: "Legacy Crown", allow_any_image_host: false });
+          { name: string; allow_any_image_host: boolean; image_allowed_hosts: string[] }[]
+        >`select name, allow_any_image_host, image_allowed_hosts from campaigns where id = ${campaignId}`;
+        expect(campaign).toEqual({
+          name: "Legacy Crown",
+          allow_any_image_host: false,
+          image_allowed_hosts: [],
+        });
 
         const characters = await database.handle.sql<
           { id: string; role: string; agent_images_blocked: boolean }[]
@@ -114,9 +118,10 @@ describe("database upgrade migrations", () => {
           });
           const [columns] = await database.handle.sql<{ count: string }[]>`
             select count(*)::text as count from information_schema.columns
-            where table_name = 'campaigns' and column_name = 'allow_any_image_host'
+            where table_name = 'campaigns'
+              and column_name in ('allow_any_image_host', 'image_allowed_hosts')
           `;
-          expect(columns?.count).toBe("1");
+          expect(columns?.count).toBe("2");
           const [triggers] = await database.handle.sql<{ count: string }[]>`
             select count(*)::text as count from pg_trigger
             where tgname like 'roleplay_campaign_integrity_%'

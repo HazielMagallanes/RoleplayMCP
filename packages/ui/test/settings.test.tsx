@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { themeForPreset, type Theme } from "@roleplay/contracts";
 import "../src/i18n";
 import { ConnectionSettings } from "../src/pages/settings/ConnectionSettings";
+import { ImagePolicySettings } from "../src/pages/settings/ImagePolicySettings";
 import { ThemeEditor } from "../src/pages/settings/ThemeEditor";
 import { ThemeSidebar } from "../src/pages/settings/ThemeSidebar";
 import * as api from "@/lib/api";
@@ -225,7 +226,7 @@ describe("ThemeEditor", () => {
 describe("ThemeSidebar", () => {
   it("renders the preview action through theme variables without inline overrides", () => {
     const theme = themeForPreset("parchment");
-    renderWithProviders(<ThemeSidebar campaign="demo" detail={campaignShell} theme={theme} />);
+    renderWithProviders(<ThemeSidebar detail={campaignShell} theme={theme} />);
     const action = screen.getByText("Sample action");
     expect(action).toHaveClass("btn", "btn-primary", "mt-4");
     expect(action).not.toHaveAttribute("style");
@@ -235,75 +236,159 @@ describe("ThemeSidebar", () => {
     });
   });
 
-  it("toggles automatic agent art", async () => {
+  it("renders the premise fallback when the campaign has none", () => {
     renderWithProviders(
-      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
+      <ThemeSidebar detail={{ ...campaignShell, premise: null }} theme={campaignShell.theme} />,
     );
+    expect(screen.getByText("The living record of your campaign.")).toBeInTheDocument();
+  });
+});
+
+describe("ImagePolicySettings", () => {
+  it("toggles automatic agent art", async () => {
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={campaignShell} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Automatic art" }));
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith("demo", { autoImagesEnabled: false }),
     );
   });
 
-  it("asks before allowing any public image host", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("renders the disabled automatic-art copy", () => {
     renderWithProviders(
-      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
+      <ImagePolicySettings
+        campaign="demo"
+        detail={{ ...campaignShell, autoImagesEnabled: false }}
+      />,
+    );
+    expect(screen.getByText(/Agents leave placeholders/i)).toBeInTheDocument();
+  });
+
+  it("asks before allowing any public host, allows disabling, and warns", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const first = renderWithProviders(
+      <ImagePolicySettings campaign="demo" detail={campaignShell} />,
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Allow images from any public host" }));
     expect(confirm).toHaveBeenCalledWith(
       expect.stringMatching(/private, loopback and link-local/i),
     );
+    expect(api.updateSettings).not.toHaveBeenCalled();
+    first.unmount();
+
+    confirm.mockReturnValue(true);
+    const second = renderWithProviders(
+      <ImagePolicySettings campaign="demo" detail={campaignShell} />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Allow images from any public host" }));
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith("demo", { allowAnyImageHost: true }),
     );
-  });
+    second.unmount();
 
-  it("does not allow any public host when the confirmation is cancelled", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
+    vi.mocked(api.updateSettings).mockClear();
     renderWithProviders(
-      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
-    );
-    fireEvent.click(screen.getByRole("checkbox", { name: "Allow images from any public host" }));
-    expect(api.updateSettings).not.toHaveBeenCalled();
-  });
-
-  it("warns while any public image host is allowed", () => {
-    renderWithProviders(
-      <ThemeSidebar
+      <ImagePolicySettings
         campaign="demo"
         detail={{ ...campaignShell, allowAnyImageHost: true }}
-        theme={campaignShell.theme}
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/image host allowlist is disabled/i);
+    const warning = screen.getByRole("alert");
+    expect(warning).toHaveTextContent(/image host allowlist is disabled/i);
+    expect(warning).toHaveTextContent(/campaign host list is ignored/i);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Allow images from any public host" }));
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("demo", { allowAnyImageHost: false }),
+    );
   });
 
-  it("renders disabled automatic art and premise fallbacks", () => {
-    renderWithProviders(
-      <ThemeSidebar
-        campaign="demo"
-        detail={{ ...campaignShell, autoImagesEnabled: false, premise: null }}
-        theme={campaignShell.theme}
-      />,
+  it("shows the empty host list and enables Add only when a host is typed", () => {
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={campaignShell} />);
+    expect(screen.getByText("No campaign-specific image hosts added.")).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: "Add host" });
+    expect(add).toBeDisabled();
+    const input = screen.getByLabelText("Add allowed image host");
+    fireEvent.change(input, { target: { value: "  " } });
+    expect(add).toBeDisabled();
+    fireEvent.change(input, { target: { value: "CDN.Example.com" } });
+    expect(add).toBeEnabled();
+  });
+
+  it("adds a normalized host immediately and clears the input after success", async () => {
+    const detail = { ...campaignShell, imageAllowedHosts: ["existing.example"] };
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={detail} />);
+    expect(screen.getByRole("list", { name: "Campaign allowed image hosts" })).toBeInTheDocument();
+    const input = screen.getByLabelText("Add allowed image host");
+    fireEvent.change(input, { target: { value: " New.Example.com " } });
+    fireEvent.click(screen.getByRole("button", { name: "Add host" }));
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("demo", {
+        imageAllowedHosts: ["existing.example", "new.example.com"],
+      }),
     );
-    expect(screen.getByText(/Agents leave placeholders/i)).toBeInTheDocument();
-    expect(screen.getByText("The living record of your campaign.")).toBeInTheDocument();
+    await waitFor(() => expect(input).toHaveValue(""));
+  });
+
+  it("removes a host immediately", async () => {
+    const detail = {
+      ...campaignShell,
+      imageAllowedHosts: ["keep.example", "remove.example"],
+    };
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={detail} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove remove.example" }));
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("demo", {
+        imageAllowedHosts: ["keep.example"],
+      }),
+    );
+  });
+
+  it("validates hosts locally and clears the error on typing", async () => {
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={campaignShell} />);
+    const input = screen.getByLabelText("Add allowed image host");
+    fireEvent.change(input, { target: { value: "https://evil.example/x.png" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add host" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Enter a hostname/);
+    expect(api.updateSettings).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "cdn.example.com" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("disables controls while a settings request is pending", async () => {
+    let resolveSave: ((value: Awaited<ReturnType<typeof api.updateSettings>>) => void) | undefined;
+    vi.mocked(api.updateSettings).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const detail = { ...campaignShell, imageAllowedHosts: ["existing.example"] };
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={detail} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Automatic art" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("checkbox", { name: "Allow images from any public host" }),
+      ).toBeDisabled(),
+    );
+    expect(screen.getByRole("button", { name: "Add host" })).toBeDisabled();
+    expect(screen.getByLabelText("Add allowed image host")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove existing.example" })).toBeDisabled();
+    await act(async () => {
+      resolveSave?.({ campaign: campaignDetail });
+    });
+    await waitFor(() => expect(screen.getByLabelText("Add allowed image host")).toBeEnabled());
   });
 
   it("shows Error and non-Error settings mutation failures", async () => {
     vi.mocked(api.updateSettings).mockRejectedValueOnce(new Error("Settings rejected."));
     const first = renderWithProviders(
-      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
+      <ImagePolicySettings campaign="demo" detail={campaignShell} />,
     );
     fireEvent.click(screen.getByRole("checkbox", { name: "Automatic art" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Settings rejected.");
     first.unmount();
 
     vi.mocked(api.updateSettings).mockRejectedValueOnce("offline");
-    renderWithProviders(
-      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
-    );
+    renderWithProviders(<ImagePolicySettings campaign="demo" detail={campaignShell} />);
     fireEvent.click(screen.getByRole("checkbox", { name: "Automatic art" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
   });

@@ -69,6 +69,12 @@ export function registerWriteRoutes(app: App, options: WebAppOptions): void {
         "image host allowlist disabled for campaign",
       );
     }
+    if (body.imageAllowedHosts !== undefined) {
+      logger.info(
+        { campaign, imageHostCount: body.imageAllowedHosts.length },
+        "campaign image host allowlist updated",
+      );
+    }
     return c.json({ campaign: updated }, 200);
   });
 

@@ -1,0 +1,1 @@
+ALTER TABLE "campaigns" ADD COLUMN "image_allowed_hosts" jsonb DEFAULT '[]'::jsonb NOT NULL;

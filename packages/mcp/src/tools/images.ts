@@ -10,7 +10,7 @@ export function registerImageTools(server: McpServer, context: ToolContext): voi
     {
       title: "Attach image",
       description:
-        "Attach artwork to an NPC, faction, item or skill from a direct image URL, a source page (Open Graph fallback) or a file inside ROLEPLAY_IMPORT_DIR. Include source and credit. Remote hosts must match ROLEPLAY_IMAGE_ALLOWED_HOSTS unless the campaign has allowAnyImageHost enabled; an empty list denies remote fetches by default. Private, loopback and link-local addresses are always rejected. Player characters are rejected: only the user can upload their portraits.",
+        "Attach artwork to an NPC, faction, item or skill from a direct image URL, a source page (Open Graph fallback) or a file inside ROLEPLAY_IMPORT_DIR. Include source and credit. Remote hosts must match the campaign's imageAllowedHosts or ROLEPLAY_IMAGE_ALLOWED_HOSTS unless the campaign has allowAnyImageHost enabled; empty lists deny remote fetches by default. Private, loopback and link-local addresses are always rejected. Player characters are rejected: only the user can upload their portraits.",
       inputSchema: imageAttachInputSchema,
       annotations: {
         readOnlyHint: false,

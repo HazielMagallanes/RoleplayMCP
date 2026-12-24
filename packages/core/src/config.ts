@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { isValidImageAllowedHost } from "@roleplay/contracts";
 import { z } from "zod";
 
 const envSchema = z.object({
@@ -99,12 +100,7 @@ function normalizeAllowedOrigin(value: string): string {
 function normalizeImageAllowedHost(value: string): string {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return "";
-  if (!/^(?:\*\.)?[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(trimmed)) {
-    throw new Error(`Invalid ROLEPLAY_IMAGE_ALLOWED_HOSTS entry: ${value}`);
-  }
-  // Reject bare wildcard and malformed dotted labels early.
-  const hostPart = trimmed.startsWith("*.") ? trimmed.slice(2) : trimmed;
-  if (!hostPart || hostPart.startsWith(".") || hostPart.endsWith(".") || hostPart.includes("..")) {
+  if (!isValidImageAllowedHost(trimmed)) {
     throw new Error(`Invalid ROLEPLAY_IMAGE_ALLOWED_HOSTS entry: ${value}`);
   }
   return trimmed;

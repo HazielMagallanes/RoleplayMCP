@@ -86,6 +86,7 @@ describe("API client", () => {
     await updateSettings("demo", { autoImagesEnabled: false });
     await updateTheme("demo", { preset: "ember" });
     await removeImage({ campaign: "demo", entityType: "character", entity: "Mira Voss" });
+    await updateSettings("demo", { imageAllowedHosts: ["cdn.example.com"] });
 
     const settingsInit = fetchMock.mock.calls[0]?.[1];
     expect(settingsInit?.method).toBe("PATCH");
@@ -100,6 +101,9 @@ describe("API client", () => {
       "/api/campaigns/demo/images/character/Mira%20Voss",
     );
     expect(removeInit?.method).toBe("DELETE");
+
+    const hostSettingsInit = fetchMock.mock.calls[3]?.[1];
+    expect(hostSettingsInit?.body).toBe(JSON.stringify({ imageAllowedHosts: ["cdn.example.com"] }));
   });
 
   it("dispatches an unauthorized event for expired sessions, but not for session login failures", async () => {

@@ -66,7 +66,7 @@ function assertAllowedRemoteImageHost(value: string, allowed: string[] | undefin
   if (!isAllowedImageHost(hostname, allowed)) {
     throw new AppError(
       "FORBIDDEN",
-      `Remote image host "${hostname}" is not allowed. Add it to ROLEPLAY_IMAGE_ALLOWED_HOSTS, enable "Allow images from any public host" in the campaign settings, or upload the image through the web UI.`,
+      `Remote image host "${hostname}" is not allowed. Add it to the campaign's allowed image hosts or ROLEPLAY_IMAGE_ALLOWED_HOSTS, enable "Allow images from any public host" in the campaign settings, or upload the image through the web UI.`,
     );
   }
 }
@@ -419,23 +419,25 @@ export async function attachImage(
 ): Promise<ImageInfo> {
   const parsed = imageAttachInputSchema.parse(input);
   const campaign = await resolveCampaign(db, parsed.campaign, defaultRef);
-  const [campaignRow] = await db
+  const [campaignRecord] = await db
     .select({
       autoImagesEnabled: campaigns.autoImagesEnabled,
       allowAnyImageHost: campaigns.allowAnyImageHost,
+      imageAllowedHosts: campaigns.imageAllowedHosts,
     })
     .from(campaigns)
     .where(eq(campaigns.id, campaign.id))
     .limit(1);
-  if (campaignRow && !campaignRow.autoImagesEnabled) {
+  const campaignRow = campaignRecord!;
+  if (!campaignRow.autoImagesEnabled) {
     throw new AppError(
       "FORBIDDEN",
       "Automatic agent art is disabled for this campaign; the user can enable it in Settings.",
     );
   }
-  const allowedHosts = campaignRow?.allowAnyImageHost
+  const allowedHosts = campaignRow.allowAnyImageHost
     ? undefined
-    : (options.imageAllowedHosts ?? []);
+    : [...new Set([...(options.imageAllowedHosts ?? []), ...campaignRow.imageAllowedHosts])];
   const target = await resolveTarget(db, campaign.id, parsed.entityType, parsed.entity);
   if (target.agentImagesBlocked || target.role === "pc") {
     throw new AppError(
