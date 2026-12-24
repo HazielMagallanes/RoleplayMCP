@@ -77,7 +77,7 @@ See [docs/opencode-agent.md](docs/opencode-agent.md) for the permission model, g
 
 ### Other MCP clients
 
-Run `pnpm dev` or `pnpm start:web` and point a stateless Streamable HTTP client at:
+Run `pnpm dev`, or run `pnpm build` and then `pnpm start:web`, and point a stateless Streamable HTTP client at:
 
 ```text
 http://127.0.0.1:4317/mcp
@@ -102,7 +102,7 @@ The codex is a real web app: browse a campaign overview, filter and paginate eve
 - **Agent-assisted art with safe defaults.** `image_attach` accepts a direct HTTPS URL, a source page with an Open Graph image, or a file under `ROLEPLAY_IMPORT_DIR`. Remote agent fetches require the host in `ROLEPLAY_IMAGE_ALLOWED_HOSTS` unless the user enables the per-campaign opt-out in Settings, which asks for confirmation and shows a warning. Private, loopback and link-local addresses are always blocked; images are capped, validated and re-encoded as WebP with source and credit stored. PC portraits can only be uploaded or removed through the web UI.
 - **Themes and two languages.** Switch between Slate, Arcane, Ember, Verdant, Astral, Frost, Sanguine and Parchment presets, or shape a custom palette with validated 4.5:1 contrast, bundled fonts and optional texture. The interface and theme editor are available in English and Spanish, and the agent can apply a campaign palette with `campaign_set_theme`.
 - **Bring an existing campaign from a chatbot.** The `import_from_transcript` prompt lets an agent read an exported ChatGPT, Claude or Gemini transcript under `data/imports/`, produce an extraction report, and import the canon in a confirmable order.
-- **Optional persistence nudge.** For OpenCode users who want extra assurance that a dirty turn gets committed, the enforcer plugin watches roleplay sessions and queues a reminder when state changed without `turn_commit` or `event_record`.
+- **Optional persistence nudge.** For OpenCode users who want extra assurance that a dirty turn gets committed, the enforcer plugin watches roleplay sessions and queues a reminder when a roleplay turn changes state without `turn_commit`.
 
 ## Private and local by default
 

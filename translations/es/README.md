@@ -79,7 +79,7 @@ Ver [docs/opencode-agent.md](../../docs/opencode-agent.md) para el modelo de per
 
 ### Otros clientes MCP
 
-Ejecutá `pnpm dev` o `pnpm start:web` y apuntá un cliente Streamable HTTP sin estado a:
+Ejecutá `pnpm dev`, o ejecutá `pnpm build` y después `pnpm start:web`, y apuntá un cliente Streamable HTTP sin estado a:
 
 ```text
 http://127.0.0.1:4317/mcp
@@ -104,7 +104,7 @@ El códice es una aplicación web real: recorré el resumen de una campaña, fil
 - **Arte asistido por el agente con valores seguros.** `image_attach` acepta una URL HTTPS directa, una página de origen con imagen Open Graph o un archivo dentro de `ROLEPLAY_IMPORT_DIR`. Las descargas remotas del agente requieren el host en `ROLEPLAY_IMAGE_ALLOWED_HOSTS`, salvo que el usuario active en Configuración la excepción por campaña, que pide confirmación y muestra una advertencia. Las direcciones privadas, loopback y link-local siempre se bloquean; las imágenes tienen topes, se validan y se recodifican a WebP guardando origen y crédito. Los retratos de PJ solo se pueden subir o quitar desde la interfaz web.
 - **Temas y dos idiomas.** Cambiá entre los preajustes Slate, Arcane, Ember, Verdant, Astral, Frost, Sanguine y Parchment, o armá una paleta personalizada con contraste validado de 4.5:1, fuentes incluidas y textura opcional. La interfaz y el editor de temas están disponibles en inglés y español, y el agente puede aplicar una paleta con `campaign_set_theme`.
 - **Traé una campaña existente desde un chatbot.** El prompt `import_from_transcript` permite que un agente lea una transcripción exportada de ChatGPT, Claude o Gemini bajo `data/imports/`, genere un informe de extracción e importe el canon en un orden confirmable.
-- **Recordatorio opcional de persistencia.** Para usuarios de OpenCode que quieren más seguridad de que un turno con cambios quede guardado, el plugin enforcer observa las sesiones de rol y encola un recordatorio cuando cambió el estado sin `turn_commit` ni `event_record`.
+- **Recordatorio opcional de persistencia.** Para usuarios de OpenCode que quieren más seguridad de que un turno con cambios quede guardado, el plugin enforcer observa las sesiones de rol y encola un recordatorio cuando un turno de rol cambia el estado sin `turn_commit`.
 
 ## Privacidad y ejecución local
 
@@ -113,7 +113,7 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 - **Localhost por defecto.** La app web escucha en `127.0.0.1`, PostgreSQL corre localmente mediante Compose y los medios viven en `data/media`. No hay cuenta en la nube ni base de datos alojada a la que registrarse.
 - **Listo para token cuando salís de tu máquina.** `ROLEPLAY_API_TOKEN` es opcional en loopback y obligatorio para un host específico fuera de loopback. El navegador lo cambia por una cookie de sesión HttpOnly; los agentes lo envían como encabezado Bearer. Se exigen longitud mínima y orígenes válidos.
 - **Manejo endurecido de imágenes.** Las descargas usan solo HTTPS, validación de DNS y direcciones públicas, revalidación de redirecciones y vencimientos. Las subidas se revisan por tipo y tamaño, se recodifican con `sharp` y comparten una cuota global de medios de 512 MB. Los SVG y PDF se rechazan.
-- **Acceso acotado para agentes.** Listas blancas de hosts y orígenes de mutación, presupuestos compartidos de fallos de autenticación, límites de tasa por request, disparadores de integridad con alcance de campaña y permisos reducidos del agente OpenCode para leer solo `data/imports/**` achican el radio de impacto.
+- **Acceso acotado para agentes.** Listas blancas de hosts y orígenes de mutación, presupuestos compartidos de fallos de autenticación, límites de tasa por request, disparadores de integridad con alcance de campaña y permisos reducidos del agente OpenCode (lee `data/imports/**` sin aprobación; otras lecturas requieren aprobación) achican el radio de impacto.
 - **La prosa no va a los logs.** Los resúmenes de campaña y el texto de la historia no se registran; los errores de base de datos y los logs de requests ocultan detalles sensibles.
 - **Pre-1.0, local-first, un solo usuario.** No expongas la app públicamente sin TLS, un proxy inverso y tu propia capa de autenticación. Ver [SECURITY.md](../../SECURITY.md) y [docs/operations.md](../../docs/operations.md) para el modelo completo de seguridad y endurecimiento.
 
