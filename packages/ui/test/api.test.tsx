@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import "../src/i18n";
 import {
   ApiError,
+  clearSession,
   createSession,
   getSession,
   getWorld,
@@ -11,8 +12,13 @@ import {
   listFactions,
   listItems,
   listSkills,
+  removeImage,
+  updateSettings,
+  updateTheme,
+  uploadImage,
 } from "../src/lib/api";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import { campaignDetail } from "./fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -68,11 +74,125 @@ describe("API client", () => {
     );
     await expect(getSession()).rejects.toThrow();
   });
+
+  it("serializes JSON mutations and image deletion requests", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.endsWith("/images/character/Mira%20Voss")) return jsonResponse({ ok: true });
+      return jsonResponse({ campaign: campaignDetail });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await updateSettings("demo", { autoImagesEnabled: false });
+    await updateTheme("demo", { preset: "ember" });
+    await removeImage({ campaign: "demo", entityType: "character", entity: "Mira Voss" });
+
+    const settingsInit = fetchMock.mock.calls[0]?.[1];
+    expect(settingsInit?.method).toBe("PATCH");
+    expect(settingsInit?.body).toBe(JSON.stringify({ autoImagesEnabled: false }));
+    expect(settingsInit?.headers).toMatchObject({ "content-type": "application/json" });
+
+    const themeInit = fetchMock.mock.calls[1]?.[1];
+    expect(themeInit?.body).toBe(JSON.stringify({ theme: { preset: "ember" } }));
+
+    const removeInit = fetchMock.mock.calls[2]?.[1];
+    expect(requestUrl(fetchMock.mock.calls[2]![0])).toBe(
+      "/api/campaigns/demo/images/character/Mira%20Voss",
+    );
+    expect(removeInit?.method).toBe("DELETE");
+  });
+
+  it("dispatches an unauthorized event for expired sessions, but not for session login failures", async () => {
+    const listener = vi.fn();
+    window.addEventListener("roleplay:unauthorized", listener);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          jsonResponse({ error: { code: "UNAUTHORIZED", message: "Expired." } }, 401),
+        ),
+      );
+      await expect(listCharacters("demo")).rejects.toMatchObject({
+        status: 401,
+        code: "UNAUTHORIZED",
+      });
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      await expect(createSession("wrong")).rejects.toMatchObject({ status: 401 });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("roleplay:unauthorized", listener);
+    }
+  });
+
+  it("keeps a generic error when an error response is not JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("gateway failed", { status: 502 })),
+    );
+    await expect(listSkills("demo")).rejects.toMatchObject({
+      status: 502,
+      code: "HTTP_ERROR",
+      message: "Request failed with HTTP 502.",
+    });
+  });
+});
+
+describe("API client edge paths", () => {
+  it("stores candidate lists on ApiError", () => {
+    const error = new ApiError(409, "AMBIGUOUS", "Several matches.", [{ id: "one", name: "Kael" }]);
+    expect(error.candidates).toEqual([{ id: "one", name: "Kael" }]);
+  });
+
+  it("clears sessions and uploads multipart images", async () => {
+    const image = {
+      id: "00000000-0000-4000-8000-000000000006",
+      kind: "portrait",
+      origin: "upload",
+      width: 100,
+      height: 100,
+      variants: {},
+      sourceUrl: null,
+      sourcePage: null,
+      credit: null,
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.endsWith("/api/images")) return jsonResponse({ image }, 201);
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await clearSession();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/session");
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("DELETE");
+
+    const file = new File(["image"], "portrait.png", { type: "image/png" });
+    await expect(
+      uploadImage({ campaign: "demo", entityType: "character", entity: "Kael", file }),
+    ).resolves.toEqual({ image });
+    const body = fetchMock.mock.calls[1]?.[1]?.body as FormData;
+    expect(body.get("campaign")).toBe("demo");
+    expect(body.get("entityType")).toBe("character");
+    expect(body.get("entity")).toBe("Kael");
+    expect(body.get("file")).toBe(file);
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).toEqual({});
+  });
+
+  it("omits blank and undefined query parameters", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ items: [], nextCursor: null })),
+    );
+    await listCharacters("demo", { q: "", role: undefined, status: "", limit: undefined });
+    const [input] = vi.mocked(fetch).mock.calls[0]!;
+    expect(requestUrl(input)).toBe("/api/campaigns/demo/characters");
+  });
 });
 
 describe("read helpers", () => {
   it("serializes filters, cursors and booleans", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = requestUrl(input);
       if (url.startsWith("/api/campaigns/demo/world")) {
         return jsonResponse({ sections: [] });
@@ -112,6 +232,9 @@ describe("ErrorBoundary", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(/could not be rendered/i);
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    screen.getByRole("button", { name: "Retry" }).click();
+    consoleErrorSpy.mockRestore();
     consoleError.mockRestore();
   });
 });

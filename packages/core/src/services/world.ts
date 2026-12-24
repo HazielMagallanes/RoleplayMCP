@@ -19,7 +19,7 @@ function mapWorldSection(row: typeof worldSections.$inferSelect): WorldSection {
     icon: row.icon,
     content: row.content,
     sortOrder: row.sortOrder,
-    updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
+    updatedAt: toIso(row.updatedAt)!,
   };
 }
 
@@ -92,8 +92,7 @@ export async function setWorldSection(
         }
         throw error;
       }
-      if (!row) throw notFound("World section", parsed.id);
-      return mapWorldSection(row);
+      return mapWorldSection(row!);
     }
 
     const key = normalizeKey(parsed.key ?? parsed.title);
@@ -132,7 +131,6 @@ export async function setWorldSection(
         },
       })
       .returning();
-    if (!row) throw badRequest("World section could not be saved.");
-    return mapWorldSection(row);
+    return mapWorldSection(row!);
   });
 }

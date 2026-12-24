@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { Theme } from "@roleplay/contracts";
 import "../src/i18n";
 import { ConnectionSettings } from "../src/pages/settings/ConnectionSettings";
+import { ThemeEditor } from "../src/pages/settings/ThemeEditor";
 import { ThemeSidebar } from "../src/pages/settings/ThemeSidebar";
 import * as api from "@/lib/api";
 import { campaignDetail, campaignShell } from "./fixtures";
@@ -11,6 +14,7 @@ vi.mock("@/lib/api", () => ({
   createSession: vi.fn(),
   clearSession: vi.fn(),
   updateSettings: vi.fn(),
+  updateTheme: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -18,6 +22,7 @@ beforeEach(() => {
   vi.mocked(api.createSession).mockResolvedValue(undefined);
   vi.mocked(api.clearSession).mockResolvedValue(undefined);
   vi.mocked(api.updateSettings).mockResolvedValue({ campaign: campaignDetail });
+  vi.mocked(api.updateTheme).mockResolvedValue({ campaign: campaignDetail });
 });
 
 afterEach(() => {
@@ -41,6 +46,23 @@ describe("ConnectionSettings", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Invalid token.");
   });
 
+  it("keeps the copy label when clipboard access fails", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy config" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("mcp")));
+    expect(screen.getByRole("button", { name: "Copy config" })).toBeInTheDocument();
+  });
+
+  it("does not clear the session when locking is cancelled", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Lock codex" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(api.clearSession).not.toHaveBeenCalled();
+  });
+
   it("copies the stdio config", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
@@ -51,6 +73,152 @@ describe("ConnectionSettings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy config" }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("clears the session when saving a blank token", async () => {
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    await waitFor(() => expect(api.clearSession).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+  });
+
+  it("uses the localized fallback for non-Error token failures", async () => {
+    vi.mocked(api.createSession).mockRejectedValue("offline");
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.change(screen.getByLabelText("API token"), { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That token was not accepted.");
+  });
+
+  it("locks the codex after confirmation even if clearing fails", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(api.clearSession).mockRejectedValue(new Error("clear failed"));
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.click(screen.getByRole("button", { name: "Lock codex" }));
+    await waitFor(() => expect(api.clearSession).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  });
+
+  it("resets saved and copied confirmation labels when their timers fire", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    renderWithProviders(<ConnectionSettings />);
+    fireEvent.change(screen.getByLabelText("API token"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect(await screen.findByText("Token saved.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Token saved.")).not.toBeInTheDocument(), {
+      timeout: 3000,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy config" }));
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Saved")).not.toBeInTheDocument(), {
+      timeout: 3000,
+    });
+  });
+});
+
+function ThemeEditorHarness() {
+  const [theme, setTheme] = useState<Theme>(campaignDetail.theme);
+  return <ThemeEditor campaign="demo" theme={theme} onThemeChange={setTheme} />;
+}
+
+describe("ThemeEditor", () => {
+  it("applies presets and saves display font, body font and texture choices", async () => {
+    renderWithProviders(<ThemeEditorHarness />);
+    fireEvent.change(screen.getByLabelText("Preset"), { target: { value: "ember" } });
+    fireEvent.change(screen.getByLabelText("Display font"), { target: { value: "fraunces" } });
+    fireEvent.change(screen.getByLabelText("Body font"), { target: { value: "source-sans" } });
+    fireEvent.change(screen.getByLabelText("Texture"), { target: { value: "noise" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save palette" }));
+
+    await waitFor(() => expect(api.updateTheme).toHaveBeenCalledTimes(1));
+    expect(api.updateTheme).toHaveBeenCalledWith(
+      "demo",
+      expect.objectContaining({
+        preset: "ember",
+        displayFont: "fraunces",
+        bodyFont: "source-sans",
+        texture: "noise",
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Palette applied.");
+  });
+
+  it("switches to the matching light/dark preset and marks manual colors as custom", () => {
+    renderWithProviders(<ThemeEditorHarness />);
+    fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "light" } });
+    expect(screen.getByLabelText("Preset")).toHaveValue("parchment");
+    fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "dark" } });
+    expect(screen.getByLabelText("Preset")).toHaveValue("slate");
+    fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "dark" } });
+    expect(screen.getByLabelText("Preset")).toHaveValue("slate");
+    fireEvent.change(screen.getByLabelText("Preset"), { target: { value: "custom" } });
+    expect(screen.getByLabelText("Preset")).toHaveValue("custom");
+
+    const textInputs = screen.getAllByLabelText("Text");
+    fireEvent.change(textInputs[0]!, { target: { value: "#abcdef" } });
+    expect(screen.getByLabelText("Preset")).toHaveValue("custom");
+    fireEvent.change(textInputs[textInputs.length - 1]!, { target: { value: "#123456" } });
+    expect(screen.getByLabelText("Preset")).toHaveValue("custom");
+  });
+
+  it("blocks saving a palette with a contrast problem and shows the warning", () => {
+    renderWithProviders(<ThemeEditorHarness />);
+    const textInputs = screen.getAllByLabelText("Text");
+    fireEvent.change(textInputs[textInputs.length - 1]!, { target: { value: "#101010" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/contrast problem/i);
+    expect(screen.getByRole("button", { name: "Save palette" })).toBeDisabled();
+  });
+
+  it("surfaces a save failure without showing the success status", async () => {
+    vi.mocked(api.updateTheme).mockRejectedValue(new Error("Theme could not be saved."));
+    renderWithProviders(<ThemeEditorHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Save palette" }));
+    expect(await screen.findByText("Theme could not be saved.")).toBeInTheDocument();
+    expect(screen.queryByText("Palette applied.")).not.toBeInTheDocument();
+  });
+
+  it("uses the localized fallback for non-Error save failures", async () => {
+    vi.mocked(api.updateTheme).mockRejectedValue("offline");
+    renderWithProviders(<ThemeEditorHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Save palette" }));
+    expect(await screen.findByText("Something went wrong.")).toBeInTheDocument();
+  });
+
+  it("shows a pending save state while the theme request is in flight", async () => {
+    let resolveSave: ((value: Awaited<ReturnType<typeof api.updateTheme>>) => void) | undefined;
+    vi.mocked(api.updateTheme).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    renderWithProviders(<ThemeEditorHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Save palette" }));
+    expect(await screen.findByRole("button", { name: "Loading…" })).toBeDisabled();
+    await act(async () => {
+      resolveSave?.({ campaign: campaignDetail });
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent("Palette applied.");
+  });
+
+  it("replaces the saved-message timer when saving twice and clears it afterwards", async () => {
+    renderWithProviders(<ThemeEditorHarness />);
+    const save = screen.getByRole("button", { name: "Save palette" });
+    fireEvent.click(save);
+    expect(await screen.findByRole("status")).toHaveTextContent("Palette applied.");
+    fireEvent.click(save);
+    await waitFor(() => expect(api.updateTheme).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument(), {
+      timeout: 3500,
+    });
   });
 });
 
@@ -97,5 +265,34 @@ describe("ThemeSidebar", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(/image host allowlist is disabled/i);
+  });
+
+  it("renders disabled automatic art and premise fallbacks", () => {
+    renderWithProviders(
+      <ThemeSidebar
+        campaign="demo"
+        detail={{ ...campaignShell, autoImagesEnabled: false, premise: null }}
+        theme={campaignShell.theme}
+      />,
+    );
+    expect(screen.getByText(/Agents leave placeholders/i)).toBeInTheDocument();
+    expect(screen.getByText("The living record of your campaign.")).toBeInTheDocument();
+  });
+
+  it("shows Error and non-Error settings mutation failures", async () => {
+    vi.mocked(api.updateSettings).mockRejectedValueOnce(new Error("Settings rejected."));
+    const first = renderWithProviders(
+      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Automatic art" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Settings rejected.");
+    first.unmount();
+
+    vi.mocked(api.updateSettings).mockRejectedValueOnce("offline");
+    renderWithProviders(
+      <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Automatic art" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
   });
 });

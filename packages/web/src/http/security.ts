@@ -42,8 +42,7 @@ export function verifyToken(
   };
 }
 
-function hostnameFromHeader(host: string | undefined): string {
-  if (!host) return "";
+function hostnameFromHeader(host: string): string {
   try {
     return new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "").toLowerCase();
   } catch {

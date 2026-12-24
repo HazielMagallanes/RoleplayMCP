@@ -14,7 +14,7 @@ import { resolve, sep } from "node:path";
 import type { Database, Executor } from "../db/client.js";
 import { lockMediaReferences, lockMediaStorageKey } from "../db/locks.js";
 import { campaigns, characters, factions, items, media, skills } from "../db/schema.js";
-import { AppError, badRequest, conflict, notFound } from "../errors.js";
+import { AppError, badRequest, conflict } from "../errors.js";
 import {
   resolveCampaign,
   resolveCharacter,
@@ -62,12 +62,7 @@ function isAllowedImageHost(hostname: string, allowed: string[] | undefined): bo
 
 function assertAllowedRemoteImageHost(value: string, allowed: string[] | undefined): void {
   if (allowed === undefined) return;
-  let hostname: string;
-  try {
-    hostname = new URL(value).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  } catch {
-    throw badRequest("Image URL is not a valid URL.");
-  }
+  const hostname = new URL(value).hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (!isAllowedImageHost(hostname, allowed)) {
     throw new AppError(
       "FORBIDDEN",
@@ -95,8 +90,7 @@ async function resolveTarget(
       .from(characters)
       .where(eq(characters.id, resolved.id))
       .limit(1);
-    if (!row) throw notFound("Character", ref);
-    return row;
+    return row!;
   }
   if (entityType === "faction") {
     const resolved = await resolveFaction(db, campaignId, ref);
@@ -105,8 +99,7 @@ async function resolveTarget(
       .from(factions)
       .where(eq(factions.id, resolved.id))
       .limit(1);
-    if (!row) throw notFound("Faction", ref);
-    return row;
+    return row!;
   }
   if (entityType === "item") {
     const resolved = await resolveItem(db, campaignId, ref);
@@ -115,8 +108,7 @@ async function resolveTarget(
       .from(items)
       .where(eq(items.id, resolved.id))
       .limit(1);
-    if (!row) throw notFound("Item", ref);
-    return row;
+    return row!;
   }
   const resolved = await resolveSkill(db, campaignId, ref);
   const [row] = await db
@@ -124,8 +116,7 @@ async function resolveTarget(
     .from(skills)
     .where(eq(skills.id, resolved.id))
     .limit(1);
-  if (!row) throw notFound("Skill", ref);
-  return row;
+  return row!;
 }
 
 async function updateEntityImage(
@@ -210,9 +201,8 @@ async function pruneIfUnreferenced(db: Executor, mediaId: string): Promise<strin
   if (characterRef || factionRef || itemRef || skillRef) return null;
 
   const [row] = await db.select().from(media).where(eq(media.id, mediaId)).limit(1);
-  if (!row) return null;
   await db.delete(media).where(eq(media.id, mediaId));
-  return `${row.kind}/${row.sha256.slice(0, 2)}/${row.sha256}`;
+  return `${row!.kind}/${row!.sha256.slice(0, 2)}/${row!.sha256}`;
 }
 
 async function removeUnreferencedDirectory(
@@ -241,7 +231,7 @@ async function totalMediaBytes(db: Executor): Promise<number> {
       bytes: sql<number>`coalesce(sum(${media.byteSize}), 0)::bigint`,
     })
     .from(media);
-  return Number(row?.bytes ?? 0);
+  return Number(row!.bytes);
 }
 
 async function writeVariants(
@@ -282,9 +272,7 @@ async function persistImage(
   try {
     processed = await processImage(input.buffer, kind);
   } catch (error) {
-    throw badRequest(
-      `Image could not be processed: ${error instanceof Error ? error.message : "unknown error"}`,
-    );
+    throw badRequest(`Image could not be processed: ${(error as Error).message}`);
   }
   const base = `${kind}/${processed.sha256.slice(0, 2)}/${processed.sha256}`;
   const variants: Record<string, string> = {};
@@ -310,6 +298,7 @@ async function persistImage(
         const [still] = await tx.select().from(media).where(eq(media.id, current.id)).limit(1);
         if (!still)
           throw badRequest("The image record changed while it was being repaired; retry.");
+        await tx.update(media).set({ variants }).where(eq(media.id, current.id));
         await writeVariants(mediaStore, variants, processed.variants);
       });
     }
@@ -362,8 +351,7 @@ async function persistImage(
             fetchedAt: input.origin === "agent_search" ? new Date() : null,
           })
           .returning();
-        if (!created) throw badRequest("Image record could not be created.");
-        return created;
+        return created!;
       } catch (error) {
         // Best effort: never mask the original failure. No media row can
         // reference this storage key while we hold its advisory lock.
@@ -478,21 +466,18 @@ export async function attachImage(
         buffer = await downloadImage(imageUrl, {
           allowedHosts,
         });
-      } else if (parsed.imageUrl) {
-        assertAllowedRemoteImageHost(parsed.imageUrl, allowedHosts);
-        sourceUrl ??= parsed.imageUrl;
-        buffer = await downloadImage(parsed.imageUrl, {
+      } else {
+        const imageUrl = parsed.imageUrl!;
+        assertAllowedRemoteImageHost(imageUrl, allowedHosts);
+        sourceUrl ??= imageUrl;
+        buffer = await downloadImage(imageUrl, {
           allowedHosts,
         });
-      } else {
-        throw badRequest("Provide imageUrl, pageUrl or imagePath.");
       }
     }
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw badRequest(
-      `Image could not be downloaded: ${error instanceof Error ? error.message : "unknown error"}`,
-    );
+    throw badRequest(`Image could not be downloaded: ${(error as Error).message}`);
   }
 
   return persistImage(db, options.mediaStore, parsed.entityType, target, {

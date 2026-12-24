@@ -29,7 +29,7 @@ import {
   factions,
   media,
 } from "../db/schema.js";
-import { badRequest, notFound } from "../errors.js";
+import { badRequest } from "../errors.js";
 import { mediaUrl } from "../media/urls.js";
 import {
   resolveCampaign,
@@ -95,7 +95,7 @@ async function factionBaseView(
     standing,
     // Filled from the already-loaded member list by getFactionById.
     memberCount: 0,
-    updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
+    updatedAt: toIso(row.updatedAt)!,
   };
 }
 
@@ -124,8 +124,7 @@ export async function createFaction(
       importance: parsed.importance,
     })
     .returning();
-  if (!row) throw badRequest("Faction could not be created.");
-  return getFactionById(db, campaign.id, row.id);
+  return getFactionById(db, campaign.id, row!.id);
 }
 
 export async function updateFaction(
@@ -157,8 +156,7 @@ export async function updateFaction(
       })
       .where(eq(factions.id, faction.id))
       .returning();
-    if (!updated) throw notFound("Faction", parsed.faction);
-    return updated;
+    return updated!;
   });
   return getFactionById(db, campaign.id, row.id);
 }
@@ -335,7 +333,7 @@ export async function listFactionPage(
       imageUrl: mediaUrl(row.imageId, "card"),
       standing: standingByFaction.get(row.id) ?? null,
       memberCount: memberCountByFaction.get(row.id) ?? 0,
-      updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
+      updatedAt: toIso(row.updatedAt)!,
     })),
     nextCursor:
       hasMore && last
@@ -422,7 +420,7 @@ export async function getFactionById(
 
   return {
     ...base,
-    memberCount: activeMembers?.total ?? 0,
+    memberCount: activeMembers!.total,
     description: row.description,
     ideology: row.ideology,
     goals: row.goals,
@@ -500,11 +498,10 @@ export async function setFactionMember(
         },
       })
       .returning();
-    if (!saved) throw badRequest("Faction membership could not be saved.");
     const now = new Date();
     await tx.update(factions).set({ updatedAt: now }).where(eq(factions.id, faction.id));
     await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
-    return saved;
+    return saved!;
   });
   return {
     characterId: character.id,
@@ -571,12 +568,11 @@ export async function setFactionRelation(
         },
       })
       .returning();
-    if (!saved) throw badRequest("Faction relation could not be saved.");
     await tx
       .update(factions)
       .set({ updatedAt: new Date() })
       .where(inArray(factions.id, [from.id, to.id]));
-    return saved;
+    return saved!;
   });
 
   return {
@@ -621,11 +617,10 @@ export async function setFactionReputation(
         },
       })
       .returning();
-    if (!saved) throw badRequest("Faction reputation could not be saved.");
     const now = new Date();
     await tx.update(factions).set({ updatedAt: now }).where(eq(factions.id, faction.id));
     await tx.update(characters).set({ updatedAt: now }).where(eq(characters.id, character.id));
-    return saved;
+    return saved!;
   });
   return {
     characterId: character.id,

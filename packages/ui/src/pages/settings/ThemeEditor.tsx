@@ -152,7 +152,7 @@ export function ThemeEditor({
           >
             {DISPLAY_FONTS.map((font) => (
               <option key={font} value={font}>
-                {FONT_LABELS[font] ?? font}
+                {FONT_LABELS[font]!}
               </option>
             ))}
           </select>
@@ -168,7 +168,7 @@ export function ThemeEditor({
           >
             {BODY_FONTS.map((font) => (
               <option key={font} value={font}>
-                {FONT_LABELS[font] ?? font}
+                {FONT_LABELS[font]!}
               </option>
             ))}
           </select>

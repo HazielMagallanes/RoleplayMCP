@@ -34,19 +34,14 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
     (args) =>
       guarded(context.logger, "item_create", async () => {
         const item = await createItem(context.db, args, context.config.defaultCampaign);
-        return ok(
-          `Created item "${item.name}".${item.imageUrl ? "" : " Image is missing: search and attach one."}`,
-          {
-            item,
-            imageAction: item.imageUrl
-              ? { status: "assigned" }
-              : {
-                  status: "missing",
-                  suggestedQuery: `${item.name}, ${item.type ?? ""} ${item.rarity} item icon, game art, no text`,
-                  attachWith: "image_attach",
-                },
+        return ok(`Created item "${item.name}". Image is missing: search and attach one.`, {
+          item,
+          imageAction: {
+            status: "missing",
+            suggestedQuery: `${item.name}, ${item.type ?? ""} ${item.rarity} item icon, game art, no text`,
+            attachWith: "image_attach",
           },
-        );
+        });
       }),
   );
 

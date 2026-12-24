@@ -14,7 +14,6 @@ function remainingMs(deadlineAt: number): number {
 }
 
 function withDeadline<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
-  if (timeoutMs <= 0) return Promise.reject(new Error(message));
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
     timer.unref?.();
@@ -52,13 +51,16 @@ interface ResolvedTarget {
   family: 4 | 6;
 }
 
-async function resolvePublicHttpsUrl(value: string, deadlineAt?: number): Promise<ResolvedTarget> {
-  let url: URL;
+function parseImageUrl(value: string): URL {
   try {
-    url = new URL(value);
+    return new URL(value);
   } catch {
     throw new Error("Image URL is not a valid URL.");
   }
+}
+
+async function resolvePublicHttpsUrl(value: string, deadlineAt?: number): Promise<ResolvedTarget> {
+  const url = parseImageUrl(value);
   if (url.protocol !== "https:") throw new Error("Only https image URLs are allowed.");
   if (url.username || url.password) throw new Error("Image URL must not contain credentials.");
 
@@ -74,7 +76,7 @@ async function resolvePublicHttpsUrl(value: string, deadlineAt?: number): Promis
     return { url, address: hostname, family: isIP(hostname) === 6 ? 6 : 4 };
   }
 
-  const remaining = deadlineAt === undefined ? Infinity : remainingMs(deadlineAt);
+  const remaining = deadlineAt === undefined ? DEFAULT_TOTAL_TIMEOUT_MS : remainingMs(deadlineAt);
   if (remaining <= 0) throw new Error("Image request timed out.");
   const addresses = await withDeadline(
     lookup(hostname, { all: true, verbatim: true }),
@@ -121,7 +123,7 @@ interface RawResponse {
 function requestTarget(
   target: ResolvedTarget,
   maxBytes: number,
-  contentTypePrefix: string | undefined,
+  contentTypePrefix: string,
   deadlineAt: number,
 ): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
@@ -162,7 +164,7 @@ function requestTarget(
         timeout: Math.min(TIMEOUT_MS, timeoutMs),
         headers: {
           "user-agent": "RoleplayMCP/0.1 (+local campaign art fetch)",
-          accept: contentTypePrefix ?? "image/*,*/*;q=0.8",
+          accept: contentTypePrefix,
           "accept-encoding": "identity",
         },
       },
@@ -183,17 +185,15 @@ function requestTarget(
           rejectOnce(new Error(`Image request failed with HTTP ${statusCode}.`));
           return;
         }
-        if (contentTypePrefix) {
-          const contentType = String(response.headers["content-type"] ?? "");
-          if (!contentType.toLowerCase().startsWith(contentTypePrefix)) {
-            response.resume();
-            rejectOnce(
-              new Error(
-                `Expected ${contentTypePrefix} content, received ${contentType || "unknown"}.`,
-              ),
-            );
-            return;
-          }
+        const contentType = String(response.headers["content-type"] ?? "");
+        if (!contentType.toLowerCase().startsWith(contentTypePrefix)) {
+          response.resume();
+          rejectOnce(
+            new Error(
+              `Expected ${contentTypePrefix} content, received ${contentType || "unknown"}.`,
+            ),
+          );
+          return;
         }
         const declaredLength = Number(response.headers["content-length"] ?? 0);
         if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
@@ -229,7 +229,6 @@ function requestTarget(
       },
     );
     deadlineRef.timer = setTimeout(() => {
-      if (settled) return;
       request.destroy(new Error("Image request timed out."));
       rejectOnce(new Error("Image request timed out."));
     }, timeoutMs);
@@ -245,7 +244,7 @@ function requestTarget(
 async function fetchBuffer(
   initialUrl: string,
   maxBytes: number,
-  contentTypePrefix: string | undefined,
+  contentTypePrefix: string,
   totalTimeoutMs: number,
   allowedHosts?: string[],
 ): Promise<Buffer> {
@@ -253,13 +252,17 @@ async function fetchBuffer(
   let current = initialUrl;
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     if (remainingMs(deadlineAt) <= 0) throw new Error("Image request timed out.");
-    assertAllowedHost(new URL(current), allowedHosts);
+    assertAllowedHost(parseImageUrl(current), allowedHosts);
     const target = await resolvePublicHttpsUrl(current, deadlineAt);
     const response = await requestTarget(target, maxBytes, contentTypePrefix, deadlineAt);
     if (response.statusCode >= 300 && response.statusCode < 400) {
       const location = response.headers.location;
       if (!location) throw new Error("Image redirect did not include a location.");
-      current = new URL(location, current).toString();
+      try {
+        current = new URL(location, current).toString();
+      } catch {
+        throw new Error("Image redirect location is not a valid URL.");
+      }
       continue;
     }
     return response.body;

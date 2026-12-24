@@ -1,5 +1,8 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "../src/config.js";
+import { loadConfig, loadEnvFiles } from "../src/config.js";
 
 const TOKEN = "test-token-that-is-long-enough-32chars";
 
@@ -70,5 +73,81 @@ describe("config", () => {
     } as NodeJS.ProcessEnv);
     expect(config.webHost).toBe("0.0.0.0");
     expect(config.allowInsecureWildcard).toBe(true);
+  });
+});
+
+describe("configuration edge branches", () => {
+  it("loads the first available .env file from a project root and tolerates none", async () => {
+    const root = await mkdtemp(join(tmpdir(), "roleplay-env-"));
+    const nested = join(root, "a", "b");
+    try {
+      await mkdir(nested, { recursive: true });
+      await writeFile(join(root, "pnpm-workspace.yaml"), "packages: []\n");
+      await writeFile(join(root, ".env"), "ROLEPLAY_CONFIG_TEST_VALUE=loaded\n");
+      const key = "ROLEPLAY_CONFIG_TEST_VALUE";
+      delete process.env[key];
+      loadEnvFiles(nested);
+      expect(process.env[key]).toBe("loaded");
+      delete process.env[key];
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+    loadEnvFiles();
+  });
+
+  it("falls back cleanly when a directory tree has no workspace marker", async () => {
+    const start = await mkdtemp(join(tmpdir(), "roleplay-no-workspace-"));
+    try {
+      const nested = join(start, "a", "b");
+      await mkdir(nested, { recursive: true });
+      expect(() => loadEnvFiles(nested)).not.toThrow();
+    } finally {
+      await rm(start, { recursive: true, force: true });
+    }
+  });
+
+  it("parses optional defaults, blank entries and bracketed hosts", () => {
+    const config = loadConfig({
+      ROLEPLAY_WEB_HOST: "[::1]",
+      ROLEPLAY_DEFAULT_CAMPAIGN: "demo",
+      ROLEPLAY_TRUST_PROXY: "true",
+      ROLEPLAY_ALLOWED_HOSTS: " , Codex.Example, ",
+      ROLEPLAY_ALLOWED_ORIGINS: " , https://Codex.Example:8443/path ",
+      ROLEPLAY_IMAGE_ALLOWED_HOSTS: " , CDN.Example, *.IMG.Example ",
+    } as NodeJS.ProcessEnv);
+    expect(config).toMatchObject({
+      webHost: "[::1]",
+      defaultCampaign: "demo",
+      trustProxy: true,
+      allowedHosts: ["codex.example"],
+      allowedOrigins: ["https://codex.example:8443"],
+      imageAllowedHosts: ["cdn.example", "*.img.example"],
+    });
+    expect(
+      loadConfig({
+        ROLEPLAY_WEB_HOST: "::",
+        ROLEPLAY_ALLOW_INSECURE_WILDCARD: "true",
+      } as NodeJS.ProcessEnv).allowInsecureWildcard,
+    ).toBe(true);
+    expect(
+      loadConfig({ ROLEPLAY_WEB_HOST: "localhost" } as NodeJS.ProcessEnv).apiToken,
+    ).toBeUndefined();
+  });
+
+  it("rejects malformed host, origin and image host entries", () => {
+    expect(() => loadConfig({ ROLEPLAY_ALLOWED_HOSTS: "bad host" } as NodeJS.ProcessEnv)).toThrow(
+      /Invalid ROLEPLAY_ALLOWED_HOSTS/,
+    );
+    expect(() =>
+      loadConfig({ ROLEPLAY_ALLOWED_ORIGINS: "ftp://example.test" } as NodeJS.ProcessEnv),
+    ).toThrow(/only http\/https/);
+    expect(() =>
+      loadConfig({ ROLEPLAY_ALLOWED_ORIGINS: "not a url" } as NodeJS.ProcessEnv),
+    ).toThrow(/Invalid ROLEPLAY_ALLOWED_ORIGINS/);
+    for (const value of ["*", "foo..bar.test", ".leading.test", "leading.test.", "bad host"]) {
+      expect(() =>
+        loadConfig({ ROLEPLAY_IMAGE_ALLOWED_HOSTS: value } as NodeJS.ProcessEnv),
+      ).toThrow(/Invalid ROLEPLAY_IMAGE_ALLOWED_HOSTS/);
+    }
   });
 });

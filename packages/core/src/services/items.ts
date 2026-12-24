@@ -50,17 +50,17 @@ export async function createItem(
       lore: parsed.lore ?? null,
     })
     .returning();
-  if (!row) throw badRequest("Item could not be created.");
+  const item = row!;
   return {
-    id: row.id,
-    name: row.name,
-    icon: row.icon,
-    type: row.type,
-    rarity: row.rarity,
-    description: row.description,
-    lore: row.lore,
-    modifiers: row.modifiers,
-    imageUrl: mediaUrl(row.imageId, "card"),
+    id: item.id,
+    name: item.name,
+    icon: item.icon,
+    type: item.type,
+    rarity: item.rarity,
+    description: item.description,
+    lore: item.lore,
+    modifiers: item.modifiers,
+    imageUrl: mediaUrl(item.imageId, "card"),
     imageAttribution: null,
     holders: [],
   };
@@ -88,11 +88,8 @@ export async function updateItem(
     })
     .where(eq(items.id, item.id))
     .returning();
-  if (!row) throw notFound("Item", parsed.item);
-  const views = await getItemViews(db, campaign.id, [row.id]);
-  const view = views[0];
-  if (!view) throw notFound("Item", parsed.item);
-  return view;
+  const views = await getItemViews(db, campaign.id, [row!.id]);
+  return views[0]!;
 }
 
 export async function getItemViews(

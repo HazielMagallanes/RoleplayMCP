@@ -53,11 +53,6 @@ export function resolveStatChange(
     throw badRequest(`Stat "${key}" maxValue cannot be below its value.`);
   }
   const value = clamp(requested, definition.minValue, Math.min(definition.maxValue, effectiveMax));
-  if (value < definition.minValue || value > definition.maxValue) {
-    throw badRequest(
-      `Stat "${key}" value ${value} is outside ${definition.minValue}..${definition.maxValue}.`,
-    );
-  }
   const maxValue =
     change.maxValue !== undefined
       ? change.maxValue

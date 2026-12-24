@@ -14,6 +14,21 @@
       "types": "./src/db/schema.ts",
       "import": "./src/db/schema.ts",
       "default": "./src/db/schema.ts"
+    },
+    "./migrations": {
+      "types": "./src/db/migrate.ts",
+      "import": "./src/db/migrate.ts",
+      "default": "./src/db/migrate.ts"
+    },
+    "./prune": {
+      "types": "./src/media/prune.ts",
+      "import": "./src/media/prune.ts",
+      "default": "./src/media/prune.ts"
+    },
+    "./seed": {
+      "types": "./src/seed/demo.ts",
+      "import": "./src/seed/demo.ts",
+      "default": "./src/seed/demo.ts"
     }
   },
   "scripts": {

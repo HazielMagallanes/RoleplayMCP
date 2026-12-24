@@ -128,18 +128,17 @@ export async function defineStats(
           },
         })
         .returning();
-      if (!row) throw badRequest(`Stat "${definition.key}" could not be saved.`);
-      existingByKey.set(definition.key, row);
+      existingByKey.set(definition.key, row!);
       results.push({
-        id: row.id,
-        key: row.key,
-        name: row.name,
-        description: row.description,
-        category: row.category,
-        minValue: row.minValue,
-        maxValue: row.maxValue,
-        defaultValue: row.defaultValue,
-        sortOrder: row.sortOrder,
+        id: row!.id,
+        key: row!.key,
+        name: row!.name,
+        description: row!.description,
+        category: row!.category,
+        minValue: row!.minValue,
+        maxValue: row!.maxValue,
+        defaultValue: row!.defaultValue,
+        sortOrder: row!.sortOrder,
       });
     }
     return results;

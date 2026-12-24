@@ -9,11 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.23.0
@@ -28,25 +30,74 @@ jobs:
       - run: pnpm peers check
       - run: pnpm audit --audit-level high
       - run: pnpm audit --prod --audit-level high
-      - run: pnpm test:coverage
-      - run: pnpm build
+      - run: pnpm openapi:check
+        env:
+          OPENAPI_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
       - name: Check migration drift
         run: |
           pnpm db:generate
           git diff --exit-code packages/core/drizzle
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.23.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:coverage
+      - name: Enforce changed-line coverage
+        run: pnpm test:coverage:changed
+        env:
+          COVERAGE_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+      - run: pnpm build
+      - run: pnpm test:bundle
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.4.3
+        if: always()
+        with:
+          name: coverage-report
+          path: |
+            coverage/summary.txt
+            coverage/coverage-summary.json
+            coverage/lcov.info
+          if-no-files-found: ignore
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.23.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Install Playwright Chromium
         run: pnpm --filter @roleplay/ui exec playwright install --with-deps chromium
-      - name: Seed database for e2e
-        run: |
-          mkdir -p data/media data/imports
-          docker compose up -d db
-          for i in $(seq 1 30); do
-            docker compose exec -T db pg_isready -U roleplay -d roleplay && break
-            sleep 1
-          done
-          pnpm db:migrate
-          pnpm seed:demo
       - run: pnpm test:e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.4.3
+        if: failure()
+        with:
+          name: playwright-report
+          path: packages/ui/playwright-report/
+          if-no-files-found: ignore
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Docker runtime smoke
         run: |
           docker compose --profile app up -d --build
@@ -59,3 +110,21 @@ jobs:
       - name: Docker logs on failure
         if: failure()
         run: docker compose --profile app logs app db
+
+  check:
+    if: always()
+    needs: [static, tests, e2e, docker-smoke]
+    runs-on: ubuntu-latest
+    env:
+      STATIC_RESULT: ${{ needs.static.result }}
+      TESTS_RESULT: ${{ needs.tests.result }}
+      E2E_RESULT: ${{ needs.e2e.result }}
+      DOCKER_SMOKE_RESULT: ${{ needs['docker-smoke'].result }}
+    steps:
+      - name: Require every CI job to pass
+        run: |
+          echo "static=$STATIC_RESULT tests=$TESTS_RESULT e2e=$E2E_RESULT docker-smoke=$DOCKER_SMOKE_RESULT"
+          test "$STATIC_RESULT" = "success"
+          test "$TESTS_RESULT" = "success"
+          test "$E2E_RESULT" = "success"
+          test "$DOCKER_SMOKE_RESULT" = "success"

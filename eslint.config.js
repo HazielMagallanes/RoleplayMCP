@@ -22,6 +22,8 @@ export default tseslint.config(
     files: [
       "packages/*/src/**/*.{ts,tsx}",
       "packages/*/test/**/*.{ts,tsx}",
+      "tests/**/*.ts",
+      "vitest.suites.config.ts",
       "integrations/**/*.ts",
     ],
   })),
@@ -29,6 +31,8 @@ export default tseslint.config(
     files: [
       "packages/*/src/**/*.{ts,tsx}",
       "packages/*/test/**/*.{ts,tsx}",
+      "tests/**/*.ts",
+      "vitest.suites.config.ts",
       "integrations/**/*.ts",
     ],
     languageOptions: {
@@ -45,7 +49,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["packages/*/test/**/*.{ts,tsx}", "integrations/**/*.test.ts"],
+    files: ["packages/*/test/**/*.{ts,tsx}", "tests/**/*.ts", "integrations/**/*.test.ts"],
     rules: {
       "@typescript-eslint/require-await": "off",
       "@typescript-eslint/no-unnecessary-type-assertion": "off",

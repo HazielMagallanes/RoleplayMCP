@@ -20,8 +20,13 @@
     "paths": {
       "@roleplay/contracts": ["./packages/contracts/src/index.ts"],
       "@roleplay/core": ["./packages/core/src/index.ts"],
+      "@roleplay/core/migrations": ["./packages/core/src/db/migrate.ts"],
+      "@roleplay/core/prune": ["./packages/core/src/media/prune.ts"],
+      "@roleplay/core/seed": ["./packages/core/src/seed/demo.ts"],
       "@roleplay/mcp": ["./packages/mcp/src/server.ts"],
-      "@roleplay/web": ["./packages/web/src/index.ts"]
+      "@roleplay/web": ["./packages/web/src/index.ts"],
+      "@roleplay/web/app": ["./packages/web/src/app.ts"],
+      "@roleplay/ui/api": ["./packages/ui/src/lib/api.ts"]
     },
     "types": ["node"]
   },

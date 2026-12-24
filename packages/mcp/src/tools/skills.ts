@@ -24,19 +24,14 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
     (args) =>
       guarded(context.logger, "skill_create", async () => {
         const skill = await createSkill(context.db, args, context.config.defaultCampaign);
-        return ok(
-          `Created skill "${skill.name}".${skill.imageUrl ? "" : " Image is missing: search and attach one."}`,
-          {
-            skill,
-            imageAction: skill.imageUrl
-              ? { status: "assigned" }
-              : {
-                  status: "missing",
-                  suggestedQuery: `${skill.name}, ${skill.category ?? ""} skill icon, game art, no text`,
-                  attachWith: "image_attach",
-                },
+        return ok(`Created skill "${skill.name}". Image is missing: search and attach one.`, {
+          skill,
+          imageAction: {
+            status: "missing",
+            suggestedQuery: `${skill.name}, ${skill.category ?? ""} skill icon, game art, no text`,
+            attachWith: "image_attach",
           },
-        );
+        });
       }),
   );
 
@@ -96,7 +91,7 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
       guarded(context.logger, "skill_assign", async () => {
         const skill = await assignSkill(context.db, args, context.config.defaultCampaign);
         return ok(
-          `${args.character} → ${skill.name}: ${skill.mastery}/100${skill.rank ? ` (${skill.rank})` : ""}.`,
+          `${args.character} → ${skill.name}: ${skill.mastery}/100 (${skill.rank}).`,
           skill,
         );
       }),
@@ -115,7 +110,7 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
       guarded(context.logger, "skill_adjust", async () => {
         const skill = await adjustSkill(context.db, args, context.config.defaultCampaign);
         return ok(
-          `${args.character} → ${skill.name}: ${skill.mastery}/100${skill.rank ? ` (${skill.rank})` : ""}.`,
+          `${args.character} → ${skill.name}: ${skill.mastery}/100 (${skill.rank}).`,
           skill,
         );
       }),

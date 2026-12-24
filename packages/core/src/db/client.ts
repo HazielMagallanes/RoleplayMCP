@@ -19,12 +19,15 @@ export interface CreateDatabaseOptions {
   connectTimeout?: number;
   statementTimeoutMs?: number;
   lockTimeoutMs?: number;
+  /** Test/benchmark hook: called with each SQL statement executed by this client. */
+  onQuery?: (query: string) => void;
 }
 
 export function createDatabase(
   connectionString: string,
   options: CreateDatabaseOptions = {},
 ): DatabaseHandle {
+  const onQuery = options.onQuery;
   const client = postgres(connectionString, {
     max: options.max ?? 5,
     idle_timeout: options.idleTimeout ?? 20,
@@ -34,6 +37,7 @@ export function createDatabase(
       lock_timeout: options.lockTimeoutMs ?? 5_000,
     },
     onnotice: () => undefined,
+    ...(onQuery ? { debug: (_connection: number, query: string) => onQuery(query) } : {}),
   });
   const db = drizzle(client, { schema });
 

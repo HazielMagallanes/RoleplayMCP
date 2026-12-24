@@ -10,6 +10,93 @@ and this project adheres to
 
 ### Added
 
+- HTTP load checks now enforce per-scenario error and p50/p95/p99 latency
+  ceilings with configurable `LOAD_MAX_*` limits; CI has an aggregate `check`
+  job that preserves the required branch-protection context across parallel
+  jobs.
+- Corrected moved test paths in `docs/testing.md` and added ADR 0033; upgraded
+  `hono` to 4.13.27 to resolve the low-severity AWS Lambda host-header advisory
+  while honoring the minimum release age policy.
+
+- Per-file 100% statements, branches, functions and lines across contracts,
+  core, MCP, UI, web, installer and roleplay-enforcer; all scope and global
+  coverage gates are now 100%, `pnpm test:coverage` enforces the per-file
+  requirement, and the reviewed allowlist is empty.
+- Behavioral edge coverage for media download deadlines/streams, media service
+  variant repair and races, campaign locks, turn edge updates, UI/web error
+  paths, installer symlink rollback and enforcer hooks; removed unreachable
+  defensive branches and persisted repaired media variants.
+- ADR 0032 records the full per-file coverage and unreachable-branch removal
+  decisions.
+
+- Root risk-test suites and a shared, worker-isolated PostgreSQL harness for
+  HTTP/OpenAPI contracts, direct-SQL campaign integrity, concurrent auth
+  failures, database-outage reliability, security headers, payload budgets and
+  temporary behavior characterization; see `docs/testing.md` and ADR 0026.
+- Component accessibility tests for token entry focus, labelling and error
+  announcements; app-shell session lifecycle, theme-editor and API-client tests;
+  UUID-valid UI fixtures checked against shared runtime contracts.
+- MCP surface contract tests for tool/prompt documentation parity, advertised
+  schemas, structured results and recovery after invalid input, plus UI API
+  consumer contract tests against live server responses.
+- Image-download security boundary tests for URL credentials, private/mapped
+  addresses, DNS pinning, allowlist wildcards, redirect revalidation, content
+  type and size limits; MCP workflow tests for campaign, character, event,
+  skill, item, inventory and faction tools.
+- Core resolver tests for id/name/alias lookup, ambiguity candidates, defaults
+  and campaign isolation, plus context/overview preview and truncation tests.
+- Timeline tests for retry-safe recording, partial updates, turn/kind/entity
+  filters, cursor paging, prose previews and per-character history.
+- Turn-commit tests for inventory removal, faction/status/world/time updates,
+  world-section upserts, relationship guardrails and concurrent retry dedupe.
+- MCP prompt rendering tests for required and optional campaign, premise and
+  transcript arguments, including rejected missing required arguments.
+- Campaign shell/settings tests for partial image-policy updates, nullable
+  metadata clearing, partial world-time updates, slug suffixes and list caps.
+- Web route boundary tests for filtered read queries, session rate limiting,
+  multipart upload validation and image-deletion entity validation.
+- UI catalogue-page tests for role/status/type/rarity filters, debounced search,
+  cursor-backed “show more”, empty states and retry recovery.
+- Timeline, skills and world page tests for turn/kind filters, grouped undated
+  events, truncation notices, pagination and empty/error recovery.
+- Home redirect/empty/error states and overview/character/faction detail
+  retry-recovery tests.
+- Unified V8 coverage across package, installer and root suites with central
+  scope gates; split core integration tests by domain under the shared harness.
+- Process-level tests for demo seeding, migrations, media prune, graceful web
+  shutdown and stdio MCP startup, plus upgrade-migration backfill coverage.
+- Deterministic randomized data-integrity tests, failed-migration rollback
+  tests and a mid-write storage-fault cleanup/retry test.
+- Self-contained Playwright setup that builds the app, owns an isolated
+  PostgreSQL fixture and web server, tests token unlock and portrait
+  upload/removal, and runs axe checks in Spanish, open mobile navigation and a
+  light theme; added the manual accessibility release checklist.
+- Query-count budgets via optional `onQuery` database instrumentation, built UI
+  bundle-size budgets, seeded property tests, targeted mutation checks and a
+  nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
+  `test:benchmark`.
+- Per-file `coverage:require-100` mode with reviewed allowlist; MCP and
+  contracts now at 100% statements, branches, functions and lines.
+- Config edge-path tests, schema client-default contract coverage and
+  image-upload validation/error tests; raised core/UI/global gates.
+- Campaign layout mobile focus-trap/campaign-switch/error tests, raising UI
+  coverage to 92.2% statements and 80.8% branches.
+- Web security/limiter/error helper tests, raising web coverage to 95.3%
+  statements and 85.6% branches.
+- Coverage gap reporting command and expanded MCP optional-branch coverage.
+- Optional MCP filter/context branches and display/bar formatting coverage,
+  raising MCP branch coverage to 76.9% and UI branch coverage to 78.7%.
+- Crash/restart media persistence test, interleaved two-campaign randomized
+  invariants, Chromium visual baselines for overview and light-theme settings,
+  and a release accessibility record template.
+- Expanded mutation checks for core utilities and media URL/IP policy, OpenAPI
+  checker unit tests and base-ref comparison, crash-safe CLI failure tests,
+  migration-prefix upgrades, HTTP read load harness, cross-browser nightly E2E
+  matrix, artifact uploads and changed-branch coverage enforcement; added the
+  accessibility release record template.
+- Changed-line coverage enforcement, committed OpenAPI compatibility baseline
+  with `openapi:check`/`openapi:update`, parallel CI jobs for static checks,
+  tests, isolated E2E and Docker smoke, and nightly dependency audits.
 - Campaign shell endpoint `GET /api/campaigns/:campaign/meta` so the layout does
   not fetch the full overview on every page.
 - Additive `truncated` metadata on character and faction detail sheets.
@@ -42,6 +129,8 @@ and this project adheres to
 
 ### Changed
 
+- The OpenAPI document now lists the origin-rejection and rate-limit responses
+  for `DELETE /api/session`, matching the global middleware.
 - Concurrent turn and domain deltas are serialized per campaign; malformed
   pagination cursors return `400` instead of silently restarting at page one.
 - Image downloads now have a total wall-clock deadline covering DNS, redirects
@@ -97,6 +186,8 @@ and this project adheres to
 
 ### Fixed
 
+- Malformed image URLs and redirect locations now fail with the actionable image
+  download validation errors instead of leaking a raw `Invalid URL` parser error.
 - Lost updates from concurrent stats, inventory, skill, relationship and faction
   deltas, including concurrent partial theme updates.
 - Explicit `null` per-character stat maxima now clear the cap, and `stats_set`

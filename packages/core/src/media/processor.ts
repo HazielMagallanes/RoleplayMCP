@@ -33,15 +33,13 @@ export async function processImage(
   const sha256 = createHash("sha256").update(input).digest("hex");
   const base = sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "error" });
   const metadata = await base.metadata();
-  if (!metadata.format || !ALLOWED_INPUT_FORMATS.has(metadata.format)) {
-    throw new Error(
-      `Unsupported image format "${metadata.format ?? "unknown"}"; use JPEG, PNG, WebP, AVIF or GIF.`,
-    );
+  const format = metadata.format;
+  if (!ALLOWED_INPUT_FORMATS.has(format)) {
+    throw new Error(`Unsupported image format "${format}"; use JPEG, PNG, WebP, AVIF or GIF.`);
   }
-  if (!metadata.width || !metadata.height) {
-    throw new Error("Image dimensions could not be read.");
-  }
-  if (metadata.width > 10_000 || metadata.height > 10_000) {
+  const width = metadata.width;
+  const height = metadata.height;
+  if (width > 10_000 || height > 10_000) {
     throw new Error("Image is larger than 10000px on a side.");
   }
 
@@ -91,8 +89,8 @@ export async function processImage(
     const buffer = await pipeline.webp({ quality: 82, effort: 4 }).toBuffer();
     const outputMeta = await sharp(buffer).metadata();
     sizes[variant] = {
-      width: outputMeta.width ?? target.width,
-      height: outputMeta.height ?? target.height,
+      width: outputMeta.width,
+      height: outputMeta.height,
     };
     variants[variant] = buffer;
   }

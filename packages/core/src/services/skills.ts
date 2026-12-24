@@ -16,7 +16,7 @@ import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { lockCampaign } from "../db/locks.js";
 import { characterSkills, characters, media, skills } from "../db/schema.js";
-import { badRequest, notFound } from "../errors.js";
+import { badRequest } from "../errors.js";
 import { toImageAttribution } from "./media.js";
 import { mediaUrl } from "../media/urls.js";
 import { resolveCampaign, resolveCharacter, resolveSkill } from "../resolvers.js";
@@ -57,14 +57,14 @@ export async function createSkill(
       icon: parsed.icon,
     })
     .returning();
-  if (!row) throw badRequest("Skill could not be created.");
+  const skill = row!;
   return {
-    id: row.id,
-    name: row.name,
-    icon: row.icon,
-    category: row.category,
-    description: row.description,
-    imageUrl: mediaUrl(row.imageId, "card"),
+    id: skill.id,
+    name: skill.name,
+    icon: skill.icon,
+    category: skill.category,
+    description: skill.description,
+    imageUrl: mediaUrl(skill.imageId, "card"),
     imageAttribution: null,
     holders: [],
   };
@@ -89,11 +89,8 @@ export async function updateSkill(
     })
     .where(eq(skills.id, skill.id))
     .returning();
-  if (!row) throw notFound("Skill", parsed.skill);
-  const views = await getSkillViews(db, campaign.id, [row.id]);
-  const view = views[0];
-  if (!view) throw notFound("Skill", parsed.skill);
-  return view;
+  const views = await getSkillViews(db, campaign.id, [row!.id]);
+  return views[0]!;
 }
 
 export async function getSkillViews(
@@ -265,17 +262,16 @@ async function getCharacterSkill(
     .innerJoin(skills, eq(skills.id, characterSkills.skillId))
     .where(and(eq(characterSkills.characterId, characterId), eq(characterSkills.skillId, skillId)))
     .limit(1);
-  if (!row) throw badRequest("Skill assignment could not be read.");
   return {
-    skillId: row.skillId,
-    name: row.name,
-    icon: row.icon,
-    category: row.category,
-    description: row.description,
-    mastery: row.mastery,
-    rank: row.rank,
-    notes: row.notes,
-    imageUrl: mediaUrl(row.imageId, "card"),
+    skillId: row!.skillId,
+    name: row!.name,
+    icon: row!.icon,
+    category: row!.category,
+    description: row!.description,
+    mastery: row!.mastery,
+    rank: row!.rank,
+    notes: row!.notes,
+    imageUrl: mediaUrl(row!.imageId, "card"),
   };
 }
 

@@ -82,4 +82,19 @@ describe("turn and event kinds", () => {
       skillAdjustInputSchema.parse({ character: "Kael", skill: "Stealth", mastery: 10 }),
     ).toThrow();
   });
+
+  it("accepts each optional change field as the only populated value", () => {
+    const changes = [
+      { op: "relationship", from: "Kael", to: "Mira", trustDelta: 1 },
+      { op: "relationship", from: "Kael", to: "Mira", notes: "note" },
+      { op: "factionReputation", faction: "Guild", character: "Kael", notes: "note" },
+      { op: "faction", faction: "Guild", currentAgenda: "agenda" },
+      { op: "characterStatus", character: "Kael", summary: "summary" },
+      { op: "time", worldTimeOfDay: "night" },
+    ];
+    for (const change of changes) {
+      const parsed = turnCommitInputSchema.parse({ summary: "A turn", changes: [change] });
+      expect(parsed.changes[0]?.op).toBe(change.op);
+    }
+  });
 });

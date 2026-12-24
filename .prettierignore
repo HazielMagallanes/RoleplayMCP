@@ -7,3 +7,6 @@ playwright-report
 test-results
 packages/*/drizzle
 docs/assets
+.coverage
+performance-results
+docs/openapi.json

@@ -1,20 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_THEME, THEME_PRESETS } from "@roleplay/contracts";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { CharacterStat, CharacterSummary } from "@roleplay/contracts";
 import en from "../src/i18n/en.json";
 import es from "../src/i18n/es.json";
 import "../src/i18n";
-import { StatBar } from "../src/components/Bars";
+import { MasteryBar, StatBar } from "../src/components/Bars";
 import { CharacterCard } from "../src/components/cards/CharacterCard";
+import { resolvePreset, themeStyle } from "../src/lib/theme";
 import { ImageCredit } from "../src/components/ImageCredit";
 import { TruncatedNotice } from "../src/components/TruncatedNotice";
 import {
+  cn,
   formatDate,
   formatWorldDate,
   imageSrcSet,
   imageThumbSrcSet,
   rarityClasses,
+  relationshipColor,
   relationshipTone,
   statusDot,
 } from "../src/lib/format";
@@ -63,6 +67,7 @@ describe("format helpers", () => {
     expect(imageSrcSet("/media/abc/full")).toBeUndefined();
     expect(imageSrcSet(null)).toBeUndefined();
     expect(imageThumbSrcSet("/media/abc/card")).toBe("/media/abc/thumb 1x, /media/abc/card 2x");
+    expect(imageThumbSrcSet("/media/abc/full")).toBeUndefined();
     expect(imageThumbSrcSet(null)).toBeUndefined();
     expect(rarityClasses("legendary")).toContain("amber");
     expect(rarityClasses("unknown")).toContain("stone");
@@ -70,6 +75,18 @@ describe("format helpers", () => {
     expect(statusDot("former")).toBe("bg-stone-400");
     expect(formatDate(null, "en")).toBe("—");
     expect(formatDate("not-a-date", "en")).toBe("—");
+  });
+});
+
+describe("theme helpers", () => {
+  it("maps texture opacity, resolves presets and falls back to the default", () => {
+    const opacity = (texture: (typeof DEFAULT_THEME)["texture"]) =>
+      (themeStyle({ ...DEFAULT_THEME, texture }) as Record<string, string>)["--texture-opacity"];
+    expect(opacity("none")).toBe("0");
+    expect(opacity("parchment")).toBe("0.06");
+    expect(opacity("noise")).toBe("0.035");
+    expect(resolvePreset("ember")).toEqual(THEME_PRESETS.ember);
+    expect(resolvePreset("missing")).toEqual(DEFAULT_THEME);
   });
 });
 
@@ -134,5 +151,87 @@ describe("CharacterCard", () => {
       "href",
       "/c/test-campaign/characters/01a25383-24aa-7898-a431-fd4c9f2efc85",
     );
+  });
+});
+
+describe("display formatting branches", () => {
+  it("maps every relationship tone/color and rarity/status bucket", () => {
+    expect(relationshipTone(null)).toBe("neutral");
+    expect(relationshipTone(-40)).toBe("hostile");
+    expect(relationshipTone(-39)).toBe("cold");
+    expect(relationshipTone(-10)).toBe("neutral");
+    expect(relationshipTone(11)).toBe("warm");
+    expect(relationshipTone(41)).toBe("trusted");
+    for (const affinity of [null, -50, -20, 0, 30, 60]) {
+      expect(relationshipColor(affinity)).toContain("border-");
+    }
+    expect(relationshipColor(-50)).toContain("red");
+    expect(relationshipColor(-20)).toContain("orange");
+    expect(relationshipColor(0)).toContain("stone");
+    expect(relationshipColor(30)).toContain("emerald");
+    expect(relationshipColor(60)).toContain("sky");
+    for (const [rarity, color] of [
+      ["uncommon", "emerald"],
+      ["rare", "sky"],
+      ["epic", "violet"],
+      ["legendary", "amber"],
+      ["unique", "rose"],
+      ["common", "stone"],
+    ] as const) {
+      expect(rarityClasses(rarity.toUpperCase())).toContain(color);
+    }
+    for (const [status, color] of [
+      ["alive", "emerald"],
+      ["active", "emerald"],
+      ["dead", "red"],
+      ["destroyed", "red"],
+      ["missing", "amber"],
+      ["hidden", "amber"],
+      ["former", "stone"],
+      ["disbanded", "stone"],
+      ["unknown", "sky"],
+    ] as const) {
+      expect(statusDot(status)).toContain(color);
+    }
+    expect(cn("px-2", { hidden: false, block: true }, "px-4")).toBe("block px-4");
+  });
+
+  it("formats undated/years/times and renders stat bars with and without maxima", () => {
+    expect(formatWorldDate(null, null, null, "Undated")).toBe("Undated");
+    expect(formatWorldDate(7, "Frost", "night", "Undated", "Year")).toBe("Frost · Year 7 · night");
+    const { rerender } = render(
+      <StatBar
+        stat={{
+          key: "hp",
+          name: "Health",
+          value: 30,
+          maxValue: 20,
+          minValue: 0,
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.getByRole("progressbar")).toHaveStyle({ width: "100%" });
+    rerender(
+      <StatBar
+        stat={{
+          key: "open",
+          name: "Open",
+          value: 5,
+          maxValue: null,
+          minValue: 0,
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    rerender(<MasteryBar name="Stealth" mastery={42} rank="Adept" />);
+    expect(screen.getByRole("progressbar", { name: "Stealth" })).toBeInTheDocument();
+    rerender(<MasteryBar name="Stealth" mastery={42} />);
+    expect(screen.getByText("42/100")).toBeInTheDocument();
   });
 });

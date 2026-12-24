@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "jsonc-parser";
 import {
+  OPENCODE_RUNNING_FALLBACK,
   applyInstallPlan,
   buildInstallPlan,
   detectConfigDir,
@@ -12,6 +13,7 @@ import {
   isOpenCodeRunning,
   planConfigUpdate,
   resolveConfigDir,
+  resolveConfigFile,
   resolveStateDir,
   ROLEPLAY_PLUGIN_PACKAGE,
 } from "./installer.js";
@@ -553,5 +555,210 @@ describe("OpenCode roleplay installation", () => {
     });
     await expect(stat(join(configDir, "agents", "roleplay.md"))).rejects.toThrow();
     await expect(stat(join(configDir, "skills", "roleplay-import", "SKILL.md"))).rejects.toThrow();
+  });
+});
+
+describe("OpenCode installer configuration edge cases", () => {
+  it("handles comment-only configs and rejects non-object or malformed configs", () => {
+    expect(() => planConfigUpdate("// only a comment\n", { repoRoot })).toThrow(
+      /config is invalid/i,
+    );
+    expect(() => planConfigUpdate("[]", { repoRoot })).toThrow(/JSON object/);
+    expect(() => planConfigUpdate("null", { repoRoot })).toThrow(/JSON object/);
+    expect(() => planConfigUpdate("{not json", { repoRoot })).toThrow(/config is invalid/i);
+    expect(() => planConfigUpdate('{"plugins":{}}', { repoRoot })).toThrow(/non-array plugins/);
+    expect(() => planConfigUpdate('{"permissions":{}}', { repoRoot })).toThrow(
+      /non-array permissions/,
+    );
+    expect(() =>
+      planConfigUpdate('{"mcp":{"servers":{"roleplay":{}}},"permissions":{}}', {
+        repoRoot,
+        uninstall: true,
+      }),
+    ).toThrow(/non-array permissions/);
+  });
+
+  it("filters string plugins and uninstalls configs without permissions", () => {
+    const original = JSON.stringify({
+      $schema: "https://opencode.ai/config.json",
+      mcp: { servers: { roleplay: { type: "local" } } },
+      plugins: ["other-plugin", ROLEPLAY_PLUGIN_PACKAGE],
+    });
+    const installed = planConfigUpdate(original, { repoRoot });
+    expect(parse(installed.text).plugins).toEqual(["other-plugin"]);
+
+    const removed = planConfigUpdate(original, { repoRoot, uninstall: true });
+    expect(parse(removed.text).plugins).toEqual(["other-plugin"]);
+
+    const noPermissions = planConfigUpdate(
+      '{"$schema":"https://opencode.ai/config.json","mcp":{"servers":{"roleplay":{}}}}',
+      { repoRoot, uninstall: true },
+    );
+    expect(parse(noPermissions.text).permissions).toBeUndefined();
+  });
+
+  it("resolves config file candidates and environment directories across platforms", () => {
+    const previous = {
+      OPENCODE_CONFIG_DIR: process.env.OPENCODE_CONFIG_DIR,
+      OPENCODE_STATE_DIR: process.env.OPENCODE_STATE_DIR,
+    };
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    try {
+      const configDir = join(tmpdir(), "roleplay-config-seed");
+      expect(resolveConfigFile(configDir)).toBe(join(configDir, "opencode.jsonc"));
+
+      process.env.OPENCODE_CONFIG_DIR = "/tmp/explicit-config";
+      process.env.OPENCODE_STATE_DIR = "/tmp/explicit-state";
+      expect(resolveConfigDir()).toBe("/tmp/explicit-config");
+      expect(detectConfigDir({ OPENCODE_CONFIG_DIR: "/tmp/cfg" } as NodeJS.ProcessEnv)).toBe(
+        "/tmp/cfg",
+      );
+      expect(resolveStateDir({ OPENCODE_STATE_DIR: "/tmp/state" } as NodeJS.ProcessEnv)).toBe(
+        "/tmp/state",
+      );
+      expect(detectConfigDir({ HOME: "/home/test" } as NodeJS.ProcessEnv)).toBe(
+        join("/home/test", ".config", "opencode"),
+      );
+      expect(detectConfigDir({} as NodeJS.ProcessEnv)).toBe(join(homedir(), ".config", "opencode"));
+      expect(resolveStateDir({ HOME: "/home/test" } as NodeJS.ProcessEnv)).toBe(
+        join("/home/test", ".local", "state", "opencode"),
+      );
+      expect(resolveStateDir({} as NodeJS.ProcessEnv)).toBe(
+        join(homedir(), ".local", "state", "opencode"),
+      );
+
+      Object.defineProperty(process, "platform", { value: "darwin", configurable: true });
+      expect(detectConfigDir({ HOME: "/home/test" } as NodeJS.ProcessEnv)).toBe(
+        join("/home/test", "Library", "Application Support", "opencode"),
+      );
+      expect(resolveStateDir({ HOME: "/home/test" } as NodeJS.ProcessEnv)).toBe(
+        join("/home/test", "Library", "Application Support", "opencode", "state"),
+      );
+
+      Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+      expect(detectConfigDir({ HOME: "/home/test" } as NodeJS.ProcessEnv)).toBe(
+        join("/home/test", "AppData", "Roaming", "opencode"),
+      );
+      expect(
+        detectConfigDir({ HOME: "/home/test", APPDATA: "/custom/appdata" } as NodeJS.ProcessEnv),
+      ).toBe(join("/custom/appdata", "opencode"));
+      expect(resolveStateDir({ HOME: "/home/test" } as NodeJS.ProcessEnv)).toBe(
+        join("/home/test", "AppData", "Local", "opencode", "state"),
+      );
+      expect(
+        resolveStateDir({
+          HOME: "/home/test",
+          LOCALAPPDATA: "/custom/local",
+        } as NodeJS.ProcessEnv),
+      ).toBe(join("/custom/local", "opencode", "state"));
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+      if (previous.OPENCODE_CONFIG_DIR === undefined) delete process.env.OPENCODE_CONFIG_DIR;
+      else process.env.OPENCODE_CONFIG_DIR = previous.OPENCODE_CONFIG_DIR;
+      if (previous.OPENCODE_STATE_DIR === undefined) delete process.env.OPENCODE_STATE_DIR;
+      else process.env.OPENCODE_STATE_DIR = previous.OPENCODE_STATE_DIR;
+    }
+  });
+
+  it("resolves an existing opencode.jsonc by default", async () => {
+    const configDir = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, configWith(), "utf8");
+    const plan = await buildInstallPlan({ repoRoot, configDir });
+    expect(plan.configFile).toBe(configFile);
+    const resolved = await import("./installer.js");
+    expect(resolved.resolveConfigFile(configDir)).toBe(configFile);
+  });
+
+  it("reports blank or failing running descriptions and fallback timestamp/messages", async () => {
+    const configDir = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, configWith(), "utf8");
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile });
+    await expect(
+      applyInstallPlan(plan, {
+        isRunning: () => true,
+        describeRunning: () => "",
+        timestamp: "20261209000000",
+      }),
+    ).rejects.toThrow(OPENCODE_RUNNING_FALLBACK);
+    await expect(
+      applyInstallPlan(plan, {
+        isRunning: () => true,
+        describeRunning: () => {
+          throw new Error("probe failed");
+        },
+        timestamp: "20261209000000",
+      }),
+    ).rejects.toThrow(/OpenCode is running/);
+
+    await applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000001" });
+    const unchanged = await buildInstallPlan({ repoRoot, configDir, configFile });
+    expect(unchanged.configChanged).toBe(false);
+    const result = await applyInstallPlan(unchanged, { isRunning: () => false });
+    expect(result.written).toEqual([]);
+  });
+
+  it("rolls back replaced and created copies when the config write fails", async () => {
+    const configDir = await tempConfigDir();
+    const configFile = join(configDir, "opencode.jsonc");
+    await writeFile(configFile, configWith(), "utf8");
+    const agentFile = join(configDir, "agents", "roleplay.md");
+    await mkdir(join(configDir, "agents"), { recursive: true });
+    await writeFile(agentFile, "old agent", "utf8");
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile });
+    const temporary = `${configFile}.tmp-${process.pid}`;
+    await symlink("/nonexistent-target", temporary);
+    await expect(
+      applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000008" }),
+    ).rejects.toThrow();
+    expect(await readFile(agentFile, "utf8")).toBe("old agent");
+    await expect(stat(join(configDir, "skills", "roleplay-import", "SKILL.md"))).rejects.toThrow();
+    await expect(lstat(temporary)).rejects.toThrow();
+  });
+
+  it("writes through a dangling config symlink", async () => {
+    const configDir = await tempConfigDir();
+    const dotfiles = await tempConfigDir();
+    const target = join(dotfiles, "opencode.jsonc");
+    const configFile = join(configDir, "opencode.jsonc");
+    await symlink(target, configFile);
+    const plan = await buildInstallPlan({ repoRoot, configDir, configFile, configText: "" });
+    await applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000009" });
+    expect((await lstat(configFile)).isSymbolicLink()).toBe(true);
+    expect(parse(await readFile(target, "utf8")).mcp.servers.roleplay).toBeDefined();
+  });
+
+  it("formats fallback and stopped running errors", () => {
+    expect(formatOpenCodeRunningError({ running: false, reason: "stopped" })).toBe(
+      OPENCODE_RUNNING_FALLBACK,
+    );
+    expect(formatOpenCodeRunningError({ running: false, reason: "stale", pid: 1 })).toBe(
+      OPENCODE_RUNNING_FALLBACK,
+    );
+  });
+});
+
+describe("OpenCode installer more configuration paths", () => {
+  it("removes a plugins array that only contained the roleplay plugin", () => {
+    const onlyRoleplay = JSON.stringify({
+      $schema: "https://opencode.ai/config.json",
+      plugins: [ROLEPLAY_PLUGIN_PACKAGE],
+    });
+    const plan = planConfigUpdate(onlyRoleplay, { repoRoot });
+    expect(parse(plan.text).plugins).toBeUndefined();
+  });
+
+  it("reads missing config files as empty and writes to new paths", async () => {
+    const configDir = await tempConfigDir();
+    const missingConfig = join(configDir, "opencode.jsonc");
+    const plan = await buildInstallPlan({
+      repoRoot,
+      configDir,
+      configFile: missingConfig,
+    });
+    expect(plan.originalText).toBe("");
+    await applyInstallPlan(plan, { isRunning: () => false, timestamp: "20261209000010" });
+    expect(parse(await readFile(missingConfig, "utf8")).mcp.servers.roleplay).toBeDefined();
   });
 });

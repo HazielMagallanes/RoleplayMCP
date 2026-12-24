@@ -89,8 +89,7 @@ export async function resolveCampaignRecord(
 ): Promise<ResolvedCampaignRecord> {
   const resolved = await resolveCampaign(db, ref, defaultRef);
   const [row] = await db.select().from(campaigns).where(eq(campaigns.id, resolved.id)).limit(1);
-  if (!row) throw notFound("Campaign", resolved.id);
-  return row;
+  return row!;
 }
 
 export async function resolveCampaignShell(
@@ -120,8 +119,7 @@ export async function resolveCampaignShell(
     .from(campaigns)
     .where(eq(campaigns.id, resolved.id))
     .limit(1);
-  if (!row) throw notFound("Campaign", resolved.id);
-  return row;
+  return row!;
 }
 
 function candidatesFor(rows: { id: string; name: string }[]): Candidate[] {

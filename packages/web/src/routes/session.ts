@@ -2,13 +2,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { sql } from "drizzle-orm";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { apiError, errorJson, json } from "../http/errors.js";
-import { TokenFailureLimiter } from "../http/auth-limit.js";
 import { clientAddress, isAllowedOrigin, safeEqual, verifyToken } from "../http/security.js";
-import type { App, WebAppOptions } from "../types.js";
+import type { App, RegisteredWebAppOptions } from "../types.js";
 
-export function registerSessionRoutes(app: App, options: WebAppOptions): void {
-  const { db, config } = options;
-  const authFailures = options.authFailureLimiter ?? new TokenFailureLimiter();
+export function registerSessionRoutes(app: App, options: RegisteredWebAppOptions): void {
+  const { db, config, authFailureLimiter: authFailures } = options;
 
   app.get("/api/session", (c) => {
     c.header("cache-control", "no-store");

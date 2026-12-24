@@ -55,10 +55,12 @@ export class RateLimiter {
     if (this.buckets.size < maxBuckets) return;
     const trimRatio = this.options.trimRatio ?? 0.1;
     const target = Math.max(0, maxBuckets - Math.ceil(maxBuckets * trimRatio));
-    while (this.buckets.size > target) {
-      const oldest = this.buckets.keys().next().value;
-      if (!oldest) break;
-      this.buckets.delete(oldest);
+    const excess = this.buckets.size - target;
+    let removed = 0;
+    for (const key of this.buckets.keys()) {
+      if (removed >= excess) break;
+      this.buckets.delete(key);
+      removed += 1;
     }
   }
 }

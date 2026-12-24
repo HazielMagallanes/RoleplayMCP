@@ -56,9 +56,8 @@ export function CampaignLayout() {
 
   useEffect(() => {
     if (!menuOpen || !isMobile) return;
-    const sidebar = sidebarRef.current;
+    const sidebar = sidebarRef.current!;
     const menuButton = menuButtonRef.current;
-    if (!sidebar) return;
     const focusable = sidebar.querySelectorAll<HTMLElement>(
       'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
     );

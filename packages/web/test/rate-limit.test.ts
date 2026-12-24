@@ -33,6 +33,18 @@ describe("rate limiter", () => {
     expect(limiter.allow("d", 1, 1_000)).toBe(false);
   });
 
+  it("uses the default trim ratio when the bucket cap is reached", () => {
+    const now = 0;
+    const limiter = new RateLimiter({ maxBuckets: 3, sweepIntervalMs: 0, now: () => now });
+    expect(limiter.allow("a", 2, 1_000)).toBe(true);
+    expect(limiter.allow("b", 2, 1_000)).toBe(true);
+    expect(limiter.allow("c", 2, 1_000)).toBe(true);
+    expect(limiter.allow("d", 2, 1_000)).toBe(true);
+    expect(limiter.size).toBe(3);
+    expect(limiter.allow("d", 2, 1_000)).toBe(true);
+    expect(limiter.allow("d", 2, 1_000)).toBe(false);
+  });
+
   it("sweeps expired buckets periodically", () => {
     let now = 0;
     const limiter = new RateLimiter({

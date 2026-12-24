@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import {
   copyFile,
-  lstat,
   mkdir,
   readFile,
   readlink,
@@ -92,7 +91,6 @@ function parseConfig(text: string): JsonObject {
       `OpenCode config is invalid at offset ${first.offset}: ${printParseErrorCode(first.error)}`,
     );
   }
-  if (parsed === undefined) return {};
   const object = asObject(parsed);
   if (!object) throw new Error("OpenCode config must contain a JSON object.");
   return object;
@@ -302,14 +300,10 @@ async function resolveWritePath(path: string): Promise<string> {
     return await realpath(path);
   } catch {
     try {
-      const info = await lstat(path);
-      if (info.isSymbolicLink()) {
-        return resolve(dirname(path), await readlink(path));
-      }
+      return resolve(dirname(path), await readlink(path));
     } catch {
-      // The file does not exist yet.
+      return path;
     }
-    return path;
   }
 }
 
@@ -372,8 +366,11 @@ export async function applyInstallPlan(
       if (existsSync(copy.destination)) {
         const current = await readFile(copy.destination, "utf8");
         if (current === content) continue;
-        const backup = await backupFile(copy.destination, timestamp, backups);
-        if (backup) replaced.push({ destination: copy.destination, backup });
+        await backupFile(copy.destination, timestamp, backups);
+        replaced.push({
+          destination: copy.destination,
+          backup: `${copy.destination}.bak-${timestamp}`,
+        });
       } else {
         created.push(copy.destination);
       }
