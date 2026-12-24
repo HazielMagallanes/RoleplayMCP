@@ -1,237 +1,169 @@
 # RoleplayMCP
 
-**Memoria persistente de campaña para rol narrativo con agentes de IA.**
+**Tu agente de IA escribe la historia. RoleplayMCP recuerda el mundo.**
 
-RoleplayMCP es un servidor MCP y un códice web local que recuerda lo que pasa en
-una campaña: personajes conocidos, relaciones, historia compartida, facciones,
-estado del mundo, fecha del mundo, estadísticas, habilidades, objetos e
-inventarios. El agente escribe la historia; RoleplayMCP es el canon.
+RoleplayMCP es un códice de campaña local-first y memoria MCP para rol narrativo de mesa con agentes de IA. Jugá con OpenCode o con cualquier agente compatible con MCP mientras mantenés en canon cada personaje, relación, facción, pista, estadística, objeto y consecuencia — entre sesiones.
+
+Sin cuenta en la nube. Sin repetir el trasfondo en cada sesión. Tu campaña es tuya.
+
+[![Puntaje M8ven](https://m8ven.ai/badge/mcp/hazielmagallanes-roleplaymcp-gvfdtz?v=84f94db2701f5a966b1942744b0dbb72)](https://m8ven.ai/mcp/hazielmagallanes-roleplaymcp-gvfdtz?s=readme)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../../LICENSE)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-5fa04e.svg)](https://nodejs.org)
+[![Herramientas MCP: 41](https://img.shields.io/badge/herramientas%20MCP-41-7c3aed.svg)](../../docs/mcp-tools.md)
+[![Local-first](https://img.shields.io/badge/local--first-0f766e.svg)](#privacidad-y-ejecución-local)
 
 [English](../../README.md) · **Español**
 
-> Traducción al español. La versión canónica es [README.md](../../README.md); si
-> hay diferencias, prevalece la versión en inglés. La documentación detallada
-> está en inglés por ahora.
+> Traducción al español. La versión canónica es [README.md](../../README.md); si hay diferencias, prevalece la versión en inglés. La documentación detallada está en inglés por ahora.
 
-![Resumen de campaña](../../docs/assets/overview.png)
+![Vista general de una campaña en RoleplayMCP con el estado del mundo, personajes, facciones y escenas recientes](../../docs/assets/overview.png)
 
-## Qué hace
+[Por qué RoleplayMCP](#por-qué-roleplaymcp) · [Probalo en un minuto](#probalo-en-un-minuto) · [Jugá con tu agente](#jugá-con-tu-agente-de-ia) · [Qué incluye](#qué-incluye) · [Docs](#documentación)
 
-- **Servidor MCP** con 41 herramientas por stdio y Streamable HTTP sin estado.
-- **PostgreSQL** (Docker Compose incluido) para un canon durable y consultable.
-- **Commits por turno** con `turn_commit`: una llamada atómica aplica
-  estadísticas, inventario, habilidades, relaciones, facciones, mundo y tiempo.
-- **Cronología curada**: registro de turnos oculto + escenas, hitos y sesiones.
-- **Facciones** con membresías, relaciones entre facciones, influencia y
-  reputación por personaje.
-- **Estadísticas y habilidades libres** por campaña.
-- **Códice web** React: personajes con retratos, objetos y habilidades con iconos,
-  emblemas de facción, secciones del mundo y cronología.
-- **Editor de tema** con preajustes y paletas accesibles; el agente también puede
-  cambiar el tema.
-- **Imágenes asistidas por el agente** para PNJ, facciones, objetos y habilidades.
-  Las URL/páginas remotas requieren el host en `ROLEPLAY_IMAGE_ALLOWED_HOSTS`
-  por defecto; cada campaña puede desactivar esa lista en Configuración con una
-  confirmación y un aviso. Las direcciones privadas, loopback y link-local siguen
-  bloqueadas; las importaciones locales y las subidas del usuario no se ven
-  afectadas. Los personajes jugadores conservan el signo de interrogación hasta
-  que subas un retrato.
-- **Importación desde chatbots** mediante el prompt `import_from_transcript`.
-- **Plugin de persistencia para OpenCode** (opcional) que empuja al agente a
-  commitear un turno con cambios sin guardar.
+## Por qué RoleplayMCP
 
-## Requisitos
+Los agentes de IA son brillantes improvisadores y pésimos archivistas. Cuando se termina la ventana de contexto, los PNJ olvidan sus nombres y las decisiones de anoche dejan de importar. RoleplayMCP le da a tu agente una memoria de verdad — y te da un códice que realmente vas a querer abrir.
 
-- Node.js 24+
-- pnpm 11
-- Docker + Docker Compose
-- Opcional: OpenCode o cualquier agente compatible con MCP
+- **Una memoria que tu agente puede usar.** 41 herramientas MCP cubren campañas, personajes, relaciones, facciones, eventos, estadísticas, habilidades, objetos, inventario y estado del mundo. Los nombres y alias se resuelven de forma natural; las referencias ambiguas vuelven con IDs candidatos.
+- **Un guardado atómico por turno.** Cuando la ficción cambia, el agente llama una sola vez a `turn_commit`. Estadísticas, inventario, habilidades, relaciones, reputación de facciones, secciones del mundo y tiempo se aplican juntos en una única transacción de PostgreSQL — y los reintentos se deduplican.
+- **Una campaña que podés ver.** El códice web en React convierte tu canon en fichas de personaje, tarjetas con retratos o placeholders, emblemas de facción, cartas de objetos y habilidades, una cronología curada, páginas del mundo y una vista de campaña con búsqueda y paginación.
+- **Reglas que se adaptan a tu mesa.** Estadísticas, habilidades, objetos, relaciones y facciones libres por campaña funcionan para D&D, La Llamada de Cthulhu o un sistema que inventaste anoche.
+- **Arte cuando lo querés, con seguridad.** Los agentes pueden ilustrar PNJ, facciones, objetos y habilidades mediante `image_attach`. Las descargas remotas están denegadas por defecto, las direcciones privadas siguen bloqueadas y los retratos de personajes jugadores solo se suben desde la interfaz.
 
-## Inicio rápido
+## Probalo en un minuto
+
+Necesitás **Node.js 24+**, **pnpm 11** y **Docker + Docker Compose**.
 
 ```bash
 pnpm install
-pnpm bootstrap          # PostgreSQL en 127.0.0.1:55432 + migraciones
-pnpm seed:demo          # campaña de demostración opcional
-# cerrá todas las ventanas de OpenCode; una TUI abierta reinicia el servicio en segundo plano
-opencode service stop
-pnpm opencode:install --apply
-pnpm dev                # API :4317 + UI Vite :5173
+pnpm bootstrap     # inicia PostgreSQL local en 127.0.0.1:55432 y aplica migraciones
+pnpm seed:demo     # opcional: carga la campaña de demostración
+pnpm dev           # API web en :4317 + códice web en :5173
 ```
 
-Abrí <http://127.0.0.1:5173>. Para servir el build desde la API:
+Abrí <http://127.0.0.1:5173> y explorá el códice de demostración. La configuración por defecto funciona sin `.env`; copiá `.env.example` cuando quieras cambiar puertos, rutas o la campaña por defecto.
+
+**¿Preferís contenedores?**
 
 ```bash
-pnpm build
-pnpm start:web        # http://127.0.0.1:4317
+docker compose --profile app up -d --build
 ```
 
-La configuración por defecto funciona sin `.env`; copiá `.env.example` si querés
-cambiar puertos, rutas o la campaña por defecto.
+Abrí <http://127.0.0.1:4317>. Compose publica el puerto solo en loopback y aplica las migraciones al iniciar.
 
-## Conectar un agente
+## Jugá con tu agente de IA
 
-### Agente Roleplay para OpenCode
+### OpenCode (recomendado)
 
-La instalación recomendada crea un agente primario **Roleplay** y limita el MCP
-solo a ese agente. Build, Plan y los demás agentes no ven las herramientas ni las
-instrucciones del servidor.
+RoleplayMCP incluye un instalador para un agente **Roleplay** dedicado. Compila el servidor MCP, respalda tu configuración de OpenCode, agrega el servidor local stdio, instala el agente Roleplay y la skill de importación de transcripciones, y limita las herramientas de rol a ese agente. Build, Plan y los demás agentes nunca las ven.
+
+Cerrá primero todas las ventanas de OpenCode — una TUI abierta reinicia el servicio en segundo plano, así que detener solo el servicio no alcanza.
 
 ```bash
-pnpm opencode:install            # simulación: muestra los cambios exactos
-# cerrá todas las ventanas de OpenCode; una TUI abierta reinicia el servicio en segundo plano
 opencode service stop
-pnpm opencode:install --apply
+pnpm opencode:install            # simulación opcional: muestra los cambios exactos
+pnpm opencode:install --apply    # respalda la config e instala agente + servidor MCP
 ```
 
-Detener el servicio en segundo plano no alcanza si queda una TUI abierta: la TUI
-lo vuelve a iniciar. El instalador indica la TUI que sigue bloqueando.
+Si `opencode:install --apply` indica que una TUI sigue reiniciando el servicio, cerrá esa ventana y reintentá. Los proveedores, servidores MCP, plugins y secretos existentes se conservan.
 
-El instalador compila el MCP, respalda la configuración de OpenCode, agrega el
-servidor local stdio, instala el agente y la skill de importación, y agrega reglas
-que niegan las herramientas de rol a todos los demás agentes. El agente Roleplay
-solo lee transcripciones bajo `data/imports/**`; otras lecturas de archivos y
-herramientas de red piden aprobación. Se puede volver a ejecutar para actualizar.
-El plugin de persistencia es opcional y solo se agrega con `--with-plugin` después
-de verificar la instalación base.
+Abrí OpenCode, elegí el agente **Roleplay** y empezá a jugar:
 
-Elegí **Roleplay** en el menú de agentes y empezá a jugar. Para usar solo el
-agente no hace falta el daemon web; alcanza con PostgreSQL. El códice web sigue
-necesitando `pnpm dev` o la app Docker.
+- `/roleplay:new_campaign` — armá el escenario, la premisa, los PJ, estadísticas, habilidades, objetos y facciones.
+- `/roleplay:start_session` — cargá el contexto, obtené un resumen y retomá donde lo dejaste.
+- `/roleplay:end_session` — guardá el estado pendiente, registrá la sesión y actualizá los hilos abiertos.
 
-Ver [docs/opencode-agent.md](../../docs/opencode-agent.md) para el modelo de
-permisos, la advertencia del modo global y la alternativa HTTP remota.
+Para jugar solo con el agente alcanza con PostgreSQL; no hace falta el daemon web. El códice web sigue necesitando `pnpm dev` o la app Docker. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
+
+Ver [docs/opencode-agent.md](../../docs/opencode-agent.md) para el modelo de permisos, la advertencia del modo global y la configuración HTTP remota.
 
 ### Otros clientes MCP
 
-Ejecutá `pnpm dev` o `pnpm start:web` y apuntá un cliente Streamable HTTP a:
+Ejecutá `pnpm dev`, o ejecutá `pnpm build` y después `pnpm start:web`, y apuntá un cliente Streamable HTTP sin estado a:
 
 ```text
 http://127.0.0.1:4317/mcp
 ```
 
-Ver [`integrations/opencode/`](../../integrations/opencode/) para configuración
-y el plugin de persistencia.
+O compilá y usá el binario stdio con `pnpm start:mcp`. Si configurás `ROLEPLAY_API_TOKEN`, enviá `Authorization: Bearer <token>`. Ver [`integrations/opencode/`](../../integrations/opencode/) para ejemplos de configuración.
 
-## Primera sesión
+## Un vistazo al códice
 
-Elegí el agente **Roleplay** en OpenCode y luego:
+| Fichas de personaje                                                                               | Facciones, relaciones y reputación                                                        |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| ![Vista de ficha de personaje en el códice de RoleplayMCP](../../docs/assets/character-sheet.png) | ![Vista de detalle de facción en el códice de RoleplayMCP](../../docs/assets/faction.png) |
 
-1. Usá el prompt MCP `/roleplay:new_campaign` (o pedile al agente que cree una).
-2. Usá `/roleplay:start_session` para cargar contexto y recapitular.
-3. Jugá. El agente llama `turn_commit` en cada turno con cambios y `event_record`
-   en los límites de escena.
-4. Usá `/roleplay:end_session` para actualizar la historia y los hilos abiertos.
+El códice es una aplicación web real: recorré el resumen de una campaña, filtrá y paginá cada catálogo, abrí fichas completas de personajes y facciones, revisá inventarios y relaciones, consultá la cronología y ajustá la paleta de la campaña.
 
-Las instrucciones del servidor le piden al agente persistir cada cambio; el plugin
-de OpenCode agrega un recordatorio. Sigue siendo el agente quien escribe: el
-servidor no observa la conversación por sí solo. Para programar, cambiá al agente
-**Build**.
+## Qué incluye
 
-## Seguridad
+- **Memoria de campaña.** Guardá premisa, `story_so_far` acumulativo, año y etiqueta de fecha del mundo, momento del día, secciones del mundo en Markdown, escenas recientes, el último turno confirmado y contadores de la campaña. `campaign_context` carga todo eso para el agente al iniciar la sesión.
+- **Personajes que crecen con la historia.** Los PJ y PNJ tienen estado, alias, etiquetas, importancia, resumen, trasfondo, apariencia y estadísticas libres con topes por personaje. Las habilidades ganan maestría y rangos derivados; los inventarios registran cantidades, si están equipados y notas; las relaciones son dirigidas con afinidad, confianza y notas; cada ficha puede mostrar historia compartida.
+- **Facciones con peso.** Registrá ideología, objetivos, agenda actual, recursos, influencia, posición, miembros con rangos y estado activo/antiguo, relaciones con otras facciones y reputación hacia personajes individuales.
+- **Una cronología sin ruido.** `turn_commit` escribe eventos de turno ocultos para auditoría y reintentos; `event_record` escribe las escenas, hitos y sesiones que querés ver. Filtrá por personaje, facción, tipo o texto, con paginación por cursor y vistas previas de prosa.
+- **Arte asistido por el agente con valores seguros.** `image_attach` acepta una URL HTTPS directa, una página de origen con imagen Open Graph o un archivo dentro de `ROLEPLAY_IMPORT_DIR`. Las descargas remotas del agente requieren el host en `ROLEPLAY_IMAGE_ALLOWED_HOSTS`, salvo que el usuario active en Configuración la excepción por campaña, que pide confirmación y muestra una advertencia. Las direcciones privadas, loopback y link-local siempre se bloquean; las imágenes tienen topes, se validan y se recodifican a WebP guardando origen y crédito. Los retratos de PJ solo se pueden subir o quitar desde la interfaz web.
+- **Temas y dos idiomas.** Cambiá entre los preajustes Slate, Arcane, Ember, Verdant, Astral, Frost, Sanguine y Parchment, o armá una paleta personalizada con contraste validado de 4.5:1, fuentes incluidas y textura opcional. La interfaz y el editor de temas están disponibles en inglés y español, y el agente puede aplicar una paleta con `campaign_set_theme`.
+- **Traé una campaña existente desde un chatbot.** El prompt `import_from_transcript` permite que un agente lea una transcripción exportada de ChatGPT, Claude o Gemini bajo `data/imports/`, genere un informe de extracción e importe el canon en un orden confirmable.
+- **Recordatorio opcional de persistencia.** Para usuarios de OpenCode que quieren más seguridad de que un turno con cambios quede guardado, el plugin enforcer observa las sesiones de rol y encola un recordatorio cuando un turno de rol cambia el estado sin `turn_commit`.
 
-- `ROLEPLAY_API_TOKEN` protege `/mcp`, las lecturas de la API y los medios. Es
-  opcional en loopback y obligatorio para un `ROLEPLAY_WEB_HOST` específico fuera
-  de loopback. Un bind wildcard sin token requiere
-  `ROLEPLAY_ALLOW_INSECURE_WILDCARD=true`; Compose lo activa porque publica el
-  puerto en `127.0.0.1`, mientras que un `docker run -p` directo sin token se
-  rechaza. El navegador cambia el token por una cookie HttpOnly: JavaScript no
-  guarda el token, aunque la cookie del servidor lo contiene; los agentes usan
-  `Authorization: Bearer`.
-- Los Host y los orígenes de mutación están en lista blanca; para un proxy inverso
-  configurá `ROLEPLAY_ALLOWED_HOSTS`, `ROLEPLAY_ALLOWED_ORIGINS` (URLs exactas,
-  normalizadas) y `ROLEPLAY_TRUST_PROXY=true` solo si el proxy es de confianza.
-- Las imágenes se descargan por HTTPS con DNS fijado, bloqueo de direcciones
-  privadas y re-codificación con `sharp`; SVG y PDF se rechazan.
-- El agente Roleplay solo lee archivos bajo `data/imports/**`; otras lecturas,
-  directorios externos, `webfetch` y `websearch` requieren aprobación.
-- El almacenamiento de medios tiene un tope global de 512 MB. `turn_commit`
-  deduplica reintentos de la misma sesión y cargas idénticas dentro de una
-  ventana de cinco minutos; usá `clientTurnId` para reintentos más largos o HTTP
-  sin estado.
-- Los errores de base de datos se sanitizan antes de registrarse; no se registra
-  la prosa de la campaña.
-- Reportá vulnerabilidades de forma privada según
-  [SECURITY.md](../../SECURITY.md); no abras un issue público por una
-  vulnerabilidad sin corregir.
+## Privacidad y ejecución local
 
-## Scripts
+RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojado.
 
-| Comando                        | Propósito                                                   |
-| ------------------------------ | ----------------------------------------------------------- |
-| `pnpm dev`                     | API web + UI Vite                                           |
-| `pnpm build`                   | Build de UI, MCP y servidor web                             |
-| `pnpm start:mcp`               | Ejecuta el MCP stdio desde `packages/mcp/dist`              |
-| `pnpm start:web`               | Ejecuta web/HTTP MCP desde `packages/web/dist`              |
-| `pnpm db:generate`             | Genera una migración de Drizzle                             |
-| `pnpm db:migrate`              | Aplica migraciones                                          |
-| `pnpm seed:demo`               | Campaña de demostración                                     |
-| `pnpm media:prune`             | Elimina medios viejos sin referencias                       |
-| `pnpm opencode:install`        | Simula el instalador del agente Roleplay; `--apply` escribe |
-| `pnpm test`                    | Suites Vitest y tests del instalador                        |
-| `pnpm test:e2e`                | Pruebas Playwright (requiere demo y API)                    |
-| `pnpm lint` / `pnpm typecheck` | Controles de calidad                                        |
-| `pnpm check`                   | formato + lint + typecheck + test + build                   |
-
-## Arquitectura
-
-```text
-opencode / clientes MCP                     navegador
-   │ stdio          │ HTTP /mcp              │
-   ▼                ▼                        ▼
-roleplay-mcp     roleplay-web ───────────────┘
-                     ├── /api (+ OpenAPI/Scalar)
-                     ├── /media
-                     └── SPA React
-   └────────┬────────┘
-            ▼
-      @roleplay/core
-      ├── Drizzle → PostgreSQL
-      └── almacén de medios → data/media
-```
-
-- `packages/contracts` — esquemas zod y tipos compartidos.
-- `packages/core` — base de datos, servicios, resolvers, pipeline de medios.
-- `packages/mcp` — herramientas MCP, prompts e instrucciones del servidor.
-- `packages/web` — API Hono, OpenAPI, rutas de medios, HTTP MCP y UI estática.
-- `packages/ui` — códice React 19 + Vite + Tailwind.
-
-Más detalles: [docs/architecture.md](../../docs/architecture.md).
+- **Localhost por defecto.** La app web escucha en `127.0.0.1`, PostgreSQL corre localmente mediante Compose y los medios viven en `data/media`. No hay cuenta en la nube ni base de datos alojada a la que registrarse.
+- **Listo para token cuando salís de tu máquina.** `ROLEPLAY_API_TOKEN` es opcional en loopback y obligatorio para un host específico fuera de loopback. El navegador lo cambia por una cookie de sesión HttpOnly; los agentes lo envían como encabezado Bearer. Se exigen longitud mínima y orígenes válidos.
+- **Manejo endurecido de imágenes.** Las descargas usan solo HTTPS, validación de DNS y direcciones públicas, revalidación de redirecciones y vencimientos. Las subidas se revisan por tipo y tamaño, se recodifican con `sharp` y comparten una cuota global de medios de 512 MB. Los SVG y PDF se rechazan.
+- **Acceso acotado para agentes.** Listas blancas de hosts y orígenes de mutación, presupuestos compartidos de fallos de autenticación, límites de tasa por request, disparadores de integridad con alcance de campaña y permisos reducidos del agente OpenCode (lee `data/imports/**` sin aprobación; otras lecturas requieren aprobación) achican el radio de impacto.
+- **La prosa no va a los logs.** Los resúmenes de campaña y el texto de la historia no se registran; los errores de base de datos y los logs de requests ocultan detalles sensibles.
+- **Pre-1.0, local-first, un solo usuario.** No expongas la app públicamente sin TLS, un proxy inverso y tu propia capa de autenticación. Ver [SECURITY.md](../../SECURITY.md) y [docs/operations.md](../../docs/operations.md) para el modelo completo de seguridad y endurecimiento.
 
 ## Documentación
 
-- [Arquitectura](../../docs/architecture.md)
-- [Herramientas MCP](../../docs/mcp-tools.md)
-- [Importar campañas](../../docs/importing.md)
-- [Temas](../../docs/theming.md)
-- [API HTTP](../../docs/api.md)
-- [Operación](../../docs/operations.md)
+### Usar RoleplayMCP
+
+- [Herramientas y prompts MCP](../../docs/mcp-tools.md)
+- [Importar campañas desde chatbots](../../docs/importing.md)
+- [Temas y accesibilidad](../../docs/theming.md)
 - [Agente Roleplay para OpenCode](../../docs/opencode-agent.md)
-- [Plugin de OpenCode](../../docs/opencode-plugin.md)
-- [ADRs](../../docs/adr/)
-- [Changelog](../../CHANGELOG.md)
-- [Contribución](../../CONTRIBUTING.md)
-- [Código de Conducta](../../CODE_OF_CONDUCT.md)
-- [Seguridad](../../SECURITY.md)
+- [Plugin de persistencia para OpenCode](../../docs/opencode-plugin.md)
+
+### Ejecutar y desarrollar
+
+- [Operación, configuración y copias de seguridad](../../docs/operations.md)
+- [API HTTP y OpenAPI](../../docs/api.md) — especificación en `/api/openapi.json`, documentación interactiva en `/api/docs`
+- [Arquitectura](../../docs/architecture.md)
+- [Arquitectura de tests](../../docs/testing.md)
+- [Registros de decisión de arquitectura (ADRs)](../../docs/adr/)
+- [Contribución](../../CONTRIBUTING.md) · [Código de Conducta](../../CODE_OF_CONDUCT.md) · [Seguridad](../../SECURITY.md) · [Changelog](../../CHANGELOG.md)
 - [Traducciones](../README.md)
-- [Instrucciones para agentes](../../AGENTS.md)
-- OpenAPI: `/api/openapi.json` · docs: `/api/docs`
+
+<details>
+<summary>Referencia rápida de comandos para desarrollo</summary>
+
+| Comando                        | Propósito                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `pnpm dev`                     | API web + UI Vite                                                             |
+| `pnpm build`                   | Compila UI, bundle MCP y servidor web                                         |
+| `pnpm start:mcp`               | Ejecuta el servidor MCP stdio desde `packages/mcp/dist`                       |
+| `pnpm start:web`               | Ejecuta el servidor web/HTTP MCP desde `packages/web/dist`                    |
+| `pnpm db:generate`             | Genera una migración de Drizzle                                               |
+| `pnpm db:migrate`              | Aplica migraciones                                                            |
+| `pnpm seed:demo`               | Carga la campaña de demostración si no existe                                 |
+| `pnpm media:prune`             | Elimina filas y archivos viejos de medios sin referencias                     |
+| `pnpm opencode:install`        | Simula el instalador de OpenCode; agregá `--apply` para escribir              |
+| `pnpm test`                    | Tests de paquetes, suites raíz de riesgo y tests del instalador               |
+| `pnpm test:coverage`           | Control de cobertura fusionada del 100% por archivo                           |
+| `pnpm test:suites`             | Suites de contrato, integridad, confiabilidad y presupuestos                  |
+| `pnpm test:e2e`                | Tests Playwright autocontenidos de humo, recorridos, visuales y accesibilidad |
+| `pnpm lint` / `pnpm typecheck` | Controles estáticos de calidad                                                |
+| `pnpm check`                   | Formato + lint + typecheck + tests + build + presupuesto de bundle            |
+
+</details>
+
+## Estado del proyecto
+
+RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, el códice en React, los temas, la interfaz en inglés/español y la integración con OpenCode están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
 
 ## Contribución
 
-Las contribuciones son bienvenidas. Leé [CONTRIBUTING.md](../../CONTRIBUTING.md),
-seguí el [Código de Conducta](../../CODE_OF_CONDUCT.md) y reportá
-vulnerabilidades de forma privada según [SECURITY.md](../../SECURITY.md). Las
-traducciones de documentación viven en [`translations/`](../README.md); el inglés
-es la versión canónica. Los agentes de código deben leer
-[AGENTS.md](../../AGENTS.md).
-
-## Licencia
-
-MIT © 2026 Haziel Magallanes. Ver [LICENSE](../../LICENSE).
-
-## Estado
-
-Build inicial funcional: memoria de campaña, herramientas MCP, facciones, medios,
-códice web, i18n y temas. La autenticación multijugador, el push en tiempo real y
-la importación/exportación en bundle son trabajo futuro.
+Las contribuciones son bienvenidas. Leé [CONTRIBUTING.md](../../CONTRIBUTING.md), seguí el [Código de Conducta](../../CODE_OF_CONDUCT.md) y reportá vulnerabilidades de forma privada según [SECURITY.md](../../SECURITY.md). Las traducciones de la documentación viven en [`translations/`](../README.md); el inglés es la versión canónica. Los agentes de código deben leer [AGENTS.md](../../AGENTS.md). Este proyecto se distribuye bajo la [Licencia MIT](../../LICENSE).
