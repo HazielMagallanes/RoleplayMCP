@@ -56,6 +56,8 @@ and this project adheres to
   bundle-size budgets, seeded property tests, targeted mutation checks and a
   nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
   `test:benchmark`.
+- Config edge-path tests, schema client-default contract coverage and
+  image-upload validation/error tests; raised core/UI/global gates.
 - Campaign layout mobile focus-trap/campaign-switch/error tests, raising UI
   coverage to 92.2% statements and 80.8% branches.
 - Web security/limiter/error helper tests, raising web coverage to 95.3%

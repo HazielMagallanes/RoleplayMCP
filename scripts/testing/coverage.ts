@@ -87,11 +87,11 @@ const SCOPES: Record<string, string[]> = {
 // Central gates replace per-package thresholds because root suites now
 // contribute coverage to the same source files.
 const GATES: Record<string, Gate> = {
-  global: { statements: 89, branches: 80, functions: 90, lines: 92 },
+  global: { statements: 89, branches: 81, functions: 90, lines: 92 },
   contracts: { statements: 99, branches: 84, functions: 100, lines: 100 },
-  core: { statements: 86, branches: 80, functions: 84, lines: 90 },
+  core: { statements: 87, branches: 80, functions: 85, lines: 90 },
   mcp: { statements: 99, branches: 90, functions: 100, lines: 100 },
-  ui: { statements: 92, branches: 80, functions: 91, lines: 93 },
+  ui: { statements: 93, branches: 81, functions: 91, lines: 94 },
   web: { statements: 95, branches: 85, functions: 95, lines: 97 },
   installer: { statements: 82, branches: 74, functions: 97, lines: 87 },
   "roleplay-enforcer": { statements: 82, branches: 74, functions: 93, lines: 88 },
