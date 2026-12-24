@@ -60,6 +60,13 @@ describe("MCP tool helpers", () => {
     });
     expect(validation.content).toEqual([{ type: "text", text: "Invalid input: name: required" }]);
 
+    const rootValidation = await guarded(logger, "root_validation", async () => {
+      throw new ZodError([{ code: "custom", path: [], message: "invalid root" }]);
+    });
+    expect(rootValidation.content).toEqual([
+      { type: "text", text: "Invalid input: value: invalid root" },
+    ]);
+
     const unexpected = await guarded(logger, "unexpected", async () => {
       throw new Error("secret internal detail");
     });

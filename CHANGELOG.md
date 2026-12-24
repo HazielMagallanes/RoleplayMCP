@@ -56,6 +56,8 @@ and this project adheres to
   bundle-size budgets, seeded property tests, targeted mutation checks and a
   nightly benchmark workflow; added `pnpm test:bundle`, `test:mutation` and
   `test:benchmark`.
+- Per-file `coverage:require-100` mode with reviewed allowlist; MCP and
+  contracts now at 100% statements, branches, functions and lines.
 - Config edge-path tests, schema client-default contract coverage and
   image-upload validation/error tests; raised core/UI/global gates.
 - Campaign layout mobile focus-trap/campaign-switch/error tests, raising UI

@@ -82,6 +82,11 @@ runs without re-running tests.
 function names per file from the latest merged report; use it as the work queue
 for closing remaining files.
 
+`pnpm coverage:require-100` enforces per-file 100% statements, branches,
+functions and lines after merging, with reviewed exceptions in
+`scripts/testing/coverage-allowlist.json`. Contracts and MCP are currently at
+100% on all four metrics.
+
 Thresholds are central gates in `scripts/testing/coverage.ts`, applied per scope
 and globally after merging. They are floors that may only rise; raise the
 affected gate in the same change. Only barrels and thin process entry points

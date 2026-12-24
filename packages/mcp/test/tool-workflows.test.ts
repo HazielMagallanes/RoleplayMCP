@@ -329,6 +329,10 @@ describe("MCP optional argument branches", () => {
       const noCampaignEvents = await call(client, "event_list", {});
       expect(noCampaignEvents.items).toBeDefined();
       await call(client, "faction_list", {});
+      await call(client, "relationship_list", {});
+      await call(client, "stats_define", {
+        definitions: [{ key: "mana", name: "Mana", minValue: 0, maxValue: 10, defaultValue: 5 }],
+      });
       await call(client, "faction_create", { campaign: slug, name: "Harbor Court" });
       const factionsPage = await call(client, "faction_list", {
         campaign: slug,
@@ -348,6 +352,13 @@ describe("MCP optional argument branches", () => {
         character: "Mira",
       });
       expect(noRankMember.rank).toBeNull();
+      const ranked = await call(client, "skill_assign", {
+        campaign: slug,
+        character: "Kael",
+        skill: "Shadowstep",
+        mastery: 20,
+      });
+      expect(ranked.mastery).toBe(20);
       await call(client, "item_list", {});
       await call(client, "relationship_set", {
         campaign: slug,
@@ -444,6 +455,72 @@ describe("MCP optional argument branches", () => {
         _meta: { "ai.opencode/sessionID": "session-123" },
       });
       expect(third.isError).not.toBe(true);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
+  it("marks truncated campaign and world listings with metadata", async () => {
+    const { client, server } = await connect();
+    try {
+      const slug = await seedCampaign(client);
+      const [campaign] = await testDb.handle.sql<{ id: string }[]>`
+        select id from campaigns where slug = ${slug}
+      `;
+      if (!campaign) throw new Error("campaign fixture missing");
+      await testDb.handle.sql.unsafe(`
+        insert into campaigns (id, name, slug, theme)
+        select gen_random_uuid(), 'Bulk ' || g, 'bulk-' || g, '{}'::jsonb
+        from generate_series(1, 201) g
+      `);
+      await testDb.handle.sql.unsafe(`
+        insert into world_sections (id, campaign_id, key, title, content, sort_order)
+        select gen_random_uuid(), '${campaign.id}', 'section-' || g, 'Section ' || g, 'Content', g
+        from generate_series(1, 201) g
+      `);
+      const campaigns = await call(client, "campaign_list", {});
+      expect(campaigns.truncated).toContain("campaigns");
+      const world = await call(client, "world_get", { campaign: slug });
+      expect(world.truncated).toContain("worldSections");
+
+      await testDb.handle.sql.unsafe(`
+        insert into items (id, campaign_id, name)
+        select gen_random_uuid(), '${campaign.id}', 'Bulk item ' || g
+        from generate_series(1, 501) g
+      `);
+      const [kael] = await testDb.handle.sql<{ id: string }[]>`
+        select id from characters where campaign_id = ${campaign.id} and name = 'Kael'
+      `;
+      if (!kael) throw new Error("character fixture missing");
+      await testDb.handle.sql.unsafe(`
+        insert into inventory (id, character_id, item_id)
+        select gen_random_uuid(), '${kael.id}', id from items
+        where campaign_id = '${campaign.id}' and name like 'Bulk item %'
+      `);
+      const inventory = await call(client, "inventory_list", {
+        campaign: slug,
+        character: "Kael",
+      });
+      expect(inventory.truncated).toContain("inventory");
+
+      await call(client, "skill_create", { campaign: slug, name: "Rankless" });
+      const assigned = await call(client, "skill_assign", {
+        campaign: slug,
+        character: "Kael",
+        skill: "Rankless",
+        mastery: 10,
+        rank: null,
+      });
+      expect(assigned.rank).toBeTruthy();
+      const adjusted = await call(client, "skill_adjust", {
+        campaign: slug,
+        character: "Kael",
+        skill: "Rankless",
+        delta: 5,
+        rank: null,
+      });
+      expect(adjusted.rank).toBeTruthy();
     } finally {
       await client.close();
       await server.close();

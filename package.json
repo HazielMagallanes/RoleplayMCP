@@ -53,7 +53,8 @@
     "test:mutation:fast": "tsx scripts/testing/mutation-check.ts",
     "test:mutation:full": "tsx scripts/testing/mutation-check.ts --full",
     "test:load": "tsx scripts/testing/load.ts",
-    "coverage:gaps": "tsx scripts/testing/coverage-gaps.ts"
+    "coverage:gaps": "tsx scripts/testing/coverage-gaps.ts",
+    "coverage:require-100": "tsx scripts/testing/coverage.ts --merge-only --require-100"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

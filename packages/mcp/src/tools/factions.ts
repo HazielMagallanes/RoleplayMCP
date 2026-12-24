@@ -36,19 +36,14 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
     (args) =>
       guarded(context.logger, "faction_create", async () => {
         const faction = await createFaction(context.db, args, context.config.defaultCampaign);
-        return ok(
-          `Created faction "${faction.name}".${faction.imageUrl ? "" : " Emblem is missing: search and attach one."}`,
-          {
-            faction,
-            imageAction: faction.imageUrl
-              ? { status: "assigned" }
-              : {
-                  status: "missing",
-                  suggestedQuery: `${faction.name}, faction emblem, symbol, heraldry, no text`,
-                  attachWith: "image_attach",
-                },
+        return ok(`Created faction "${faction.name}". Emblem is missing: search and attach one.`, {
+          faction,
+          imageAction: {
+            status: "missing",
+            suggestedQuery: `${faction.name}, faction emblem, symbol, heraldry, no text`,
+            attachWith: "image_attach",
           },
-        );
+        });
       }),
   );
 

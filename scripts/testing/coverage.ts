@@ -87,12 +87,12 @@ const SCOPES: Record<string, string[]> = {
 // Central gates replace per-package thresholds because root suites now
 // contribute coverage to the same source files.
 const GATES: Record<string, Gate> = {
-  global: { statements: 89, branches: 81, functions: 90, lines: 92 },
-  contracts: { statements: 99, branches: 84, functions: 100, lines: 100 },
+  global: { statements: 90, branches: 81, functions: 91, lines: 93 },
+  contracts: { statements: 100, branches: 100, functions: 100, lines: 100 },
   core: { statements: 87, branches: 80, functions: 85, lines: 90 },
-  mcp: { statements: 99, branches: 90, functions: 100, lines: 100 },
+  mcp: { statements: 100, branches: 100, functions: 100, lines: 100 },
   ui: { statements: 93, branches: 81, functions: 91, lines: 94 },
-  web: { statements: 95, branches: 85, functions: 95, lines: 97 },
+  web: { statements: 97, branches: 88, functions: 97, lines: 98 },
   installer: { statements: 82, branches: 74, functions: 97, lines: 87 },
   "roleplay-enforcer": { statements: 82, branches: 74, functions: 93, lines: 88 },
 };
@@ -530,6 +530,41 @@ function checkChangedLines(files: CoverageFinal, failures: string[]): string {
   return `Changed coverage (${baseRef}): ${covered}/${executable} lines (${pct.toFixed(1)}%), ${coveredBranchPaths}/${branchPaths} branch paths (${branchPct.toFixed(1)}%)`;
 }
 
+interface CoverageAllowlist {
+  files: Record<string, { reason: string; test: string }>;
+}
+
+function loadAllowlist(): CoverageAllowlist {
+  const path = join(repoRoot, "scripts", "testing", "coverage-allowlist.json");
+  if (!existsSync(path)) return { files: {} };
+  return JSON.parse(readFileSync(path, "utf8")) as CoverageAllowlist;
+}
+
+function checkPerFile(
+  files: CoverageFinal,
+  failures: string[],
+  allowlist: CoverageAllowlist,
+): void {
+  for (const [file, coverage] of Object.entries(files)) {
+    const summary = summarizeFile(coverage);
+    const missing: string[] = [];
+    for (const key of ["statements", "branches", "functions", "lines"] as const) {
+      if (summary[key].pct < 100) {
+        missing.push(`${key} ${summary[key].covered}/${summary[key].total}`);
+      }
+    }
+    if (missing.length === 0) continue;
+    const waiver = allowlist.files[file];
+    if (waiver) {
+      if (!waiver.reason.trim() || !waiver.test.trim()) {
+        failures.push(`${file}: invalid coverage allowlist entry`);
+      }
+      continue;
+    }
+    failures.push(`${file}: ${missing.join(", ")}`);
+  }
+}
+
 function main(): void {
   if (!process.argv.includes("--merge-only")) runCoverage();
   const files = mergeCoverage();
@@ -560,6 +595,17 @@ function main(): void {
   if (process.argv.includes("--changed")) {
     changedSummary = checkChangedLines(files, failures);
     table.push("", changedSummary);
+  }
+  if (process.argv.includes("--require-100")) {
+    const before = failures.length;
+    checkPerFile(files, failures, loadAllowlist());
+    const perFileFailures = failures.slice(before);
+    table.push(
+      "",
+      perFileFailures.length === 0
+        ? "Per-file coverage: 100% statements, branches, functions and lines"
+        : `Per-file coverage failures: ${perFileFailures.length} file(s) below 100%`,
+    );
   }
   for (const [scope, gate] of Object.entries(GATES)) {
     const summary = summaries[scope];

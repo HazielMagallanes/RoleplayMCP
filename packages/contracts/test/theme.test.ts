@@ -49,5 +49,6 @@ describe("theme presets", () => {
       "text must be a #rrggbb color.",
     );
     expect(() => contrastRatio("#123", "#000000")).toThrow(/Invalid hex color/);
+    expect(bestForeground("not-a-color")).toBe("#0b0b0c");
   });
 });

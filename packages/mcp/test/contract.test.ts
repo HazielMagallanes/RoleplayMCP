@@ -116,6 +116,22 @@ describe("MCP published surface contract", () => {
     }
   });
 
+  it("fails fast when a registered tool has no output contract", async () => {
+    const { client, server } = await connect();
+    try {
+      expect(() =>
+        server.registerTool(
+          "missing_output_contract",
+          { description: "A tool without an output schema.", inputSchema: z.object({}) },
+          () => ({ content: [{ type: "text", text: "unused" }] }),
+        ),
+      ).toThrow(/Missing output schema/);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("returns structured content that validates against the advertised output schema", async () => {
     const { client, server } = await connect();
     try {
