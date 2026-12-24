@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Image as ImageIcon, Languages } from "lucide-react";
+import { bestForeground } from "@roleplay/contracts";
 import type { CampaignShell } from "@/lib/types";
 import { updateSettings } from "@/lib/api";
 import { LanguageMenu } from "@/components/LanguageMenu";
@@ -118,7 +119,16 @@ export function ThemeSidebar({
             <span className="badge badge-accent">{t("settings.previewWorldDate")}</span>
             <span className="badge">{t("settings.previewMood")}</span>
           </div>
-          <span className="btn btn-primary mt-4">{t("settings.previewAction")}</span>
+          <span
+            className="btn btn-primary mt-4"
+            style={{
+              backgroundColor: theme.accent,
+              borderColor: theme.accent,
+              color: bestForeground(theme.accent),
+            }}
+          >
+            {t("settings.previewAction")}
+          </span>
         </div>
       </section>
 

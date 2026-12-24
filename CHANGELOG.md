@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Theme preview actions now set concrete accent, border and contrast colors so
+  WCAG contrast stays verifiable in WebKit as well as Chromium and Firefox; E2E
+  accessibility failures include axe failure summaries.
+
 ### Added
 
 - HTTP load checks now enforce per-scenario error and p50/p95/p99 latency

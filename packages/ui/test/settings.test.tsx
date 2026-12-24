@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import type { Theme } from "@roleplay/contracts";
+import { themeForPreset, type Theme } from "@roleplay/contracts";
 import "../src/i18n";
 import { ConnectionSettings } from "../src/pages/settings/ConnectionSettings";
 import { ThemeEditor } from "../src/pages/settings/ThemeEditor";
@@ -223,6 +223,15 @@ describe("ThemeEditor", () => {
 });
 
 describe("ThemeSidebar", () => {
+  it("renders the preview action with concrete accent and contrast colors", () => {
+    const theme = themeForPreset("parchment");
+    renderWithProviders(<ThemeSidebar campaign="demo" detail={campaignShell} theme={theme} />);
+    expect(screen.getByText("Sample action")).toHaveStyle({
+      backgroundColor: theme.accent,
+      color: "#ffffff",
+    });
+  });
+
   it("toggles automatic agent art", async () => {
     renderWithProviders(
       <ThemeSidebar campaign="demo" detail={campaignShell} theme={campaignShell.theme} />,
