@@ -15,7 +15,12 @@ export function registerWorldTools(server: McpServer, context: ToolContext): voi
       inputSchema: z.object({
         campaign: referenceSchema.optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "world_get", async () => {
@@ -41,7 +46,12 @@ export function registerWorldTools(server: McpServer, context: ToolContext): voi
       description:
         "Create or replace a named world-state section (Markdown). Updating one section is preferred over rewriting the whole world state. Pass id to rename without changing its key, or key to target a key.",
       inputSchema: worldSectionInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "world_set_section", async () => {

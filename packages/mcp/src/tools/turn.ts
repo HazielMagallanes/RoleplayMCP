@@ -24,7 +24,12 @@ export function registerTurnTools(server: McpServer, context: ToolContext): void
       description:
         "The standard save point during play. Atomically records a turn and applies all state changes: stats, inventory, skills, relationships, faction reputation/influence, character status, world sections and in-world time. Call once before ending any turn where state changed; do not duplicate a delta already applied by another tool. OOC/no-change turns do not need a commit. Retries with the same clientTurnId are idempotent; payload-only retries dedupe for five minutes.",
       inputSchema: turnCommitInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args, extra) =>
       guarded(context.logger, "turn_commit", async () => {

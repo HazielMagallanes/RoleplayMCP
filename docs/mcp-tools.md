@@ -151,6 +151,20 @@ keep the placeholder.
 | `end_session`            | Commit outstanding state, record session event, update rolling story/open threads |
 | `import_from_transcript` | Extract canon from a chatbot transcript and import it in stages                   |
 
+## Tool annotations
+
+Every tool advertises all four MCP annotation hints as explicit booleans:
+`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`.
+
+- `readOnlyHint: true` marks list, get and context tools.
+- `destructiveHint: true` marks `image_remove` and `inventory_remove`, which
+  remove stored data.
+- `idempotentHint: true` marks reads, absolute updates/sets/assignments,
+  `turn_commit` retries and `image_remove`; creates, deltas, `event_record`,
+  `image_attach`, `inventory_add` and `inventory_remove` are non-idempotent.
+- `openWorldHint: true` marks only `image_attach`, which may fetch remote images
+  or pages; all other tools operate on local database or imported files.
+
 ## Response conventions
 
 Tools return a short text summary plus `structuredContent` and declare a

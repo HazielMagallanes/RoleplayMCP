@@ -29,7 +29,12 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
       description:
         "Create a campaign item with type, rarity, emoji icon, modifiers and lore. New items without art should get an image via image search + image_attach.",
       inputSchema: itemCreateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "item_create", async () => {
@@ -51,7 +56,12 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
       title: "Update item",
       description: "Update an item's name, description, type, rarity, icon, modifiers or lore.",
       inputSchema: itemUpdateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "item_update", async () => {
@@ -73,7 +83,12 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "item_list", async () => {
@@ -102,7 +117,12 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
       title: "Add inventory",
       description: "Give an item to a character, increasing quantity and optionally equipping it.",
       inputSchema: inventoryAddInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "inventory_add", async () => {
@@ -118,7 +138,12 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
       description:
         "Remove an item from a character. Omit quantity to remove the whole stack; otherwise decrement it.",
       inputSchema: inventoryRemoveInputSchema,
-      annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "inventory_remove", async () => {
@@ -136,7 +161,12 @@ export function registerItemTools(server: McpServer, context: ToolContext): void
         campaign: referenceSchema.optional(),
         character: referenceSchema,
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "inventory_list", async () => {

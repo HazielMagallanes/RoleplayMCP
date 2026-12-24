@@ -31,7 +31,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
       description:
         "Create a world faction with ideology, goals, current agenda, resources, headquarters, status, influence and emblem. New factions should get an emblem via image search + image_attach.",
       inputSchema: factionCreateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_create", async () => {
@@ -54,7 +59,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
       description:
         "Update a faction's lore, goals, agenda, resources, status, influence, tags or emblem icon.",
       inputSchema: factionUpdateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_update", async () => {
@@ -73,7 +83,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
         campaign: referenceSchema.optional(),
         faction: referenceSchema,
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_get", async () => {
@@ -101,7 +116,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_list", async () => {
@@ -130,7 +150,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
       description:
         "Set a character's faction membership, rank/title and active/former status. Upserts; use status='former' instead of deleting history.",
       inputSchema: factionMemberSetInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_member_set", async () => {
@@ -149,7 +174,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
       description:
         "Create or update a directed faction-to-faction stance with kind, affinity and notes.",
       inputSchema: factionRelationSetInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_relation_set", async () => {
@@ -168,7 +198,12 @@ export function registerFactionTools(server: McpServer, context: ToolContext): v
       description:
         "Set or update a faction's standing toward a character (especially the PC), with an optional title and notes.",
       inputSchema: factionReputationSetInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "faction_reputation_set", async () => {
