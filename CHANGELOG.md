@@ -10,8 +10,9 @@ and this project adheres to
 
 ### Fixed
 
-- Theme preview actions now set concrete accent, border and contrast colors so
-  WCAG contrast stays verifiable in WebKit as well as Chromium and Firefox; E2E
+- Theme preview actions now set concrete accent, border and contrast colors,
+  and buttons no longer animate background colors, so contrast stays valid
+  during theme switches in WebKit as well as Chromium and Firefox; E2E
   accessibility failures include axe failure summaries.
 
 ### Added
