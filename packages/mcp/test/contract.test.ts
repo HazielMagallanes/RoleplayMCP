@@ -116,6 +116,80 @@ describe("MCP published surface contract", () => {
     }
   });
 
+  it("publishes all four explicit boolean hints matching each tool's behavior", async () => {
+    const { client, server } = await connect();
+    const readOnlyTools = new Set([
+      "campaign_context",
+      "campaign_list",
+      "character_get",
+      "character_list",
+      "event_list",
+      "faction_get",
+      "faction_list",
+      "inventory_list",
+      "item_list",
+      "relationship_list",
+      "skill_list",
+      "world_get",
+    ]);
+    const destructiveTools = new Set(["image_remove", "inventory_remove"]);
+    const nonIdempotentTools = new Set([
+      "campaign_create",
+      "character_create",
+      "event_record",
+      "faction_create",
+      "image_attach",
+      "inventory_add",
+      "inventory_remove",
+      "item_create",
+      "skill_adjust",
+      "skill_create",
+      "stats_adjust",
+    ]);
+    const openWorldTools = new Set(["image_attach"]);
+    try {
+      const { tools } = await client.listTools();
+      const failures: string[] = [];
+      for (const tool of tools) {
+        const annotations = tool.annotations;
+        if (!annotations) {
+          failures.push(`${tool.name}: missing annotations`);
+          continue;
+        }
+        for (const key of [
+          "readOnlyHint",
+          "destructiveHint",
+          "idempotentHint",
+          "openWorldHint",
+        ] as const) {
+          if (typeof annotations[key] !== "boolean") {
+            failures.push(`${tool.name}: missing boolean ${key}`);
+          }
+        }
+        if (annotations.readOnlyHint !== readOnlyTools.has(tool.name)) {
+          failures.push(`${tool.name}: readOnlyHint should be ${readOnlyTools.has(tool.name)}`);
+        }
+        if (annotations.destructiveHint !== destructiveTools.has(tool.name)) {
+          failures.push(
+            `${tool.name}: destructiveHint should be ${destructiveTools.has(tool.name)}`,
+          );
+        }
+        if (annotations.idempotentHint !== !nonIdempotentTools.has(tool.name)) {
+          failures.push(
+            `${tool.name}: idempotentHint should be ${!nonIdempotentTools.has(tool.name)}`,
+          );
+        }
+        if (annotations.openWorldHint !== openWorldTools.has(tool.name)) {
+          failures.push(`${tool.name}: openWorldHint should be ${openWorldTools.has(tool.name)}`);
+        }
+      }
+      expect(failures).toEqual([]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("fails fast when a registered tool has no output contract", async () => {
     const { client, server } = await connect();
     try {

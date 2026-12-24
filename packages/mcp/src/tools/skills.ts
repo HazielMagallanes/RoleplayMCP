@@ -19,7 +19,12 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
       description:
         "Create a campaign skill with an emoji icon, category and description. New skills without art should get an image via image search + image_attach.",
       inputSchema: skillCreateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "skill_create", async () => {
@@ -41,7 +46,12 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
       title: "Update skill",
       description: "Update a skill's name, description, category or icon.",
       inputSchema: skillUpdateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "skill_update", async () => {
@@ -60,7 +70,12 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "skill_list", async () => {
@@ -85,7 +100,12 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
       description:
         "Assign a skill to a character or set its mastery (0-100) absolutely. Rank is derived when omitted. Use skill_adjust for deltas.",
       inputSchema: skillAssignInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "skill_assign", async () => {
@@ -104,7 +124,12 @@ export function registerSkillTools(server: McpServer, context: ToolContext): voi
       description:
         "Increase or decrease a character's skill mastery by a delta (-100..100), clamped to 0..100. Not idempotent; do not retry blindly.",
       inputSchema: skillAdjustInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "skill_adjust", async () => {

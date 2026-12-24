@@ -18,7 +18,12 @@ export function registerEventTools(server: McpServer, context: ToolContext): voi
       description:
         "Record a curated scene, milestone or session event with participants, factions, location and in-world date. Use turn_commit for ordinary turns; use this for meaningful story beats.",
       inputSchema: eventRecordInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "event_record", async () => {
@@ -43,7 +48,12 @@ export function registerEventTools(server: McpServer, context: ToolContext): voi
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "event_list", async () => {
@@ -75,7 +85,12 @@ export function registerEventTools(server: McpServer, context: ToolContext): voi
       description:
         "Correct an event's title, summary, details, date, location, importance or tags.",
       inputSchema: eventUpdateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "event_update", async () => {

@@ -59,7 +59,12 @@ export function registerCharacterTools(server: McpServer, context: ToolContext):
       description:
         "Create a PC or NPC. NPCs without art should get an image via the agent's image search + image_attach. PCs keep the interrogation placeholder until the user uploads.",
       inputSchema: characterCreateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "character_create", async () => {
@@ -78,7 +83,12 @@ export function registerCharacterTools(server: McpServer, context: ToolContext):
         campaign: referenceSchema.optional(),
         character: referenceSchema.describe("Character name or id"),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "character_get", async () => {
@@ -99,7 +109,12 @@ export function registerCharacterTools(server: McpServer, context: ToolContext):
       description:
         "Update a character's bio, status, aliases, tags, importance or role. Does not attach images; use image_attach.",
       inputSchema: characterUpdateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "character_update", async () => {
@@ -121,7 +136,12 @@ export function registerCharacterTools(server: McpServer, context: ToolContext):
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "character_list", async () => {

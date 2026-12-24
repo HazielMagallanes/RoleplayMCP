@@ -12,7 +12,12 @@ export function registerImageTools(server: McpServer, context: ToolContext): voi
       description:
         "Attach artwork to an NPC, faction, item or skill from a direct image URL, a source page (Open Graph fallback) or a file inside ROLEPLAY_IMPORT_DIR. Include source and credit. Remote hosts must match ROLEPLAY_IMAGE_ALLOWED_HOSTS unless the campaign has allowAnyImageHost enabled; an empty list denies remote fetches by default. Private, loopback and link-local addresses are always rejected. Player characters are rejected: only the user can upload their portraits.",
       inputSchema: imageAttachInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
     },
     (args) =>
       guarded(context.logger, "image_attach", async () => {
@@ -37,7 +42,12 @@ export function registerImageTools(server: McpServer, context: ToolContext): voi
       description:
         "Remove a non-player-character image. PCs can only have their portraits removed through the web UI.",
       inputSchema: imageRemoveInputSchema,
-      annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "image_remove", async () => {

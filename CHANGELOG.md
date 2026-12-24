@@ -17,6 +17,11 @@ and this project adheres to
 
 ### Added
 
+- Every MCP tool now publishes explicit boolean `readOnlyHint`,
+  `destructiveHint`, `idempotentHint` and `openWorldHint` annotations matching
+  its handler behavior, enforced by the MCP contract suite for directory
+  compatibility.
+
 - HTTP load checks now enforce per-scenario error and p50/p95/p99 latency
   ceilings with configurable `LOAD_MAX_*` limits; CI has an aggregate `check`
   job that preserves the required branch-protection context across parallel

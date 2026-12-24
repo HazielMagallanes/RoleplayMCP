@@ -26,7 +26,12 @@ export function registerCampaignTools(server: McpServer, context: ToolContext): 
       description:
         "Create a new roleplay campaign with setting, premise, in-world time and an optional theme palette.",
       inputSchema: campaignCreateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "campaign_create", async () => {
@@ -42,7 +47,12 @@ export function registerCampaignTools(server: McpServer, context: ToolContext): 
       description:
         "List available campaigns with their current in-world date and last played time.",
       inputSchema: z.object({}),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     () =>
       guarded(context.logger, "campaign_list", async () => {
@@ -62,7 +72,12 @@ export function registerCampaignTools(server: McpServer, context: ToolContext): 
       description:
         "Update campaign metadata, premise, world date or the rolling story summary. Use story_so_far for a compact rolling recap, not an endless log.",
       inputSchema: campaignUpdateInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "campaign_update", async () => {
@@ -87,7 +102,12 @@ export function registerCampaignTools(server: McpServer, context: ToolContext): 
         includePcs: z.boolean().optional(),
         includeKeyNpcs: z.boolean().optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "campaign_context", async () => {
@@ -128,7 +148,12 @@ export function registerCampaignTools(server: McpServer, context: ToolContext): 
         campaign: referenceSchema.optional(),
         theme: paletteSchema.partial(),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "campaign_set_theme", async () => {
@@ -148,7 +173,12 @@ export function registerCampaignTools(server: McpServer, context: ToolContext): 
       description:
         "Set the campaign's current in-world year, date label and time of day. Use when time passes or a new day begins.",
       inputSchema: worldTimeSetInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "world_time_set", async () => {

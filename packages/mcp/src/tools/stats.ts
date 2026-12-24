@@ -21,7 +21,12 @@ export function registerStatTools(server: McpServer, context: ToolContext): void
         campaign: referenceSchema.optional(),
         definitions: z.array(statDefinitionInputSchema).min(1).max(50),
       }),
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "stats_define", async () => {
@@ -44,7 +49,12 @@ export function registerStatTools(server: McpServer, context: ToolContext): void
       description:
         "Set absolute stat values (and optional max values) for a character. Use stats_adjust for damage/healing deltas.",
       inputSchema: statsSetInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "stats_set", async () => {
@@ -60,7 +70,12 @@ export function registerStatTools(server: McpServer, context: ToolContext): void
       description:
         "Apply deltas to character stats, clamped to the configured range. Use for damage, healing, resource spending and similar changes.",
       inputSchema: statsAdjustInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "stats_adjust", async () => {

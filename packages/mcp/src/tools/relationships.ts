@@ -13,7 +13,12 @@ export function registerRelationshipTools(server: McpServer, context: ToolContex
       description:
         "Create or update a directed relationship between two characters: kind, affinity (-100..100), trust (0..100) and notes.",
       inputSchema: relationshipSetInputSchema,
-      annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "relationship_set", async () => {
@@ -41,7 +46,12 @@ export function registerRelationshipTools(server: McpServer, context: ToolContex
         limit: z.number().int().min(1).max(200).optional(),
         cursor: z.string().max(512).optional(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (args) =>
       guarded(context.logger, "relationship_list", async () => {
