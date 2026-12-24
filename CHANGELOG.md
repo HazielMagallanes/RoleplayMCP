@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Added
 
 - Per-campaign editable allowed image host list (`imageAllowedHosts`) with a
@@ -334,5 +336,6 @@ and this project adheres to
   templates, agent instructions and Dependabot/CodeQL configuration.
 - Spanish README moved under `translations/es/`.
 
-[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.2.0
 [0.1.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.1.0
