@@ -223,12 +223,15 @@ describe("ThemeEditor", () => {
 });
 
 describe("ThemeSidebar", () => {
-  it("renders the preview action with concrete accent and contrast colors", () => {
+  it("renders the preview action through theme variables without inline overrides", () => {
     const theme = themeForPreset("parchment");
     renderWithProviders(<ThemeSidebar campaign="demo" detail={campaignShell} theme={theme} />);
-    expect(screen.getByText("Sample action")).toHaveStyle({
-      backgroundColor: theme.accent,
-      color: "#ffffff",
+    const action = screen.getByText("Sample action");
+    expect(action).toHaveClass("btn", "btn-primary", "mt-4");
+    expect(action).not.toHaveAttribute("style");
+    expect(action.closest("section")).toHaveStyle({
+      "--accent": theme.accent,
+      "--accent-contrast": "#ffffff",
     });
   });
 

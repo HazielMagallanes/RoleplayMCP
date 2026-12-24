@@ -10,10 +10,10 @@ and this project adheres to
 
 ### Fixed
 
-- Theme preview actions now set concrete accent, border and contrast colors,
-  and buttons no longer animate background colors, so contrast stays valid
-  during theme switches in WebKit as well as Chromium and Firefox; E2E
-  accessibility failures include axe failure summaries.
+- Buttons no longer animate background colors, so theme preview and primary
+  actions keep valid contrast during theme switches in WebKit as well as
+  Chromium and Firefox; E2E accessibility failures include axe failure
+  summaries.
 
 ### Added
 
