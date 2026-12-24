@@ -76,6 +76,7 @@ export const campaigns = pgTable(
     theme: jsonb("theme").$type<Theme>().notNull(),
     autoImagesEnabled: boolean("auto_images_enabled").notNull().default(true),
     allowAnyImageHost: boolean("allow_any_image_host").notNull().default(false),
+    imageAllowedHosts: jsonb("image_allowed_hosts").$type<string[]>().notNull().default([]),
     lastPlayedAt: timestamp("last_played_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

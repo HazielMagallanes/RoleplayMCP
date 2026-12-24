@@ -374,6 +374,12 @@
                           "allowAnyImageHost": {
                             "type": "boolean"
                           },
+                          "imageAllowedHosts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "lastPlayedAt": {
                             "type": [
                               "string",
@@ -397,6 +403,7 @@
                           "worldTimeOfDay",
                           "autoImagesEnabled",
                           "allowAnyImageHost",
+                          "imageAllowedHosts",
                           "lastPlayedAt",
                           "updatedAt"
                         ]
@@ -834,6 +841,12 @@
                         "allowAnyImageHost": {
                           "type": "boolean"
                         },
+                        "imageAllowedHosts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "lastPlayedAt": {
                           "type": [
                             "string",
@@ -958,6 +971,7 @@
                         "worldTimeOfDay",
                         "autoImagesEnabled",
                         "allowAnyImageHost",
+                        "imageAllowedHosts",
                         "lastPlayedAt",
                         "updatedAt",
                         "theme",
@@ -1881,6 +1895,12 @@
                     "allowAnyImageHost": {
                       "type": "boolean"
                     },
+                    "imageAllowedHosts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "lastPlayedAt": {
                       "type": [
                         "string",
@@ -1993,6 +2013,7 @@
                     "worldTimeOfDay",
                     "autoImagesEnabled",
                     "allowAnyImageHost",
+                    "imageAllowedHosts",
                     "lastPlayedAt",
                     "updatedAt",
                     "theme"
@@ -7347,6 +7368,12 @@
                         "allowAnyImageHost": {
                           "type": "boolean"
                         },
+                        "imageAllowedHosts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "lastPlayedAt": {
                           "type": [
                             "string",
@@ -7471,6 +7498,7 @@
                         "worldTimeOfDay",
                         "autoImagesEnabled",
                         "allowAnyImageHost",
+                        "imageAllowedHosts",
                         "lastPlayedAt",
                         "updatedAt",
                         "theme",
@@ -7938,6 +7966,14 @@
                   },
                   "allowAnyImageHost": {
                     "type": "boolean"
+                  },
+                  "imageAllowedHosts": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    },
+                    "maxItems": 50
                   }
                 }
               }
@@ -8012,6 +8048,12 @@
                         },
                         "allowAnyImageHost": {
                           "type": "boolean"
+                        },
+                        "imageAllowedHosts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         },
                         "lastPlayedAt": {
                           "type": [
@@ -8137,6 +8179,7 @@
                         "worldTimeOfDay",
                         "autoImagesEnabled",
                         "allowAnyImageHost",
+                        "imageAllowedHosts",
                         "lastPlayedAt",
                         "updatedAt",
                         "theme",

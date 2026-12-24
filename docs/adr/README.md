@@ -29,7 +29,7 @@ superseded rather than rewriting history.
 | [0022](0022-agent-image-egress-and-pc-image-guard/README.md)        | Partially superseded by 0025 | Image host allowlist, per-call approval and sticky PC image guard     |
 | [0023](0023-self-hosted-api-docs/README.md)                         | Accepted                     | Pinned local Scalar bundle and nonce-based docs CSP                   |
 | [0024](0024-agent-scoped-roleplay-enforcer/README.md)               | Accepted                     | Agent-scoped enforcer detection and exact roleplay tool names         |
-| [0025](0025-user-controlled-image-host-allowlist/README.md)         | Accepted                     | Per-campaign user opt-out from the image host allowlist               |
+| [0025](0025-user-controlled-image-host-allowlist/README.md)         | Extended by 0036             | Per-campaign user opt-out from the image host allowlist               |
 | [0026](0026-test-architecture-and-risk-suites/README.md)            | Accepted                     | Risk-organized test suites and shared integration harness             |
 | [0027](0027-unified-coverage-and-process-tests/README.md)           | Accepted                     | Unified coverage, shared integration files and process tests          |
 | [0028](0028-isolated-browser-e2e/README.md)                         | Accepted                     | Isolated browser E2E fixture and built application                    |
@@ -40,3 +40,4 @@ superseded rather than rewriting history.
 | [0033](0033-load-ceilings-and-ci-aggregate-gate/README.md)          | Accepted                     | Load latency ceilings, CI aggregate gate and age-gated hono patch     |
 | [0034](0034-complete-mcp-tool-annotations/README.md)                | Accepted                     | Complete explicit MCP tool annotations and annotation contract test   |
 | [0035](0035-self-contained-packaged-installer/README.md)            | Accepted                     | Self-contained bundled Node.js + PostgreSQL per-user installer        |
+| [0036](0036-per-campaign-image-host-allowlist/README.md)            | Accepted                     | Per-campaign editable image host allowlist and settings UI            |

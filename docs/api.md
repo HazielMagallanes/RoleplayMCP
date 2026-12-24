@@ -53,15 +53,21 @@ inputs are rejected. Campaign and entity references are capped at 200 characters
 session tokens are capped at 1,024 characters, and a configured
 `ROLEPLAY_API_TOKEN` must be at least 32 characters.
 
-Agent-origin remote images must match `ROLEPLAY_IMAGE_ALLOWED_HOSTS` by default;
-an empty allowlist denies remote URL/page fetches while local `imagePath` imports
-and UI uploads continue to work. The user can set `allowAnyImageHost` per campaign
-through `PATCH /api/campaigns/:campaign/settings` to bypass the hostname
-allowlist; private, loopback and link-local addresses remain blocked. Both
-`autoImagesEnabled` and `allowAnyImageHost` are user-only settings, never changed
-by the agent-facing `campaign_update` tool. The settings PATCH is a partial
-update: provide at least one field and omitted fields are preserved. Enabling
-`allowAnyImageHost` is logged as a warning and the UI requires confirmation.
+Agent-origin remote images must match the campaign's `imageAllowedHosts` or
+`ROLEPLAY_IMAGE_ALLOWED_HOSTS` (the union of both lists); empty lists deny remote
+URL/page fetches while local `imagePath` imports and UI uploads continue to work.
+Host entries accept exact hostnames or `*.example.com` wildcards, are trimmed,
+lowercased and deduplicated, and are capped at 50 entries of up to 253 characters
+each. The user can set `imageAllowedHosts` and `allowAnyImageHost` per campaign
+through `PATCH /api/campaigns/:campaign/settings`; enabling
+`allowAnyImageHost` bypasses only the hostname allowlist, while private, loopback
+and link-local addresses remain blocked. All three image settings
+(`autoImagesEnabled`, `allowAnyImageHost` and `imageAllowedHosts`) are user-only
+and never changed by the agent-facing `campaign_update` tool. The settings PATCH
+is a partial update: provide at least one field and omitted fields are preserved.
+Enabling `allowAnyImageHost` is logged as a warning and the UI requires
+confirmation; changing `imageAllowedHosts` logs only the host count, not the
+hostnames.
 
 Partial updates accept `null` to clear long-text fields (campaign premise,
 description and story, character bio sections and relationship notes). Omitting

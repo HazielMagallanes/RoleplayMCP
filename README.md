@@ -47,7 +47,7 @@ AI agents are brilliant improvisers and terrible record keepers. Once the contex
 - **One atomic save per turn.** When the fiction changes, the agent calls `turn_commit` once. Stats, inventory, skills, relationships, faction standing, world sections and time apply together in a single PostgreSQL transaction — and retries are deduplicated.
 - **A campaign you can see.** The React web codex turns your canon into character sheets, hero placeholder and portrait cards, faction emblems, item and skill cards, a curated timeline, world pages and a searchable, paginated campaign view.
 - **Rules that fit your table.** Freeform per-campaign stats, skills, items, relationships and factions work for D&D, Call of Cthulhu or a system you invented last night.
-- **Art when you want it, safely.** Agents can illustrate NPCs, factions, items and skills through `image_attach`. Remote fetches are deny-by-default, private addresses stay blocked, and player-character portraits remain user-uploaded only.
+- **Art when you want it, safely.** Agents can illustrate NPCs, factions, items and skills through `image_attach`. Each campaign has its own editable allowed-domain list; remote fetches are deny-by-default unless a campaign opts into allowing any public host with a confirmation and persistent warning. Private addresses stay blocked, and player-character portraits remain user-uploaded only.
 
 ## Try it in a minute
 

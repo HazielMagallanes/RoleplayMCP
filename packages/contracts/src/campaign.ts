@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { idSchema, nameSchema, slugSchema, textSchema } from "./common.js";
+import { imageAllowedHostsSchema } from "./image.js";
 import { paletteSchema } from "./theme.js";
 
 export const campaignCreateInputSchema = z.object({
@@ -34,13 +35,19 @@ export const campaignUpdateInputSchema = z.object({
 export const campaignSettingsFieldsSchema = z.object({
   autoImagesEnabled: z.boolean().optional(),
   allowAnyImageHost: z.boolean().optional(),
+  imageAllowedHosts: imageAllowedHostsSchema.optional(),
 });
 
 function hasCampaignSetting(value: {
   autoImagesEnabled?: boolean;
   allowAnyImageHost?: boolean;
+  imageAllowedHosts?: string[];
 }): boolean {
-  return value.autoImagesEnabled !== undefined || value.allowAnyImageHost !== undefined;
+  return (
+    value.autoImagesEnabled !== undefined ||
+    value.allowAnyImageHost !== undefined ||
+    value.imageAllowedHosts !== undefined
+  );
 }
 
 const CAMPAIGN_SETTING_REQUIRED = { message: "Provide at least one campaign setting." };
@@ -77,6 +84,7 @@ export const campaignSummarySchema = z.object({
   worldTimeOfDay: z.string().nullable(),
   autoImagesEnabled: z.boolean(),
   allowAnyImageHost: z.boolean(),
+  imageAllowedHosts: z.array(z.string()),
   lastPlayedAt: z.string().nullable(),
   updatedAt: z.string(),
 });

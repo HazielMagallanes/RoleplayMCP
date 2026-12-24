@@ -3,6 +3,34 @@ import { idSchema, referenceSchema } from "./common.js";
 
 export const imageEntityTypeSchema = z.enum(["character", "faction", "item", "skill"]);
 
+export const MAX_IMAGE_ALLOWED_HOSTS = 50;
+
+/** Validate a remote image host allowlist entry (exact hostname or `*.example.com`). */
+export function isValidImageAllowedHost(value: string): boolean {
+  if (
+    value.length === 0 ||
+    value.length > 253 ||
+    !/^(?:\*\.)?[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(value)
+  ) {
+    return false;
+  }
+  const hostPart = value.startsWith("*.") ? value.slice(2) : value;
+  return !hostPart.includes("..");
+}
+
+export const imageAllowedHostSchema = z
+  .string()
+  .trim()
+  .max(253, "Hostnames must be at most 253 characters.")
+  .refine(
+    (value) => isValidImageAllowedHost(value.toLowerCase()),
+    "Use a hostname such as cdn.example.com or *.example.com.",
+  );
+
+export const imageAllowedHostsSchema = z
+  .array(imageAllowedHostSchema)
+  .max(MAX_IMAGE_ALLOWED_HOSTS, `Use at most ${MAX_IMAGE_ALLOWED_HOSTS} allowed image hosts.`);
+
 const httpsUrlSchema = z
   .url()
   .max(4_096)

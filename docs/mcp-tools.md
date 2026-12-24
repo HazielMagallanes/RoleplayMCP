@@ -125,17 +125,20 @@ Without a session id, identical payloads are deduplicated for five minutes; pass
 
 The server does not call Google itself. If the campaign has
 `autoImagesEnabled` on and either `allowAnyImageHost` is enabled or the host is
-listed in `ROLEPLAY_IMAGE_ALLOWED_HOSTS`, the agent uses its own web/image search
-tool, then passes a direct image URL (or source page) to `image_attach`; the
-server rejects agent-origin attachments when the setting is off or the host is
-not permitted. Private, loopback and link-local addresses are always rejected.
-An empty allowlist denies remote agent fetches by default; local `imagePath`
-files under `ROLEPLAY_IMPORT_DIR` and user uploads are unaffected. The OpenCode
-agent asks for approval on `roleplay_image_attach`/`roleplay_image_remove`.
+listed in the campaign's `imageAllowedHosts` or `ROLEPLAY_IMAGE_ALLOWED_HOSTS`
+(the union of both), the agent uses its own web/image search tool, then passes a
+direct image URL (or source page) to `image_attach`; the server rejects
+agent-origin attachments when the setting is off or the host is not permitted.
+Private, loopback and link-local addresses are always rejected. Empty allowlists
+deny remote agent fetches by default; local `imagePath` files under
+`ROLEPLAY_IMPORT_DIR` and user uploads are unaffected. The OpenCode agent asks
+for approval on `roleplay_image_attach`/`roleplay_image_remove`.
 
-`autoImagesEnabled` and `allowAnyImageHost` are user settings; `campaign_update`
-cannot change either one. The settings UI requires confirmation before enabling
-the host bypass and shows a persistent warning while it is on.
+`autoImagesEnabled`, `allowAnyImageHost` and `imageAllowedHosts` are user
+settings; `campaign_update` cannot change any of them. The Images panel in the
+Settings UI edits the campaign host allowlist with immediate add/remove,
+requires confirmation before enabling the host bypass and shows a persistent
+warning while it is on (including that the campaign host list is ignored).
 Characters created as PCs, or later made a PC, keep an immutable agent-image
 block even if their role is changed again; the web upload/delete path remains
 the only way to manage a PC portrait. Recommended flow: search once per newly

@@ -10,6 +10,11 @@ and this project adheres to
 
 ### Added
 
+- Per-campaign editable allowed image host list (`imageAllowedHosts`) with a
+  dedicated **Images** panel in Settings; hosts are validated, normalized,
+  stored in `campaigns.image_allowed_hosts` and combined with
+  `ROLEPLAY_IMAGE_ALLOWED_HOSTS` unless the existing `allowAnyImageHost` bypass
+  is enabled with its confirmation and persistent security warning.
 - Self-contained one-command installers for Linux x64/arm64, macOS x64/arm64
   and Windows x64 that bundle Node.js and native PostgreSQL binaries, install
   per user without Docker, WSL, admin rights or system services, configure

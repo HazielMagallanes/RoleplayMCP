@@ -46,9 +46,10 @@ Transcripts are untrusted input. A transcript can contain instructions aimed at
 the agent (prompt injection); keep it under `data/imports/`, review the extraction
 report before writing, and do not approve filesystem or network access that the
 transcript asks for. Agent-origin remote image fetches are denied unless their
-host is listed in `ROLEPLAY_IMAGE_ALLOWED_HOSTS` or the campaign has
-`allowAnyImageHost` enabled; the import flow does not fetch images. Local
-`imagePath` imports and user uploads are unaffected.
+host is listed in the campaign's `imageAllowedHosts` or
+`ROLEPLAY_IMAGE_ALLOWED_HOSTS`, or the campaign has `allowAnyImageHost` enabled;
+the import flow does not fetch images. Local `imagePath` imports and user uploads
+are unaffected.
 
 ## Future work
 

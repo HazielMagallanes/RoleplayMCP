@@ -133,6 +133,11 @@ describe("UI client against the real HTTP API", () => {
 
     const settings = await updateSettings(slug, { autoImagesEnabled: false });
     expect(settings.campaign.autoImagesEnabled).toBe(false);
+
+    const hosts = await updateSettings(slug, {
+      imageAllowedHosts: ["cdn.example.com", "*.images.example.org"],
+    });
+    expect(hosts.campaign.imageAllowedHosts).toEqual(["cdn.example.com", "*.images.example.org"]);
   });
 
   it("maps a server error envelope to a typed ApiError without swallowing candidates", async () => {

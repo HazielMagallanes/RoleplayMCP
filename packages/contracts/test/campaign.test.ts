@@ -3,6 +3,7 @@ import {
   campaignSettingsInputSchema,
   campaignSettingsUpdateSchema,
   campaignSummarySchema,
+  isValidImageAllowedHost,
 } from "../src/index.js";
 
 describe("campaign image host settings contracts", () => {
@@ -24,6 +25,43 @@ describe("campaign image host settings contracts", () => {
     expect(
       campaignSettingsInputSchema.parse({ campaign: "demo", allowAnyImageHost: true }),
     ).toEqual({ campaign: "demo", allowAnyImageHost: true });
+    expect(campaignSettingsInputSchema.parse({ campaign: "demo", imageAllowedHosts: [] })).toEqual({
+      campaign: "demo",
+      imageAllowedHosts: [],
+    });
+  });
+
+  it("validates and bounds per-campaign allowed image hosts", () => {
+    expect(() => campaignSettingsUpdateSchema.parse({ imageAllowedHosts: [] })).not.toThrow();
+    expect(
+      campaignSettingsUpdateSchema.parse({
+        imageAllowedHosts: [" CDN.Example.com ", "*.images.example.org"],
+      }),
+    ).toEqual({ imageAllowedHosts: ["CDN.Example.com", "*.images.example.org"] });
+
+    for (const invalid of [
+      "https://evil.example/x.png",
+      "*",
+      "foo..bar.test",
+      ".leading.test",
+      "leading.test.",
+      "bad host",
+      "",
+      "a".repeat(254),
+    ]) {
+      expect(
+        campaignSettingsUpdateSchema.safeParse({ imageAllowedHosts: [invalid] }).success,
+        invalid,
+      ).toBe(false);
+      expect(isValidImageAllowedHost(invalid), invalid).toBe(false);
+    }
+    expect(isValidImageAllowedHost("*.example.com")).toBe(true);
+    expect(isValidImageAllowedHost("cdn.example.com")).toBe(true);
+    expect(
+      campaignSettingsUpdateSchema.safeParse({
+        imageAllowedHosts: Array.from({ length: 51 }, (_, index) => `host${index}.example.com`),
+      }).success,
+    ).toBe(false);
   });
 
   it("exposes allowAnyImageHost on campaign summaries", () => {
@@ -40,9 +78,11 @@ describe("campaign image host settings contracts", () => {
       worldTimeOfDay: null,
       autoImagesEnabled: true,
       allowAnyImageHost: false,
+      imageAllowedHosts: ["cdn.example.com"],
       lastPlayedAt: null,
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
     expect(parsed.allowAnyImageHost).toBe(false);
+    expect(parsed.imageAllowedHosts).toEqual(["cdn.example.com"]);
   });
 });

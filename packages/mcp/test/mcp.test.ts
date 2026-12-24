@@ -86,14 +86,21 @@ describe("roleplay MCP", () => {
     const campaign = created.structuredContent as { id: string };
     const updated = await client.callTool({
       name: "campaign_update",
-      arguments: { campaign: campaign.id, autoImagesEnabled: false, allowAnyImageHost: true },
+      arguments: {
+        campaign: campaign.id,
+        autoImagesEnabled: false,
+        allowAnyImageHost: true,
+        imageAllowedHosts: ["evil.example"],
+      },
     });
     const campaignAfter = updated.structuredContent as {
       autoImagesEnabled: boolean;
       allowAnyImageHost: boolean;
+      imageAllowedHosts: string[];
     };
     expect(campaignAfter.autoImagesEnabled).toBe(true);
     expect(campaignAfter.allowAnyImageHost).toBe(false);
+    expect(campaignAfter.imageAllowedHosts).toEqual([]);
     await client.close();
     await server.close();
   });

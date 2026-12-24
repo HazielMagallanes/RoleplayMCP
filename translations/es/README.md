@@ -49,7 +49,7 @@ Los agentes de IA son brillantes improvisadores y pésimos archivistas. Cuando s
 - **Un guardado atómico por turno.** Cuando la ficción cambia, el agente llama una sola vez a `turn_commit`. Estadísticas, inventario, habilidades, relaciones, reputación de facciones, secciones del mundo y tiempo se aplican juntos en una única transacción de PostgreSQL — y los reintentos se deduplican.
 - **Una campaña que podés ver.** El códice web en React convierte tu canon en fichas de personaje, tarjetas con retratos o placeholders, emblemas de facción, cartas de objetos y habilidades, una cronología curada, páginas del mundo y una vista de campaña con búsqueda y paginación.
 - **Reglas que se adaptan a tu mesa.** Estadísticas, habilidades, objetos, relaciones y facciones libres por campaña funcionan para D&D, La Llamada de Cthulhu o un sistema que inventaste anoche.
-- **Arte cuando lo querés, con seguridad.** Los agentes pueden ilustrar PNJ, facciones, objetos y habilidades mediante `image_attach`. Las descargas remotas están denegadas por defecto, las direcciones privadas siguen bloqueadas y los retratos de personajes jugadores solo se suben desde la interfaz.
+- **Arte cuando lo querés, con seguridad.** Los agentes pueden ilustrar PNJ, facciones, objetos y habilidades mediante `image_attach`. Cada campaña tiene su propia lista editable de dominios permitidos; las descargas remotas están denegadas por defecto salvo que una campaña habilite permitir cualquier host público con confirmación y advertencia persistente. Las direcciones privadas siguen bloqueadas y los retratos de personajes jugadores solo se suben desde la interfaz.
 
 ## Probalo en un minuto
 

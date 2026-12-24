@@ -256,6 +256,47 @@ describe("web api", () => {
     expect(bypassed.campaign.allowAnyImageHost).toBe(true);
     expect(bypassed.campaign.autoImagesEnabled).toBe(false);
 
+    const hosts = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        imageAllowedHosts: [" CDN.Example.com ", "cdn.example.com", "*.Images.Example.org"],
+      }),
+    });
+    expect(hosts.status).toBe(200);
+    const hostsBody = (await hosts.json()) as {
+      campaign: {
+        autoImagesEnabled: boolean;
+        allowAnyImageHost: boolean;
+        imageAllowedHosts: string[];
+      };
+    };
+    expect(hostsBody.campaign.imageAllowedHosts).toEqual([
+      "cdn.example.com",
+      "*.images.example.org",
+    ]);
+    expect(hostsBody.campaign.allowAnyImageHost).toBe(true);
+    expect(hostsBody.campaign.autoImagesEnabled).toBe(false);
+
+    const badHost = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageAllowedHosts: ["https://evil.example/x.png"] }),
+    });
+    expect(badHost.status).toBe(400);
+
+    const clearedHosts = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageAllowedHosts: [] }),
+    });
+    expect(clearedHosts.status).toBe(200);
+    const clearedBody = (await clearedHosts.json()) as {
+      campaign: { imageAllowedHosts: string[]; allowAnyImageHost: boolean };
+    };
+    expect(clearedBody.campaign.imageAllowedHosts).toEqual([]);
+    expect(clearedBody.campaign.allowAnyImageHost).toBe(true);
+
     const empty = await app.request(`/api/campaigns/${campaign.slug}/settings`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },

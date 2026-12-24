@@ -29,6 +29,7 @@ import {
   processImage,
   pruneOrphanedMedia,
   removeEntityImage,
+  updateCampaignSettings,
   uploadEntityImage,
   type Database,
   type MediaStore,
@@ -197,6 +198,64 @@ describe("media service entity and policy edges", () => {
         entity: npc.id,
       }),
     ).rejects.toThrow();
+  });
+
+  it("combines campaign and global image host allowlists and honors the campaign bypass", async () => {
+    const { db, campaign, npc } = await fixture();
+    const options = { mediaStore: store, importDir: mediaDir };
+    const updated = await updateCampaignSettings(db, {
+      campaign: campaign.id,
+      imageAllowedHosts: ["Campaign.Example", "*.Wild.Example", "campaign.example"],
+    });
+    expect(updated.imageAllowedHosts).toEqual(["campaign.example", "*.wild.example"]);
+
+    downloadMocks.downloadImage.mockResolvedValue(imageA);
+    const image = await attachImage(
+      db,
+      { ...options, imageAllowedHosts: ["global.example"] },
+      {
+        campaign: campaign.id,
+        entityType: "character",
+        entity: npc.id,
+        imageUrl: "https://art.wild.example/a.png",
+      },
+    );
+    expect(image.id).toBeTruthy();
+    expect(downloadMocks.downloadImage).toHaveBeenCalledWith("https://art.wild.example/a.png", {
+      allowedHosts: ["global.example", "campaign.example", "*.wild.example"],
+    });
+
+    downloadMocks.downloadImage.mockClear();
+    await expect(
+      attachImage(
+        db,
+        { ...options, imageAllowedHosts: ["global.example"] },
+        {
+          campaign: campaign.id,
+          entityType: "character",
+          entity: npc.id,
+          imageUrl: "https://other.example/x.png",
+        },
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(downloadMocks.downloadImage).not.toHaveBeenCalled();
+
+    await updateCampaignSettings(db, { campaign: campaign.id, allowAnyImageHost: true });
+    downloadMocks.downloadImage.mockResolvedValue(imageB);
+    const bypassed = await attachImage(
+      db,
+      { ...options, imageAllowedHosts: ["global.example"] },
+      {
+        campaign: campaign.id,
+        entityType: "character",
+        entity: npc.id,
+        imageUrl: "https://any.example/x.png",
+      },
+    );
+    expect(bypassed.id).toBeTruthy();
+    expect(downloadMocks.downloadImage).toHaveBeenCalledWith("https://any.example/x.png", {
+      allowedHosts: undefined,
+    });
   });
 
   it("rejects import paths outside the import directory and oversized files", async () => {
