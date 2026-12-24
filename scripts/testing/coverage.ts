@@ -63,13 +63,28 @@ interface Gate {
   lines: number;
 }
 
-const EXCLUDED_FILES = new Set([
-  "packages/contracts/src/index.ts",
-  "packages/core/src/index.ts",
-  "packages/mcp/src/index.ts",
-  "packages/web/src/index.ts",
-  "packages/ui/src/main.tsx",
-]);
+const EXCLUDED_FILES: Record<string, { reason: string; test: string }> = {
+  "packages/contracts/src/index.ts": {
+    reason: "Pure re-export barrel; contracts are covered through their owning modules.",
+    test: "packages/contracts/test/*.test.ts",
+  },
+  "packages/core/src/index.ts": {
+    reason: "Pure re-export barrel; core exports are covered through their owning modules.",
+    test: "packages/core/test/*.test.ts",
+  },
+  "packages/mcp/src/index.ts": {
+    reason: "Thin stdio process bootstrap; server behavior lives in server.ts and tools.",
+    test: "tests/reliability/runtime-entrypoints.test.ts",
+  },
+  "packages/web/src/index.ts": {
+    reason: "Thin web process bootstrap; app behavior lives in app.ts and routes.",
+    test: "tests/reliability/runtime-entrypoints.test.ts",
+  },
+  "packages/ui/src/main.tsx": {
+    reason: "Browser bootstrap that mounts App; UI behavior is covered in package tests.",
+    test: "packages/ui/e2e/smoke.spec.ts",
+  },
+};
 
 const SCOPES: Record<string, string[]> = {
   contracts: ["packages/contracts/src/"],
@@ -87,14 +102,14 @@ const SCOPES: Record<string, string[]> = {
 // Central gates replace per-package thresholds because root suites now
 // contribute coverage to the same source files.
 const GATES: Record<string, Gate> = {
-  global: { statements: 90, branches: 81, functions: 91, lines: 93 },
+  global: { statements: 100, branches: 100, functions: 100, lines: 100 },
   contracts: { statements: 100, branches: 100, functions: 100, lines: 100 },
-  core: { statements: 87, branches: 80, functions: 85, lines: 90 },
+  core: { statements: 100, branches: 100, functions: 100, lines: 100 },
   mcp: { statements: 100, branches: 100, functions: 100, lines: 100 },
-  ui: { statements: 93, branches: 81, functions: 91, lines: 94 },
-  web: { statements: 97, branches: 88, functions: 97, lines: 98 },
-  installer: { statements: 82, branches: 74, functions: 97, lines: 87 },
-  "roleplay-enforcer": { statements: 82, branches: 74, functions: 93, lines: 88 },
+  ui: { statements: 100, branches: 100, functions: 100, lines: 100 },
+  web: { statements: 100, branches: 100, functions: 100, lines: 100 },
+  installer: { statements: 100, branches: 100, functions: 100, lines: 100 },
+  "roleplay-enforcer": { statements: 100, branches: 100, functions: 100, lines: 100 },
 };
 
 const RUNS: { name: string; args: string[] }[] = [
@@ -145,7 +160,7 @@ function normalizePath(filePath: string): string {
 }
 
 function isIncluded(filePath: string): boolean {
-  if (EXCLUDED_FILES.has(filePath)) return false;
+  if (Object.hasOwn(EXCLUDED_FILES, filePath)) return false;
   if (!/\.(?:ts|tsx)$/.test(filePath)) return false;
   if (/\.test\.(?:ts|tsx)$/.test(filePath) || filePath.endsWith(".d.ts")) return false;
   return Object.values(SCOPES).some((prefixes) =>

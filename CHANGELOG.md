@@ -10,6 +10,17 @@ and this project adheres to
 
 ### Added
 
+- Per-file 100% statements, branches, functions and lines across contracts,
+  core, MCP, UI, web, installer and roleplay-enforcer; all scope and global
+  coverage gates are now 100%, `pnpm test:coverage` enforces the per-file
+  requirement, and the reviewed allowlist is empty.
+- Behavioral edge coverage for media download deadlines/streams, media service
+  variant repair and races, campaign locks, turn edge updates, UI/web error
+  paths, installer symlink rollback and enforcer hooks; removed unreachable
+  defensive branches and persisted repaired media variants.
+- ADR 0032 records the full per-file coverage and unreachable-branch removal
+  decisions.
+
 - Root risk-test suites and a shared, worker-isolated PostgreSQL harness for
   HTTP/OpenAPI contracts, direct-SQL campaign integrity, concurrent auth
   failures, database-outage reliability, security headers, payload budgets and

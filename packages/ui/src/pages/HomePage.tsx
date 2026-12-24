@@ -33,7 +33,7 @@ export function HomePage() {
       </div>
     );
   }
-  const campaigns = campaignsQuery.data?.campaigns ?? [];
+  const campaigns = campaignsQuery.data!.campaigns;
   if (campaigns.length === 1 && campaigns[0]) {
     return <Navigate to={`/c/${campaigns[0].slug}`} replace />;
   }

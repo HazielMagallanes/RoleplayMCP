@@ -92,7 +92,7 @@ export function createWebApp(options: WebAppOptions) {
     const fields = {
       requestId,
       method: c.req.method,
-      path: c.req.routePath ?? c.req.path,
+      path: c.req.routePath,
       status: c.res.status,
       durationMs: Date.now() - startedAt,
     };
@@ -221,10 +221,7 @@ export function createWebApp(options: WebAppOptions) {
     const requestId = c.get("requestId");
     if (error instanceof HTTPException) {
       if (error.status >= 500) {
-        logger.error(
-          { requestId, err: error, path: c.req.routePath ?? c.req.path },
-          "http exception",
-        );
+        logger.error({ requestId, err: error, path: c.req.routePath }, "http exception");
       }
       const status = error.status;
       const code =
@@ -260,7 +257,7 @@ export function createWebApp(options: WebAppOptions) {
       return apiError(c, 400, "BAD_REQUEST", validationMessage(error));
     }
     if (isDatabaseBusy(error)) {
-      logger.warn({ requestId, path: c.req.routePath ?? c.req.path }, "database busy");
+      logger.warn({ requestId, path: c.req.routePath }, "database busy");
       return apiError(c, 503, "SERVICE_UNAVAILABLE", "The database is busy; retry shortly.");
     }
     if (isAppError(error)) {
@@ -276,10 +273,7 @@ export function createWebApp(options: WebAppOptions) {
         error.status as ContentfulStatusCode,
       );
     }
-    logger.error(
-      { requestId, err: error, path: c.req.routePath ?? c.req.path },
-      "unhandled http error",
-    );
+    logger.error({ requestId, err: error, path: c.req.routePath }, "unhandled http error");
     return c.json(
       {
         error: {

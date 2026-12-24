@@ -77,7 +77,7 @@ export async function getCampaignContext(
     options.includeLatestTurn === false ? Promise.resolve(null) : getLatestTurn(db, campaign.id),
   ]);
   const sections = sectionRows.map((section) => {
-    const content = previewText(section.content, CONTEXT_TEXT_CHARS) ?? section.content;
+    const content = previewText(section.content, CONTEXT_TEXT_CHARS);
     if (content !== section.content) note("worldSectionContent");
     return { ...section, content };
   });
@@ -161,7 +161,7 @@ export async function getCampaignOverview(
   ]);
   if (pcsPage.nextCursor) truncated.push("playerCharacters");
   const sections = sectionRows.map((section) => {
-    const content = previewText(section.content, 4_000) ?? section.content;
+    const content = previewText(section.content, 4_000);
     if (content !== section.content && !truncated.includes("worldSectionContent")) {
       truncated.push("worldSectionContent");
     }

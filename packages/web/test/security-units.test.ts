@@ -92,6 +92,14 @@ describe("web security helpers", () => {
       "local",
     );
     expect(clientAddress(context({}), config())).toBe("local");
+    expect(clientAddress(context({}), config({ trustProxy: true }))).toBe("local");
+    const withSocket = (address: string | undefined): Context =>
+      ({
+        req: { header: () => undefined },
+        env: { incoming: { socket: { remoteAddress: address } } },
+      }) as unknown as Context;
+    expect(clientAddress(withSocket("192.0.2.4"), config())).toBe("192.0.2.4");
+    expect(clientAddress(withSocket(undefined), config())).toBe("local");
   });
 
   it("matches weak and comma-separated etags", () => {
@@ -122,6 +130,10 @@ describe("limiter and error helpers", () => {
     limiter.reset("a");
     expect(limiter.size).toBeLessThanOrEqual(2);
     expect(limiter.size).toBeGreaterThanOrEqual(0);
+
+    const zeroBuckets = new TokenFailureLimiter({ maxBuckets: 0 });
+    expect(zeroBuckets.recordFailure("a")).toEqual({ limited: false, retryAfterSeconds: 0 });
+    expect(zeroBuckets.size).toBe(1);
   });
 
   it("sweeps expired and trims oldest rate-limit buckets", () => {
@@ -148,6 +160,7 @@ describe("limiter and error helpers", () => {
   it("formats validation messages and API error envelopes", () => {
     const empty = new z.ZodError([{ code: "custom", message: "bad", path: [] }]);
     expect(validationMessage(empty)).toContain("request: bad");
+    expect(validationMessage(new z.ZodError([]))).toBe("Invalid request.");
     const fake = {
       get: () => undefined,
       json: (body: unknown, status: number) => ({ body, status }),

@@ -31,4 +31,40 @@ describe("logger error serialization", () => {
   it("passes non-Error values through unchanged", () => {
     expect(serializeError("plain failure")).toBe("plain failure");
   });
+
+  it("handles empty messages, missing stacks and non-string database codes", () => {
+    const empty = new Error("");
+    const emptySerialized = serializeError(empty) as Record<string, unknown>;
+    expect(emptySerialized.message).toBe("");
+
+    const noStack = new Error("stackless");
+    delete noStack.stack;
+    const stackless = serializeError(noStack) as Record<string, unknown>;
+    expect(stackless).toEqual({ type: "Error", message: "stackless" });
+
+    const drizzleNoCause = new Error("Failed query: select 1\nparams: secret");
+    drizzleNoCause.name = "DrizzleQueryError";
+    expect(serializeError(drizzleNoCause)).toEqual({
+      type: "DrizzleQueryError",
+      message: "Database query failed",
+    });
+
+    const stringCause = Object.assign(new Error("Failed query: select 1"), {
+      name: "DrizzleQueryError",
+      cause: "not an object",
+    });
+    expect(serializeError(stringCause)).toEqual({
+      type: "DrizzleQueryError",
+      message: "Database query failed",
+    });
+
+    const numericCode = Object.assign(new Error("Failed query: select 1"), {
+      name: "DrizzleQueryError",
+      cause: { code: 23505 },
+    });
+    expect(serializeError(numericCode)).toEqual({
+      type: "DrizzleQueryError",
+      message: "Database query failed",
+    });
+  });
 });

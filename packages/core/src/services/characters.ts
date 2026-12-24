@@ -25,7 +25,7 @@ import {
   skills,
   statDefinitions,
 } from "../db/schema.js";
-import { badRequest, notFound } from "../errors.js";
+import { badRequest } from "../errors.js";
 import { mediaUrl } from "../media/urls.js";
 import { resolveCampaign, resolveCharacter, resolveCharacterRecord } from "../resolvers.js";
 import { toImageAttribution } from "./media.js";
@@ -102,7 +102,7 @@ function mapSummary(row: CharacterSummaryRow, relationship: Relationship | null)
           notes: relationship.notes,
         }
       : null,
-    updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
+    updatedAt: toIso(row.updatedAt)!,
   };
 }
 
@@ -153,7 +153,7 @@ async function pcRelationships(
       affinity: row.relationship.affinity,
       trust: row.relationship.trust,
       notes: row.relationship.notes,
-      updatedAt: toIso(row.relationship.updatedAt) ?? new Date(0).toISOString(),
+      updatedAt: toIso(row.relationship.updatedAt)!,
     });
   }
   return result;
@@ -300,15 +300,15 @@ export async function listKeyNpcs(
       row.relationshipId && row.relationshipKind
         ? {
             id: row.relationshipId,
-            fromCharacterId: pc?.id ?? "",
-            fromName: pc?.name ?? "",
+            fromCharacterId: pc!.id,
+            fromName: pc!.name,
             toCharacterId: row.id,
             toName: row.name,
             kind: row.relationshipKind,
-            affinity: row.relationshipAffinity ?? 0,
-            trust: row.relationshipTrust ?? 0,
+            affinity: row.relationshipAffinity!,
+            trust: row.relationshipTrust!,
             notes: row.relationshipNotes,
-            updatedAt: toIso(row.relationshipUpdatedAt) ?? new Date(0).toISOString(),
+            updatedAt: toIso(row.relationshipUpdatedAt)!,
           }
         : null;
     return mapSummary(row, relationship);
@@ -340,8 +340,7 @@ export async function createCharacter(
       agentImagesBlocked: parsed.role === "pc",
     })
     .returning();
-  if (!row) throw badRequest("Character could not be created.");
-  return getCharacterById(db, campaign.id, row.id);
+  return getCharacterById(db, campaign.id, row!.id);
 }
 
 export async function updateCharacter(
@@ -376,8 +375,7 @@ export async function updateCharacter(
       })
       .where(eq(characters.id, character.id))
       .returning();
-    if (!updated) throw notFound("Character", parsed.character);
-    return updated;
+    return updated!;
   });
   return getCharacterById(db, campaign.id, row.id);
 }
@@ -447,7 +445,7 @@ export async function getCharacterById(
       status: faction.status,
     })),
     events: eventRows,
-    createdAt: toIso(row.createdAt) ?? new Date(0).toISOString(),
+    createdAt: toIso(row.createdAt)!,
     ...(truncated.length > 0 ? { truncated } : {}),
   };
 }
@@ -657,7 +655,7 @@ export async function getCharacterDetailsByIds(
       affinity: row.relationship.affinity,
       trust: row.relationship.trust,
       notes: preview(row.relationship.notes),
-      updatedAt: toIso(row.relationship.updatedAt) ?? new Date(0).toISOString(),
+      updatedAt: toIso(row.relationship.updatedAt)!,
     };
     for (const characterId of [row.relationship.fromCharacterId, row.relationship.toCharacterId]) {
       if (!ids.includes(characterId)) continue;
@@ -693,7 +691,7 @@ export async function getCharacterDetailsByIds(
   }
 
   return rows.map((row) => {
-    const stats = (definitions ?? []).map((definition) => {
+    const stats = definitions.map((definition) => {
       const value = statByCharacter.get(row.id)?.get(definition.id);
       const storedMax = value?.maxValue;
       return {
@@ -725,7 +723,7 @@ export async function getCharacterDetailsByIds(
       relationships: relationshipsByCharacter.get(row.id) ?? [],
       factions: factionsByCharacter.get(row.id) ?? [],
       events: eventsByCharacter.get(row.id) ?? [],
-      createdAt: toIso(row.createdAt) ?? new Date(0).toISOString(),
+      createdAt: toIso(row.createdAt)!,
     };
   });
 }

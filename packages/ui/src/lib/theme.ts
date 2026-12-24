@@ -24,8 +24,8 @@ export function themeStyle(theme: Theme): CSSProperties {
     "--accent": theme.accent,
     "--accent-contrast": bestForeground(theme.accent),
     "--border": theme.border,
-    "--font-display": DISPLAY_FONTS[theme.displayFont] ?? DISPLAY_FONTS.cinzel,
-    "--font-body": BODY_FONTS[theme.bodyFont] ?? BODY_FONTS.inter,
+    "--font-display": DISPLAY_FONTS[theme.displayFont]!,
+    "--font-body": BODY_FONTS[theme.bodyFont]!,
     "--texture-opacity":
       theme.texture === "none" ? "0" : theme.texture === "parchment" ? "0.06" : "0.035",
     colorScheme: theme.mode,

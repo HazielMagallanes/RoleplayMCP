@@ -95,6 +95,17 @@ describe("configuration edge branches", () => {
     loadEnvFiles();
   });
 
+  it("falls back cleanly when a directory tree has no workspace marker", async () => {
+    const start = await mkdtemp(join(tmpdir(), "roleplay-no-workspace-"));
+    try {
+      const nested = join(start, "a", "b");
+      await mkdir(nested, { recursive: true });
+      expect(() => loadEnvFiles(nested)).not.toThrow();
+    } finally {
+      await rm(start, { recursive: true, force: true });
+    }
+  });
+
   it("parses optional defaults, blank entries and bracketed hosts", () => {
     const config = loadConfig({
       ROLEPLAY_WEB_HOST: "[::1]",

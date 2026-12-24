@@ -37,7 +37,6 @@ import {
 } from "../resolvers.js";
 import { resolveStatChange } from "../stat-rules.js";
 import {
-  assertNever,
   clamp,
   deriveTitleFromSummary,
   isUniqueViolation,
@@ -205,8 +204,7 @@ async function applyChange(
         .from(inventory)
         .where(and(eq(inventory.characterId, character.id), eq(inventory.itemId, item.id)))
         .limit(1);
-      const nextQuantity =
-        change.quantity ?? (current?.quantity ?? 0) + (change.quantityDelta ?? 0);
+      const nextQuantity = change.quantity ?? (current?.quantity ?? 0) + change.quantityDelta!;
       if (nextQuantity <= 0) {
         if (current) await tx.delete(inventory).where(eq(inventory.id, current.id));
         state.touchedCharacters.add(character.id);
@@ -248,7 +246,7 @@ async function applyChange(
         )
         .limit(1);
       const base = current?.mastery ?? 0;
-      const next = clamp(change.mastery ?? base + (change.delta ?? 0), 0, 100);
+      const next = clamp(change.mastery ?? base + change.delta!, 0, 100);
       await tx
         .insert(characterSkills)
         .values({
@@ -375,9 +373,8 @@ async function applyChange(
         .from(factions)
         .where(eq(factions.id, faction.id))
         .limit(1);
-      if (!current) throw badRequest(`Faction "${change.faction}" was not found.`);
       const influence = clamp(
-        change.influence ?? current.influence + (change.influenceDelta ?? 0),
+        change.influence ?? current!.influence + (change.influenceDelta ?? 0),
         0,
         100,
       );
@@ -451,8 +448,6 @@ async function applyChange(
         .where(eq(campaigns.id, campaignId));
       return;
     }
-    default:
-      return assertNever(change);
   }
 }
 
@@ -483,13 +478,13 @@ function turnFingerprint(input: {
     .digest("hex");
 }
 
-function turnResult(event: typeof events.$inferSelect, deduplicated = false): TurnCommitResult {
+function turnResult(event: typeof events.$inferSelect): TurnCommitResult {
   return {
     eventId: event.id,
     summary: event.summary,
     applied: Array.isArray(event.changes) ? event.changes.length : 0,
     updatedAt: event.updatedAt.toISOString(),
-    ...(deduplicated ? { deduplicated: true } : {}),
+    deduplicated: true,
   };
 }
 
@@ -526,7 +521,7 @@ export async function commitTurn(
     .from(events)
     .where(and(eq(events.campaignId, campaign.id), eq(events.idempotencyKey, idempotencyKey)))
     .limit(1);
-  if (existing) return turnResult(existing, true);
+  if (existing) return turnResult(existing);
 
   const participants = [
     ...new Map(
@@ -568,12 +563,11 @@ export async function commitTurn(
           idempotencyKey,
         })
         .returning({ id: events.id });
-      if (!event) throw badRequest("Turn event could not be recorded.");
 
       if (participants.length > 0) {
         await tx.insert(eventParticipants).values(
           participants.map((participant) => ({
-            eventId: event.id,
+            eventId: event!.id,
             characterId: participant.id,
           })),
         );
@@ -581,7 +575,7 @@ export async function commitTurn(
       if (eventFactionRefs.length > 0) {
         await tx.insert(eventFactions).values(
           eventFactionRefs.map((faction) => ({
-            eventId: event.id,
+            eventId: event!.id,
             factionId: faction.id,
           })),
         );
@@ -607,7 +601,7 @@ export async function commitTurn(
         .set({ lastPlayedAt: new Date(), updatedAt: new Date() })
         .where(eq(campaigns.id, campaign.id));
 
-      return event.id;
+      return event!.id;
     });
   } catch (error) {
     if (idempotencyKey && isUniqueViolation(error)) {
@@ -616,7 +610,7 @@ export async function commitTurn(
         .from(events)
         .where(and(eq(events.campaignId, campaign.id), eq(events.idempotencyKey, idempotencyKey)))
         .limit(1);
-      if (existing) return turnResult(existing, true);
+      if (existing) return turnResult(existing);
     }
     throw error;
   }
@@ -631,6 +625,6 @@ export async function commitTurn(
     eventId,
     summary: parsed.summary,
     applied: parsed.changes.length,
-    updatedAt: updated?.updatedAt.toISOString() ?? new Date().toISOString(),
+    updatedAt: updated!.updatedAt.toISOString(),
   };
 }

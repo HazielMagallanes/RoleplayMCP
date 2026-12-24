@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createCampaign,
+  createDatabase,
   events,
   getRecentEvents,
   isDatabaseBusy,
@@ -102,6 +103,12 @@ describe("write conflicts", () => {
       worldDateLabel: "Late Frost",
     });
     expect(updated.worldYear).toBe(42);
+  });
+
+  it("creates a database handle with defaults and verifies connectivity", async () => {
+    const handle = createDatabase(suite.connectionString);
+    await handle.check();
+    await handle.close();
   });
 
   it("recognizes PostgreSQL lock and statement timeouts", () => {

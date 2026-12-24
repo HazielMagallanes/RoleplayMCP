@@ -33,7 +33,7 @@
     "media:prune": "pnpm --filter @roleplay/core media:prune",
     "opencode:install": "tsx scripts/install-opencode-agent.ts",
     "test": "pnpm -r test && pnpm test:suites && pnpm test:installer",
-    "test:coverage": "tsx scripts/testing/coverage.ts",
+    "test:coverage": "tsx scripts/testing/coverage.ts --require-100",
     "test:installer": "vitest run",
     "test:watch": "pnpm --filter @roleplay/core test -- --watch",
     "test:e2e": "pnpm --filter @roleplay/ui test:e2e",

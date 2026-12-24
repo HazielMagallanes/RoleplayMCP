@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_THEME, THEME_PRESETS } from "@roleplay/contracts";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { CharacterStat, CharacterSummary } from "@roleplay/contracts";
@@ -7,6 +8,7 @@ import es from "../src/i18n/es.json";
 import "../src/i18n";
 import { MasteryBar, StatBar } from "../src/components/Bars";
 import { CharacterCard } from "../src/components/cards/CharacterCard";
+import { resolvePreset, themeStyle } from "../src/lib/theme";
 import { ImageCredit } from "../src/components/ImageCredit";
 import { TruncatedNotice } from "../src/components/TruncatedNotice";
 import {
@@ -65,6 +67,7 @@ describe("format helpers", () => {
     expect(imageSrcSet("/media/abc/full")).toBeUndefined();
     expect(imageSrcSet(null)).toBeUndefined();
     expect(imageThumbSrcSet("/media/abc/card")).toBe("/media/abc/thumb 1x, /media/abc/card 2x");
+    expect(imageThumbSrcSet("/media/abc/full")).toBeUndefined();
     expect(imageThumbSrcSet(null)).toBeUndefined();
     expect(rarityClasses("legendary")).toContain("amber");
     expect(rarityClasses("unknown")).toContain("stone");
@@ -72,6 +75,18 @@ describe("format helpers", () => {
     expect(statusDot("former")).toBe("bg-stone-400");
     expect(formatDate(null, "en")).toBe("—");
     expect(formatDate("not-a-date", "en")).toBe("—");
+  });
+});
+
+describe("theme helpers", () => {
+  it("maps texture opacity, resolves presets and falls back to the default", () => {
+    const opacity = (texture: (typeof DEFAULT_THEME)["texture"]) =>
+      (themeStyle({ ...DEFAULT_THEME, texture }) as Record<string, string>)["--texture-opacity"];
+    expect(opacity("none")).toBe("0");
+    expect(opacity("parchment")).toBe("0.06");
+    expect(opacity("noise")).toBe("0.035");
+    expect(resolvePreset("ember")).toEqual(THEME_PRESETS.ember);
+    expect(resolvePreset("missing")).toEqual(DEFAULT_THEME);
   });
 });
 

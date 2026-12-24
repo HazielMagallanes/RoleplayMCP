@@ -1,8 +1,11 @@
+import { HTTPException } from "hono/http-exception";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  AppError,
   LocalMediaStore,
   createCampaign,
   createCharacter,
@@ -15,6 +18,7 @@ import {
   type AppConfig,
 } from "@roleplay/core";
 import { createWebApp } from "../src/app.js";
+import type { WebAppOptions } from "../src/types.js";
 import { startTestDatabase, type TestDatabase } from "../../core/test/test-db.js";
 
 let testDb: TestDatabase;
@@ -46,12 +50,16 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
   };
 }
 
-function makeApp(overrides: Partial<AppConfig> = {}) {
+function makeApp(
+  overrides: Partial<AppConfig> = {},
+  extra: Partial<Pick<WebAppOptions, "uiDir" | "authFailureLimiter">> = {},
+) {
   return createWebApp({
     db: testDb.handle.db,
     config: config(overrides),
     mediaStore: new LocalMediaStore(mediaDir),
     logger: createLogger("silent", 1),
+    ...extra,
   }).app;
 }
 
@@ -138,6 +146,55 @@ describe("read route query combinations", () => {
     expect(worldBody.sections.map((section) => section.title)).toEqual(["Current situation"]);
     expect(worldBody.truncated).toBeUndefined();
   });
+
+  it("passes role, status and search filters to character listing", async () => {
+    const app = makeApp();
+    const { campaign } = await seedCampaign();
+    const response = await app.request(
+      `/api/campaigns/${campaign.slug}/characters?role=pc&status=alive&q=Kael`,
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { items: { name: string }[] };
+    expect(body.items.map((item) => item.name)).toEqual(["Kael"]);
+  });
+
+  it("marks capped campaign and world section listings as truncated", async () => {
+    const app = makeApp();
+    const { campaign } = await seedCampaign();
+    await testDb.handle.sql.unsafe(`
+      insert into campaigns (id, name, slug, theme)
+      select gen_random_uuid(), 'Bulk ' || g, 'bulk-web-' || g, '{}'::jsonb
+      from generate_series(1, 201) g
+    `);
+    await testDb.handle.sql.unsafe(`
+      insert into world_sections (id, campaign_id, key, title, content, sort_order)
+      select gen_random_uuid(), '${campaign.id}', 'bulk-section-' || g, 'Section ' || g, 'Content', g
+      from generate_series(1, 201) g
+    `);
+    const campaignsResponse = await app.request("/api/campaigns");
+    expect(campaignsResponse.status).toBe(200);
+    const campaigns = (await campaignsResponse.json()) as {
+      campaigns: unknown[];
+      truncated?: string[];
+    };
+    expect(campaigns.campaigns).toHaveLength(200);
+    expect(campaigns.truncated).toContain("campaigns");
+
+    const worldResponse = await app.request(`/api/campaigns/${campaign.slug}/world`);
+    expect(worldResponse.status).toBe(200);
+    const world = (await worldResponse.json()) as {
+      sections: unknown[];
+      truncated?: string[];
+    };
+    expect(world.sections).toHaveLength(200);
+    expect(world.truncated).toContain("worldSections");
+  });
+
+  it("returns 404 for a well-formed media URL with no stored image", async () => {
+    const response = await makeApp().request("/media/00000000-0000-4000-8000-000000000000/card");
+    expect(response.status).toBe(404);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("NOT_FOUND");
+  });
 });
 
 describe("session endpoint boundaries", () => {
@@ -168,6 +225,19 @@ describe("session endpoint boundaries", () => {
     const cleared = await app.request("/api/session", { method: "DELETE" });
     expect(cleared.status).toBe(200);
     expect(cleared.headers.get("set-cookie")).toContain("roleplay_session=");
+  });
+
+  it("rejects an individual wrong session token with 401 before the failure budget is exhausted", async () => {
+    const app = makeApp({ apiToken: token });
+    const response = await app.request("/api/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "wrong-token" }),
+    });
+    expect(response.status).toBe(401);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+      "UNAUTHORIZED",
+    );
   });
 
   it("reports rate limiting on session reads and writes once the shared token budget is exhausted", async () => {
@@ -266,5 +336,140 @@ describe("multipart and deletion validation", () => {
     expect(((await response.json()) as { error: { message: string } }).error.message).toMatch(
       /multipart|file/i,
     );
+  });
+});
+
+describe("middleware and error boundary edges", () => {
+  it("maps HTTP exceptions, app errors, busy databases and unknown failures", async () => {
+    const app = makeApp({}, { uiDir: join(mediaDir, "missing-ui") });
+    app.get("/api/test/http/:status", (c) => {
+      const status = Number(c.req.param("status")) as ContentfulStatusCode;
+      throw new HTTPException(status, { message: "" });
+    });
+    app.get("/api/test/http-message", () => {
+      throw new HTTPException(400, { message: "Custom HTTP error." });
+    });
+    app.get("/api/test/app-ambiguous", () => {
+      throw new AppError("AMBIGUOUS", "Multiple matches.", {
+        candidates: [{ id: "one", name: "Kael" }],
+      });
+    });
+    app.get("/api/test/app-plain", () => {
+      throw new AppError("NOT_FOUND", "Nothing here.");
+    });
+    app.get("/api/test/busy", () => {
+      throw Object.assign(new Error("Database busy."), { code: "55P03" });
+    });
+    app.get("/api/test/unhandled", () => {
+      throw new Error("Unexpected failure.");
+    });
+
+    const expectations: [number, string, string][] = [
+      [400, "BAD_REQUEST", "Request failed with HTTP 400."],
+      [401, "UNAUTHORIZED", "Request failed with HTTP 401."],
+      [403, "FORBIDDEN", "Request failed with HTTP 403."],
+      [404, "NOT_FOUND", "Request failed with HTTP 404."],
+      [405, "METHOD_NOT_ALLOWED", "Request failed with HTTP 405."],
+      [409, "CONFLICT", "Request failed with HTTP 409."],
+      [413, "PAYLOAD_TOO_LARGE", "Request body is too large."],
+      [415, "UNSUPPORTED_MEDIA_TYPE", "Unsupported media type."],
+      [500, "INTERNAL", "The server failed unexpectedly."],
+    ];
+    const anyString = expect.any(String) as unknown;
+    for (const [status, code, message] of expectations) {
+      const response = await app.request(`/api/test/http/${status}`);
+      expect(response.status, String(status)).toBe(status);
+      expect((await response.json()) as unknown, String(status)).toEqual({
+        error: { code, message, requestId: anyString },
+      });
+    }
+
+    const custom = await app.request("/api/test/http-message");
+    expect(custom.status).toBe(400);
+    expect((await custom.json()) as unknown).toEqual({
+      error: {
+        code: "BAD_REQUEST",
+        message: "Custom HTTP error.",
+        requestId: anyString,
+      },
+    });
+
+    const ambiguousResponse = await app.request("/api/test/app-ambiguous");
+    expect(ambiguousResponse.status).toBe(409);
+    expect((await ambiguousResponse.json()) as unknown).toEqual({
+      error: {
+        code: "AMBIGUOUS",
+        message: "Multiple matches.",
+        requestId: anyString,
+        candidates: [{ id: "one", name: "Kael" }],
+      },
+    });
+
+    const plainResponse = await app.request("/api/test/app-plain");
+    expect(plainResponse.status).toBe(404);
+    expect((await plainResponse.json()) as unknown).toEqual({
+      error: {
+        code: "NOT_FOUND",
+        message: "Nothing here.",
+        requestId: anyString,
+      },
+    });
+
+    const busy = await app.request("/api/test/busy");
+    expect(busy.status).toBe(503);
+    expect((await busy.json()) as unknown).toEqual({
+      error: {
+        code: "SERVICE_UNAVAILABLE",
+        message: "The database is busy; retry shortly.",
+        requestId: anyString,
+      },
+    });
+
+    const unhandled = await app.request("/api/test/unhandled");
+    expect(unhandled.status).toBe(500);
+    expect((await unhandled.json()) as unknown).toEqual({
+      error: {
+        code: "INTERNAL",
+        message: "The server failed unexpectedly.",
+        requestId: anyString,
+      },
+    });
+  });
+
+  it("does not cache empty static or SPA responses and rejects a missing Host in production", async () => {
+    const app = makeApp({}, { uiDir: join(mediaDir, "missing-ui") });
+    app.get("/assets/empty", (c) => c.body(null, 204));
+    app.get("/empty", (c) => c.body(null, 204));
+    const asset = await app.request("/assets/empty");
+    expect(asset.status).toBe(204);
+    expect(asset.headers.get("cache-control")).toBeNull();
+    const empty = await app.request("/empty");
+    expect(empty.status).toBe(204);
+    expect(empty.headers.get("cache-control")).toBeNull();
+
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const rejected = await app.request("/api/session");
+      expect(rejected.status).toBe(403);
+    } finally {
+      process.env.NODE_ENV = previous;
+    }
+  });
+
+  it("serves the OpenAPI document and Scalar bundle from their caches", async () => {
+    const app = makeApp();
+    const firstSpec = await app.request("/api/openapi.json");
+    expect(firstSpec.status).toBe(200);
+    const secondSpec = await app.request("/api/openapi.json");
+    expect(secondSpec.status).toBe(200);
+    expect(await secondSpec.json()).toEqual(await firstSpec.json());
+
+    const firstBundle = await app.request("/api/docs/scalar.js");
+    expect(firstBundle.status).toBe(200);
+    expect(firstBundle.headers.get("content-type")).toContain("javascript");
+    const secondBundle = await app.request("/api/docs/scalar.js");
+    expect(secondBundle.status).toBe(200);
+    expect(await secondBundle.text()).toContain("Scalar");
   });
 });

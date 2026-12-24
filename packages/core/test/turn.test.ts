@@ -8,6 +8,7 @@ import {
   createItem,
   createSkill,
   defineStats,
+  events,
   getCampaignDetail,
   getCharacterById,
   getFactionById,
@@ -239,5 +240,150 @@ describe("commitTurn operations", () => {
     expect(turns.items).toHaveLength(1);
     const kael = await getCharacterById(db, campaign.id, "Kael");
     expect(kael.stats.find((stat) => stat.key === "hp")?.value).toBe(9);
+  });
+});
+
+describe("commitTurn edge branches", () => {
+  it("covers cache reuse, inventory updates, max stats and notes branches", async () => {
+    const { db, campaign } = await seed();
+    const result = await commitTurn(db, {
+      campaign: campaign.id,
+      clientTurnId: "turn-mutations",
+      summary: "Many small mutations.",
+      changes: [
+        { op: "stat", character: "Kael", key: "hp", value: 5, maxValue: 15, notes: "Wounded" },
+        {
+          op: "inventory",
+          character: "Kael",
+          item: "Torch",
+          quantity: 5,
+          equipped: true,
+          notes: "Kept",
+        },
+        { op: "inventory", character: "Kael", item: "Torch", quantity: 6 },
+        { op: "inventory", character: "Kael", item: "Rope", quantity: 0 },
+        { op: "skill", character: "Kael", skill: "Stealth", delta: 10, notes: "Trained" },
+        { op: "skill", character: "Kael", skill: "Stealth", mastery: 40 },
+      ],
+    });
+    expect(result.applied).toBe(6);
+    const kael = await getCharacterById(db, campaign.id, "Kael");
+    expect(kael.stats.find((stat) => stat.key === "hp")).toMatchObject({ value: 5, maxValue: 15 });
+    expect(kael.inventory.find((entry) => entry.name === "Torch")?.quantity).toBe(6);
+    expect(kael.skills.find((entry) => entry.name === "Stealth")?.mastery).toBe(40);
+  });
+
+  it("covers relationship, reputation, faction, status and time variants", async () => {
+    const { db, campaign } = await seed();
+    const result = await commitTurn(db, {
+      campaign: campaign.id,
+      clientTurnId: "turn-variants",
+      summary: "Varied changes.",
+      changes: [
+        { op: "relationship", from: "Kael", to: "Mira", kind: "ally", notes: "New bond" },
+        { op: "relationship", from: "Kael", to: "Mira", kind: "ally", affinity: 15 },
+        { op: "factionReputation", faction: "Harbor Guild", character: "Kael", title: "Friend" },
+        { op: "factionReputation", faction: "Harbor Guild", character: "Kael", standing: 10 },
+        { op: "factionReputation", faction: "Harbor Guild", character: "Kael", notes: "Watched" },
+        { op: "faction", faction: "Harbor Guild", status: "hidden" },
+        { op: "faction", faction: "Harbor Guild", influence: 30 },
+        { op: "characterStatus", character: "Kael", status: "alive" },
+        { op: "characterStatus", character: "Mira", summary: "Still here" },
+        { op: "time", worldYear: 344 },
+        { op: "time", worldDateLabel: "Thaw" },
+      ],
+    });
+    expect(result.applied).toBe(11);
+    const faction = await getFactionById(db, campaign.id, "Harbor Guild");
+    expect(faction.influence).toBe(30);
+    expect(faction.status).toBe("hidden");
+    expect(faction.reputations[0]).toMatchObject({
+      standing: 10,
+      title: "Friend",
+      notes: "Watched",
+    });
+    const detail = await getCampaignDetail(db, campaign.id);
+    expect(detail).toMatchObject({ worldYear: 344, worldDateLabel: "Thaw" });
+    const mira = await getCharacterById(db, campaign.id, "Mira");
+    expect(mira.summary).toBe("Still here");
+    const kael = await getCharacterById(db, campaign.id, "Kael");
+    expect(kael.relationships[0]).toMatchObject({ kind: "ally", affinity: 15 });
+  });
+
+  it("rejects a world section with an unusable key", async () => {
+    const { db, campaign } = await seed();
+    await expect(
+      commitTurn(db, {
+        campaign: campaign.id,
+        clientTurnId: "turn-bad-world",
+        summary: "Bad world key.",
+        changes: [{ op: "worldSection", title: "!!!", content: "No key" }],
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("returns deduplicated results for legacy events without changes arrays", async () => {
+    const { db, campaign } = await seed();
+    await db.insert(events).values({
+      campaignId: campaign.id,
+      kind: "turn",
+      title: "Legacy turn",
+      summary: "Legacy summary",
+      changes: null,
+      idempotencyKey: "client:legacy",
+    });
+    const result = await commitTurn(db, {
+      campaign: campaign.id,
+      clientTurnId: "legacy",
+      summary: "Legacy summary",
+    });
+    expect(result).toMatchObject({ summary: "Legacy summary", applied: 0, deduplicated: true });
+  });
+
+  it("propagates unique insertion failures without an existing turn", async () => {
+    const { db, campaign } = await seed();
+    const sql = testDb.handle.sql;
+    await sql.unsafe(`
+      create or replace function test_fail_turn_insert() returns trigger as $$
+      begin
+        if NEW.idempotency_key = 'client:turn-fail' then
+          raise exception 'simulated turn unique failure' using errcode = '23505';
+        end if;
+        return NEW;
+      end;
+      $$ language plpgsql;
+    `);
+    await sql.unsafe(
+      "create trigger test_fail_turn_trigger before insert on events for each row execute function test_fail_turn_insert()",
+    );
+    try {
+      const failed = await commitTurn(db, {
+        campaign: campaign.id,
+        clientTurnId: "turn-fail",
+        summary: "Failing turn.",
+      }).catch((caught: unknown) => caught);
+      expect(
+        (failed as { cause?: { message?: string } }).cause?.message ?? String(failed),
+      ).toContain("simulated turn unique failure");
+    } finally {
+      await sql.unsafe("drop trigger if exists test_fail_turn_trigger on events");
+      await sql.unsafe("drop function if exists test_fail_turn_insert()");
+    }
+  });
+
+  it("defaults an unspecified new relationship kind to acquaintance", async () => {
+    const { db, campaign, kael } = await seed();
+    const nora = await createCharacter(db, { campaign: campaign.id, name: "Nora", role: "npc" });
+    await commitTurn(db, {
+      campaign: campaign.id,
+      clientTurnId: "turn-acquaintance",
+      summary: "A new acquaintance is made.",
+      changes: [{ op: "relationship", from: kael.name, to: nora.name, affinityDelta: 5 }],
+    });
+    const sheet = await getCharacterById(db, campaign.id, kael.id);
+    expect(sheet.relationships.find((edge) => edge.toName === "Nora")).toMatchObject({
+      kind: "acquaintance",
+      affinity: 5,
+    });
   });
 });

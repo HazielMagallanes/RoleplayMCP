@@ -15,13 +15,15 @@ export function containsPattern(value: string): string {
 }
 
 /** Shorten a nullable text field for bounded read models. */
+export function previewText(value: string, maxChars: number): string;
+export function previewText(value: string | null, maxChars: number): string | null;
 export function previewText(value: string | null, maxChars: number): string | null {
   if (value === null || value.length <= maxChars) return value;
   return `${value.slice(0, Math.max(0, maxChars - 1))}…`;
 }
 
 export function deriveTitleFromSummary(summary: string): string {
-  const firstLine = summary.split(/\r?\n/)[0]?.trim() ?? "Turn";
+  const firstLine = summary.split(/\r?\n/, 1)[0]!.trim();
   if (firstLine.length <= 120) return firstLine || "Turn";
   return `${firstLine.slice(0, 117)}...`;
 }

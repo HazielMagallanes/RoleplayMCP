@@ -5,6 +5,7 @@ import {
   lastUserIndex,
   latestAgent,
   normalizeAgentName,
+  stringify,
 } from "./logic.js";
 
 function user(text: string) {
@@ -223,5 +224,103 @@ describe("roleplay enforcer logic", () => {
     expect(analysis.isRoleplay).toBe(false);
     expect(analysis.dirty).toBe(false);
     expect(collectToolParts([{ parts: [{ type: "tool", name: "edit" }] }])).toHaveLength(1);
+  });
+});
+
+describe("roleplay enforcer logic edge paths", () => {
+  it("stringifies circular values and handles missing user messages", () => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(stringify(circular)).toBe("[object Object]");
+    expect(stringify(10n)).toBe("10");
+    expect(lastUserIndex([])).toBe(-1);
+    expect(lastUserIndex([{ role: "assistant" }])).toBe(-1);
+    expect(lastUserIndex([{ role: 7 }])).toBe(-1);
+    expect(lastUserIndex([{ id: "u1", role: "user" }])).toBe(0);
+    expect(latestAgent([{ info: { agent: "roleplay" } }])).toBe("roleplay");
+    expect(latestAgent([{ agent: "build" }])).toBe("build");
+  });
+
+  it("handles mcp-prefixed tools, blank prefixes and non-string message ids", () => {
+    const mcpTurn = analyzeTurn(
+      [user("commit"), assistant([{ name: "mcp__roleplay__turn_commit" }])],
+      { prefix: "roleplay_", mode: "remind", active: false },
+    );
+    expect(mcpTurn.isRoleplay).toBe(true);
+    expect(mcpTurn.hasCommit).toBe(true);
+
+    const blankPrefix = analyzeTurn(
+      [user("play"), assistant([{ name: "roleplay_stats_adjust" }], "roleplay")],
+      { prefix: " ", mode: "remind", active: false },
+    );
+    expect(blankPrefix.isRoleplay).toBe(true);
+    expect(blankPrefix.changedState).toBe(false);
+
+    const noUser = analyzeTurn([assistant([{ name: "roleplay_stats_adjust" }], "roleplay")], {
+      prefix: "roleplay_",
+      mode: "remind",
+      active: true,
+    });
+    expect(noUser.dirty).toBe(true);
+
+    const nonStringId = analyzeTurn(
+      [
+        user("play"),
+        {
+          info: { id: 7, role: "assistant", agent: "roleplay" },
+          parts: [{ type: "tool", name: "roleplay_stats_adjust", state: { input: {} } }],
+        },
+      ],
+      { prefix: "roleplay_", mode: "remind", active: true },
+    );
+    expect(nonStringId.assistantMessageID).toBeUndefined();
+    expect(nonStringId.dirty).toBe(true);
+  });
+
+  it("handles non-roleplay agents and roleplay tools without ids", () => {
+    const unknownBuildId = analyzeTurn(
+      [
+        user("fix"),
+        {
+          info: { role: "assistant", agent: "build" },
+          parts: [{ type: "tool", name: "write", state: { input: { content: "roleplay_" } } }],
+        },
+      ],
+      { prefix: "roleplay_", mode: "strict", active: true },
+    );
+    expect(unknownBuildId).toMatchObject({ agent: "build", isRoleplay: false, dirty: false });
+    expect("assistantMessageID" in unknownBuildId).toBe(false);
+
+    const roleplayWithoutId = analyzeTurn(
+      [
+        user("play"),
+        {
+          info: { role: "assistant", agent: "roleplay" },
+          parts: [{ type: "tool", name: "roleplay_stats_adjust", state: { input: {} } }],
+        },
+      ],
+      { prefix: "roleplay_", mode: "remind", active: true },
+    );
+    expect("assistantMessageID" in roleplayWithoutId).toBe(false);
+    expect(roleplayWithoutId.dirty).toBe(true);
+  });
+
+  it("handles code mode tools with missing input values", () => {
+    const analysis = analyzeTurn(
+      [
+        user("inspect"),
+        {
+          info: { id: "a1", role: "assistant", agent: "roleplay" },
+          parts: [
+            { type: "tool", name: "execute", state: {} },
+            { type: "tool", name: "write", state: { input: { content: "x" } } },
+          ],
+        },
+      ],
+      { prefix: "roleplay_", mode: "strict", active: true },
+    );
+    expect(analysis.isRoleplay).toBe(true);
+    expect(analysis.hasCommit).toBe(false);
+    expect(analysis.dirty).toBe(true);
   });
 });

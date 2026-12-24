@@ -47,7 +47,7 @@ function mapRelationship(
     affinity: row.affinity,
     trust: row.trust,
     notes: row.notes,
-    updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
+    updatedAt: toIso(row.updatedAt)!,
   };
 }
 
@@ -111,15 +111,36 @@ export async function setRelationship(
         },
       })
       .returning();
-    if (!created) throw badRequest("Relationship could not be saved.");
     await tx
       .update(characters)
       .set({ updatedAt: now })
       .where(inArray(characters.id, [from.id, to.id]));
-    return created;
+    return created!;
   });
 
   return mapRelationship({ ...row, fromName: from.name, toName: to.name });
+}
+
+async function resolveRelationshipCharacter(
+  db: Database,
+  campaignId: string,
+  input: RelationshipListInput,
+): Promise<{ id: string } | null> {
+  if (input.characterId) return { id: input.characterId };
+  if (input.character) return resolveCharacter(db, campaignId, input.character);
+  return null;
+}
+
+function characterRelationshipCondition(
+  direction: RelationshipListInput["direction"],
+  characterId: string,
+) {
+  if (direction === "from") return eq(relationships.fromCharacterId, characterId);
+  if (direction === "to") return eq(relationships.toCharacterId, characterId);
+  return or(
+    eq(relationships.fromCharacterId, characterId),
+    eq(relationships.toCharacterId, characterId),
+  )!;
 }
 
 export async function listRelationships(
@@ -131,23 +152,9 @@ export async function listRelationships(
     ? { id: input.campaignId }
     : await resolveCampaign(db, input.campaign, defaultRef);
   const conditions = [eq(relationships.campaignId, campaign.id)];
-  if (input.character || input.characterId) {
-    const character = input.characterId
-      ? { id: input.characterId }
-      : await resolveCharacter(db, campaign.id, input.character!);
-    const direction = input.direction ?? "both";
-    if (direction === "from") {
-      conditions.push(eq(relationships.fromCharacterId, character.id));
-    } else if (direction === "to") {
-      conditions.push(eq(relationships.toCharacterId, character.id));
-    } else {
-      conditions.push(
-        or(
-          eq(relationships.fromCharacterId, character.id),
-          eq(relationships.toCharacterId, character.id),
-        )!,
-      );
-    }
+  const character = await resolveRelationshipCharacter(db, campaign.id, input);
+  if (character) {
+    conditions.push(characterRelationshipCondition(input.direction ?? "both", character.id));
   }
   const cursor = input.cursor ? decodeTimestampCursor(input.cursor) : null;
   if (input.cursor && !cursor) throw badRequest("Invalid cursor.");

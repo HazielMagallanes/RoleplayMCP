@@ -145,15 +145,11 @@ function isRoleplayToolName(name: string, prefix: string): boolean {
 function shortToolName(name: string, prefix: string): string {
   const normalized = name.trim().toLowerCase();
   const requested = prefix.trim().toLowerCase();
-  if (requested && normalized.startsWith(requested)) {
+  if (normalized.startsWith(requested)) {
     return normalized.slice(requested.length);
   }
   const server = requested.replace(/_+$/, "");
-  const mcpPrefix = `mcp__${server}__`;
-  if (server.length > 0 && normalized.startsWith(mcpPrefix)) {
-    return normalized.slice(mcpPrefix.length);
-  }
-  return normalized;
+  return normalized.slice(`mcp__${server}__`.length);
 }
 
 export interface TurnAnalysis {
@@ -213,8 +209,7 @@ export function analyzeTurn(
   const codeModeChangedState =
     codeModeRoleplay && STATE_TOOL_HINTS.some((hint) => codeModeText.includes(hint));
 
-  const isRoleplay =
-    agentIsRoleplay || options.active || roleplayTools.length > 0 || codeModeRoleplay;
+  const isRoleplay = agentIsRoleplay || options.active || roleplayTools.length > 0;
   const hasCommit = roleplayToolNames.includes("turn_commit") || codeModeHasCommit;
   const changedState =
     roleplayToolNames.some((name) => STATE_TOOL_HINTS.includes(name)) || codeModeChangedState;

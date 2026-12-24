@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App } from "../src/App";
 import "../src/i18n";
 import * as api from "@/lib/api";
@@ -30,6 +30,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     getSession: vi.fn(),
+    createSession: vi.fn(),
     getCampaignMeta: vi.fn(),
     getCampaignOverview: vi.fn(),
     listCharacters: vi.fn(),
@@ -62,6 +63,7 @@ beforeEach(() => {
       },
     ],
   });
+  vi.mocked(api.createSession).mockResolvedValue(undefined);
   vi.mocked(api.getCampaignMeta).mockResolvedValue(campaignShell);
   vi.mocked(api.getCampaignOverview).mockResolvedValue(campaignOverview);
   vi.mocked(api.listCharacters).mockResolvedValue({ items: [characterSummary], nextCursor: null });
@@ -108,7 +110,7 @@ describe("App shell", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Unlock the codex" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Token")).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText("Token")).toHaveFocus());
   });
 
   it("does not trap the user on the unlock screen when session discovery fails", async () => {
@@ -171,5 +173,47 @@ describe("App shell", () => {
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Demo Crown" })).toBeInTheDocument();
     removeItem.mockRestore();
+  });
+
+  it("ignores late session resolutions and rejections after unmount", async () => {
+    let resolveSession: ((value: Awaited<ReturnType<typeof api.getSession>>) => void) | undefined;
+    vi.mocked(api.getSession).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSession = resolve;
+        }),
+    );
+    const resolved = render(<App />);
+    resolved.unmount();
+    await act(async () => {
+      resolveSession?.({ tokenRequired: false, authenticated: true });
+    });
+
+    let rejectSession: ((error: Error) => void) | undefined;
+    vi.mocked(api.getSession).mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectSession = reject;
+        }),
+    );
+    const rejected = render(<App />);
+    rejected.unmount();
+    await act(async () => {
+      rejectSession?.(new Error("late failure"));
+    });
+  });
+
+  it("reloads after unlocking through the token gate", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({ tokenRequired: true, authenticated: false });
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Unlock the codex" }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Token"), { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("secret"));
+    await act(async () => {
+      await Promise.resolve();
+    });
   });
 });

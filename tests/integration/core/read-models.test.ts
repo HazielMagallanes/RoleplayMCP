@@ -106,4 +106,19 @@ describe("campaign overview read model", () => {
       expect.arrayContaining(["worldSections", "worldSectionContent", "eventDetails"]),
     );
   });
+
+  it("marks the overview PC list when it exceeds the card cap", async () => {
+    const db = suite.handle.db;
+    const campaign = await createCampaign(db, { name: "Many PCs Crown" });
+    for (let index = 0; index < 21; index += 1) {
+      await createCharacter(db, {
+        campaign: campaign.id,
+        name: `PC ${String(index).padStart(2, "0")}`,
+        role: "pc",
+      });
+    }
+    const overview = await getCampaignOverview(db, campaign.id);
+    expect(overview.playerCharacters).toHaveLength(20);
+    expect(overview.truncated).toContain("playerCharacters");
+  });
 });

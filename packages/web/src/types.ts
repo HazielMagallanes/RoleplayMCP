@@ -13,6 +13,10 @@ export interface WebAppOptions {
   uiDir?: string;
 }
 
+export type RegisteredWebAppOptions = Omit<WebAppOptions, "authFailureLimiter"> & {
+  authFailureLimiter: TokenFailureLimiter;
+};
+
 export interface AppVariables {
   requestId: string;
   docsNonce: string;

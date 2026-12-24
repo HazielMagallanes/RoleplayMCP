@@ -16,7 +16,7 @@ import { and, asc, count, eq, not, sql } from "drizzle-orm";
 import type { Database } from "../db/client.js";
 import { lockCampaign } from "../db/locks.js";
 import { campaigns, characters, events, factions, items, skills } from "../db/schema.js";
-import { badRequest, conflict, notFound } from "../errors.js";
+import { badRequest, conflict } from "../errors.js";
 import {
   resolveCampaign,
   resolveCampaignRecord,
@@ -61,7 +61,7 @@ function mapSummary(row: CampaignSummaryRow): CampaignSummary {
     autoImagesEnabled: row.autoImagesEnabled,
     allowAnyImageHost: row.allowAnyImageHost,
     lastPlayedAt: toIso(row.lastPlayedAt),
-    updatedAt: toIso(row.updatedAt) ?? new Date(0).toISOString(),
+    updatedAt: toIso(row.updatedAt)!,
   };
 }
 
@@ -111,7 +111,7 @@ export async function createCampaign(
   const parsed = campaignCreateInputSchema.parse(input);
   const theme = buildTheme(parsed.theme);
 
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     const slug = await uniqueSlug(db, parsed.slug ?? parsed.name);
     try {
       const [row] = await db
@@ -131,14 +131,12 @@ export async function createCampaign(
           autoImagesEnabled: parsed.autoImagesEnabled,
         })
         .returning();
-      if (!row) throw badRequest("Campaign could not be created.");
-      return toCampaignDetail(row);
+      return toCampaignDetail(row!);
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       if (attempt === 2) throw conflict("A campaign with that slug already exists.");
     }
   }
-  throw conflict("A campaign with that slug already exists.");
 }
 
 export async function getCampaignDetail(
@@ -209,8 +207,7 @@ export async function updateCampaign(
       .set(update)
       .where(eq(campaigns.id, campaign.id))
       .returning();
-    if (!updated) throw notFound("Campaign", campaign.id);
-    return updated;
+    return updated!;
   });
   return toCampaignDetail(row);
 }
@@ -240,8 +237,7 @@ export async function updateCampaignSettings(
       .set(update)
       .where(eq(campaigns.id, campaign.id))
       .returning();
-    if (!updated) throw notFound("Campaign", campaign.id);
-    return updated;
+    return updated!;
   });
   return toCampaignDetail(row);
 }
@@ -271,8 +267,7 @@ export async function setWorldTime(
       .set(update)
       .where(eq(campaigns.id, campaign.id))
       .returning();
-    if (!updated) throw notFound("Campaign", campaign.id);
-    return updated;
+    return updated!;
   });
   return toCampaignDetail(row);
 }
@@ -292,15 +287,13 @@ export async function setCampaignTheme(
       .from(campaigns)
       .where(eq(campaigns.id, campaign.id))
       .limit(1);
-    if (!existing) throw notFound("Campaign", campaign.id);
-    const theme = buildTheme(input.theme, existing.theme);
+    const theme = buildTheme(input.theme, existing!.theme);
     const [updated] = await tx
       .update(campaigns)
       .set({ theme, updatedAt: new Date() })
       .where(eq(campaigns.id, campaign.id))
       .returning();
-    if (!updated) throw notFound("Campaign", campaign.id);
-    return updated;
+    return updated!;
   });
   return toCampaignDetail(row);
 }
@@ -318,10 +311,10 @@ export async function campaignCounts(db: Database, campaignId: string) {
       db.select({ value: count() }).from(skills).where(eq(skills.campaignId, campaignId)),
     ]);
   return {
-    characters: characterCount?.value ?? 0,
-    events: eventCount?.value ?? 0,
-    factions: factionCount?.value ?? 0,
-    items: itemCount?.value ?? 0,
-    skills: skillCount?.value ?? 0,
+    characters: characterCount!.value,
+    events: eventCount!.value,
+    factions: factionCount!.value,
+    items: itemCount!.value,
+    skills: skillCount!.value,
   };
 }

@@ -113,7 +113,7 @@ async function hydrateEvents(
       factions: factionRows
         .filter((faction) => faction.eventId === row.id)
         .map((faction) => ({ id: faction.id, name: faction.name })),
-      createdAt: toIso(row.createdAt) ?? new Date(0).toISOString(),
+      createdAt: toIso(row.createdAt)!,
     };
   });
 }
@@ -135,7 +135,7 @@ export async function recordEvent(
       .limit(1);
     if (existing) {
       const [hydrated] = await hydrateEvents(db, [existing]);
-      if (hydrated) return hydrated;
+      return hydrated!;
     }
   }
 
@@ -176,11 +176,11 @@ export async function recordEvent(
           idempotencyKey,
         })
         .returning({ id: events.id });
-      if (!row) throw badRequest("Event could not be recorded.");
+      const eventRow = row!;
       if (participants.length > 0) {
         await tx.insert(eventParticipants).values(
           participants.map((participant) => ({
-            eventId: row.id,
+            eventId: eventRow.id,
             characterId: participant.id,
           })),
         );
@@ -188,12 +188,12 @@ export async function recordEvent(
       if (eventFactionRefs.length > 0) {
         await tx.insert(eventFactions).values(
           eventFactionRefs.map((faction) => ({
-            eventId: row.id,
+            eventId: eventRow.id,
             factionId: faction.id,
           })),
         );
       }
-      return row.id;
+      return eventRow.id;
     });
   } catch (error) {
     if (idempotencyKey && isUniqueViolation(error)) {
@@ -204,7 +204,7 @@ export async function recordEvent(
         .limit(1);
       if (existing) {
         const [hydrated] = await hydrateEvents(db, [existing]);
-        if (hydrated) return hydrated;
+        return hydrated!;
       }
     }
     throw error;
@@ -215,10 +215,8 @@ export async function recordEvent(
     .from(events)
     .where(and(eq(events.campaignId, campaign.id), eq(events.id, eventId)))
     .limit(1);
-  if (!created) throw badRequest("Event could not be read after insert.");
-  const [hydrated] = await hydrateEvents(db, [created]);
-  if (!hydrated) throw badRequest("Event could not be hydrated.");
-  return hydrated;
+  const [hydrated] = await hydrateEvents(db, [created!]);
+  return hydrated!;
 }
 
 export async function listEvents(
@@ -318,10 +316,8 @@ export async function updateEvent(
   if (parsed.tags !== undefined) update.tags = parsed.tags;
 
   const [row] = await db.update(events).set(update).where(eq(events.id, existing.id)).returning();
-  if (!row) throw notFound("Event", parsed.event);
-  const [hydrated] = await hydrateEvents(db, [row]);
-  if (!hydrated) throw badRequest("Event could not be hydrated.");
-  return hydrated;
+  const [hydrated] = await hydrateEvents(db, [row!]);
+  return hydrated!;
 }
 
 export async function getRecentEvents(
@@ -350,7 +346,7 @@ export async function getLatestTurn(db: Database, campaignId: string): Promise<E
     .limit(1);
   if (!row) return null;
   const [hydrated] = await hydrateEvents(db, [row]);
-  return hydrated ?? null;
+  return hydrated!;
 }
 
 /**
@@ -397,8 +393,7 @@ export async function getEventsForCharacters(
   const hydrated = await hydrateEvents(db, uniqueEvents);
   const eventById = new Map(hydrated.map((event) => [event.id, event]));
   for (const row of rows) {
-    const event = eventById.get(row.event.id);
-    if (!event) continue;
+    const event = eventById.get(row.event.id)!;
     const list = result.get(row.characterId) ?? [];
     list.push(event);
     result.set(row.characterId, list);

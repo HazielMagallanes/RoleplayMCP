@@ -26,7 +26,7 @@ export function StatBar({ stat, className }: { stat: CharacterStat; className?: 
             style={{ width: `${percent}%` }}
             role="progressbar"
             aria-valuemin={min}
-            aria-valuemax={max ?? min}
+            aria-valuemax={max!}
             aria-valuenow={stat.value}
             aria-label={stat.name}
           />

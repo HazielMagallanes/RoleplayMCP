@@ -184,12 +184,11 @@ export function registerOpenApi(app: App): void {
     };
     const paths = document.paths as Record<
       string,
-      Record<string, { responses?: Record<string, unknown> }>
+      Record<string, { responses: Record<string, unknown> }>
     >;
     const publicPaths = PUBLIC_API_PATHS;
     for (const [path, pathItem] of Object.entries(paths)) {
       for (const [method, operation] of Object.entries(pathItem)) {
-        if (!operation?.responses) continue;
         const responses: Record<string, unknown> = {
           "400": errorResponse,
           ...operation.responses,

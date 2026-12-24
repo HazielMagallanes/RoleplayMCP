@@ -121,6 +121,8 @@ describe("CampaignLayout", () => {
     fireEvent.click(menuButton);
     expect(menuButton).toHaveAttribute("aria-expanded", "true");
     expect(document.activeElement).not.toBe(document.body);
+    fireEvent.keyDown(document, { key: "Enter" });
+    fireEvent.keyDown(document, { key: "Tab" });
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
     fireEvent.keyDown(document, { key: "Tab" });
     fireEvent.keyDown(document, { key: "Escape" });
@@ -137,5 +139,17 @@ describe("CampaignLayout", () => {
     fireEvent.click(menuButton);
     fireEvent.click(screen.getByRole("link", { name: "Characters" }));
     await waitFor(() => expect(menuButton).toHaveAttribute("aria-expanded", "false"));
+  });
+
+  it("falls back to system metadata and updatedAt when optional shell fields are absent", async () => {
+    vi.mocked(api.getCampaignMeta).mockResolvedValue({
+      ...campaignShell,
+      genre: null,
+      system: "D20",
+      lastPlayedAt: null,
+    });
+    layout();
+    expect(await screen.findByRole("heading", { name: "Demo Crown" })).toBeInTheDocument();
+    expect(screen.getByText("D20")).toBeInTheDocument();
   });
 });

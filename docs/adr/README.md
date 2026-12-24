@@ -30,3 +30,10 @@ superseded rather than rewriting history.
 | [0023](0023-self-hosted-api-docs/README.md)                         | Accepted                     | Pinned local Scalar bundle and nonce-based docs CSP                   |
 | [0024](0024-agent-scoped-roleplay-enforcer/README.md)               | Accepted                     | Agent-scoped enforcer detection and exact roleplay tool names         |
 | [0025](0025-user-controlled-image-host-allowlist/README.md)         | Accepted                     | Per-campaign user opt-out from the image host allowlist               |
+| [0026](0026-test-architecture-and-risk-suites/README.md)            | Accepted                     | Risk-organized test suites and shared integration harness             |
+| [0027](0027-unified-coverage-and-process-tests/README.md)           | Accepted                     | Unified coverage, shared integration files and process tests          |
+| [0028](0028-isolated-browser-e2e/README.md)                         | Accepted                     | Isolated browser E2E fixture and built application                    |
+| [0029](0029-query-bundle-budgets-and-mutation-checks/README.md)     | Accepted                     | Query/bundle budgets, property checks and targeted mutation guards    |
+| [0030](0030-ci-governance-and-api-compat/README.md)                 | Accepted                     | CI governance, changed-line coverage and API compatibility            |
+| [0031](0031-cross-browser-matrix-and-visual-baselines/README.md)    | Accepted                     | Cross-browser matrix, visual baselines and load reporting             |
+| [0032](0032-full-per-file-coverage/README.md)                       | Accepted                     | Full per-file coverage and unreachable-branch removal                 |

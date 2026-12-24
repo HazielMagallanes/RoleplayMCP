@@ -153,9 +153,7 @@ export async function setupEnforcer(
     let state = sessions.get(sessionID);
     if (!state) {
       while (sessions.size >= MAX_SESSIONS) {
-        const oldest = sessions.keys().next().value;
-        if (!oldest) break;
-        sessions.delete(oldest);
+        sessions.delete(sessions.keys().next().value!);
       }
       state = { reminders: 0, lastReminderAt: 0, active: false };
       sessions.set(sessionID, state);
@@ -185,9 +183,7 @@ export async function setupEnforcer(
     if (!assistantMessageID) return;
     if (inspected.has(`${sessionID}:${assistantMessageID}:${reason}`)) return;
     while (inspected.size >= MAX_INSPECTED) {
-      const oldest = inspected.values().next().value;
-      if (!oldest) break;
-      inspected.delete(oldest);
+      inspected.delete(inspected.values().next().value!);
     }
     inspected.add(`${sessionID}:${assistantMessageID}:${reason}`);
     if (state.lastRemindedMessageID === assistantMessageID) return;
@@ -237,7 +233,6 @@ export async function setupEnforcer(
           const eventAgent =
             typeof event?.agent === "string" ? normalizeAgentName(event.agent) : undefined;
           if (eventAgent !== undefined && eventAgent !== expectedAgent) return;
-          if (state.agent !== undefined && state.agent !== expectedAgent) return;
           const system = event?.system;
           if (!Array.isArray(system)) return;
           system.push({ type: "text", text: CONTEXT_ADDENDUM });
@@ -289,6 +284,6 @@ export async function setupEnforcer(
         warn("roleplay-enforcer context hook disposal failed", error);
       }
     }
-    void loop.catch(() => undefined);
+    void loop;
   };
 }

@@ -74,26 +74,32 @@ targeted package runs.
 `pnpm test:coverage` runs every package suite, the root risk suites and the
 installer tests with a JSON V8 reporter, then merges the results into one report
 under `coverage/` (`summary.txt`, `coverage-summary.json`, `coverage-final.json`,
-`lcov.info`). Root suites therefore contribute to package coverage totals, and
-moving a test into the shared harness no longer lowers a package's score.
+`lcov.info`). It enforces 100% statements, branches, functions and lines per
+file, and every scope and global gate is also 100%. Root suites therefore
+contribute to package coverage totals, and moving a test into the shared
+harness no longer lowers a package's score.
 `pnpm test:coverage:merge` regenerates the merged report from the latest raw
-runs without re-running tests.
+runs without re-running tests. `pnpm coverage:require-100` re-checks the merged
+report against the per-file requirement. Reviewed waivers would live in
+`scripts/testing/coverage-allowlist.json`; the allowlist is currently empty.
 `pnpm coverage:gaps` prints uncovered statement lines, branch locations and
 function names per file from the latest merged report; use it as the work queue
 for closing remaining files.
 
-`pnpm coverage:require-100` enforces per-file 100% statements, branches,
-functions and lines after merging, with reviewed exceptions in
-`scripts/testing/coverage-allowlist.json`. Contracts and MCP are currently at
-100% on all four metrics.
-
 Thresholds are central gates in `scripts/testing/coverage.ts`, applied per scope
 and globally after merging. They are floors that may only rise; raise the
-affected gate in the same change. Only barrels and thin process entry points
-that cannot be loaded in-process are excluded. `seed/demo.ts`,
-`db/migrate.ts` and `media/prune.ts` are covered through exported functions and
-process-level tests, and migration upgrades are tested from a scratch database
-at the prior schema. E2E coverage is never merged into source coverage.
+affected gate in the same change. Only pure re-export barrels and thin
+process/browser bootstraps that cannot be loaded meaningfully in-process are
+excluded, each with its reason and owning test recorded in the coverage script:
+`contracts/src/index.ts` and `core/src/index.ts` (barrels), `mcp/src/index.ts`
+and `web/src/index.ts` (`tests/reliability/runtime-entrypoints.test.ts`), and
+`ui/src/main.tsx` (browser E2E). `seed/demo.ts`, `db/migrate.ts` and
+`media/prune.ts` are covered through exported functions and process-level tests,
+and migration upgrades are tested from a scratch database at the prior schema.
+Edge coverage uses real PostgreSQL, filesystem and process boundaries, injecting
+only at network or system edges such as `node:https`/`node:dns/promises`;
+unreachable defensive branches are removed instead of mocked. E2E coverage is
+never merged into source coverage.
 
 Meaningful coverage means all of the following, not one global percentage:
 

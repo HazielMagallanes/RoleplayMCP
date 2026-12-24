@@ -94,6 +94,40 @@ describe("image safety", () => {
     );
   });
 
+  it("bounds huge uploads and oversized dimensions", async () => {
+    await expect(processImage(Buffer.alloc(20 * 1024 * 1024 + 1), "portrait")).rejects.toThrow(
+      /larger than 20 MB/,
+    );
+    const wide = await sharp({
+      create: { width: 10_001, height: 1, channels: 3, background: { r: 1, g: 2, b: 3 } },
+    })
+      .png()
+      .toBuffer();
+    await expect(processImage(wide, "portrait")).rejects.toThrow(/10000px/);
+  });
+
+  it("processes square emblem and icon images with and without alpha", async () => {
+    const alpha = await sharp({
+      create: {
+        width: 32,
+        height: 32,
+        channels: 4,
+        background: { r: 1, g: 2, b: 3, alpha: 0.5 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const opaque = await sharp({
+      create: { width: 32, height: 32, channels: 3, background: { r: 4, g: 5, b: 6 } },
+    })
+      .png()
+      .toBuffer();
+    const emblem = await processImage(alpha, "emblem");
+    expect(emblem.variants.full.byteLength).toBeGreaterThan(0);
+    const icon = await processImage(opaque, "icon");
+    expect(icon.variants.card.byteLength).toBeGreaterThan(0);
+  });
+
   it("classifies private, mapped and public addresses", () => {
     for (const address of [
       "127.0.0.1",

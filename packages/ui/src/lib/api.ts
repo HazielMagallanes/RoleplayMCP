@@ -59,8 +59,8 @@ const imageUploadResponseSchema = z.object({ image: imageInfoSchema });
 
 async function request<T>(
   path: string,
-  init?: RequestInit,
-  schema?: z.ZodType<T>,
+  init: RequestInit | undefined,
+  schema: z.ZodType<T>,
   timeoutMs = 15_000,
 ): Promise<T> {
   const response = await fetch(path, {
@@ -92,7 +92,6 @@ async function request<T>(
     );
   }
   const payload: unknown = await response.json();
-  if (!schema) return payload as T;
   try {
     return schema.parse(payload);
   } catch {

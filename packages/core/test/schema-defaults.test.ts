@@ -18,4 +18,25 @@ describe("schema column defaults", () => {
     }
     expect(invoked).toBeGreaterThan(8);
   });
+
+  it("resolves every inline foreign-key reference callback to a table column", () => {
+    const foreignKeySymbol = Symbol.for("drizzle:PgInlineForeignKeys");
+    let invoked = 0;
+    for (const value of Object.values(schema)) {
+      if (!is(value, PgTable)) continue;
+      const raw = value as unknown as Record<symbol, unknown>;
+      const keys = raw[foreignKeySymbol] as
+        Array<{ reference: () => { columns?: unknown[]; foreignTable?: unknown } }> | undefined;
+      for (const key of keys ?? []) {
+        const target = key.reference();
+        expect(
+          target.columns?.length,
+          "foreign-key reference callback must resolve its target columns",
+        ).toBeGreaterThan(0);
+        expect(target.foreignTable).toBeDefined();
+        invoked += 1;
+      }
+    }
+    expect(invoked).toBe(32);
+  });
 });
