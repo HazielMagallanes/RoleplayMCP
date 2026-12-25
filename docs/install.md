@@ -46,8 +46,9 @@ The installer:
 2. Verifies the archive SHA-256 and stops any existing RoleplayMCP local
    database before replacing the application files.
 3. Installs under your user profile, preserving campaign data across updates.
-4. Creates a launcher and native app shortcut (Linux desktop entry, macOS
-   `RoleplayMCP.app`, or Windows Start Menu shortcut) that opens the Tauri
+4. Creates a launcher and native app shortcuts — Linux application-menu and
+   Desktop entries, macOS `~/Applications/RoleplayMCP.app` and a Desktop app
+   link, or Windows Start Menu and Desktop shortcuts — that open the Tauri
    desktop window.
 5. Initializes the bundled PostgreSQL cluster on `127.0.0.1` with a random
    password, applies migrations and configures OpenCode automatically with
@@ -79,11 +80,11 @@ You can also set `ROLEPLAY_INSTALL_DIR` to choose the install root,
 
 ## Default locations
 
-| Platform    | Install root                                   | Launcher / shortcut                                                                                                  |
-| ----------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Linux       | `${XDG_DATA_HOME:-~/.local/share}/roleplaymcp` | `~/.local/bin/roleplaymcp`, Tauri app at `app/desktop/RoleplayMCP`, desktop entry `roleplaymcp.desktop`              |
-| macOS       | `~/Library/Application Support/RoleplayMCP`    | launcher in `.../bin/roleplaymcp`, `~/Applications/RoleplayMCP.app` symlink to bundled Tauri app                     |
-| Windows x64 | `%LOCALAPPDATA%\RoleplayMCP`                   | `%LOCALAPPDATA%\RoleplayMCP\bin\roleplaymcp.cmd`, Start Menu `RoleplayMCP` shortcut to `app\desktop\RoleplayMCP.exe` |
+| Platform    | Install root                                   | Launcher / shortcut                                                                                                                                        |
+| ----------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux       | `${XDG_DATA_HOME:-~/.local/share}/roleplaymcp` | `~/.local/bin/roleplaymcp`, Tauri app at `app/desktop/RoleplayMCP`, app-menu `roleplaymcp.desktop` and a Desktop copy when an XDG desktop directory exists |
+| macOS       | `~/Library/Application Support/RoleplayMCP`    | launcher in `.../bin/roleplaymcp`, `~/Applications/RoleplayMCP.app` and `~/Desktop/RoleplayMCP.app` symlinks to the bundled Tauri app                      |
+| Windows x64 | `%LOCALAPPDATA%\RoleplayMCP`                   | `%LOCALAPPDATA%\RoleplayMCP\bin\roleplaymcp.cmd`, Start Menu `RoleplayMCP` and Desktop `RoleplayMCP.lnk` shortcuts to `app\desktop\RoleplayMCP.exe`        |
 
 Inside the install root:
 
@@ -98,8 +99,8 @@ The data directory contains PostgreSQL's `postgres/` cluster, `postgres.log`,
 
 ## Start, stop and daily use
 
-Launch **RoleplayMCP** from the app menu, Start Menu, `RoleplayMCP.app`, or run
-the launcher:
+Launch **RoleplayMCP** from its Desktop icon, the Linux app menu, Windows
+Start Menu, macOS Launchpad/`~/Applications`, or run the launcher:
 
 ```bash
 roleplaymcp start
@@ -162,14 +163,15 @@ see [opencode-agent.md](opencode-agent.md) and
 Quit the RoleplayMCP desktop app and OpenCode before updating. Re-run the same
 one-command installer. It verifies the new archive, stops the database, replaces
 `app/` while keeping `data/`, applies new migrations, updates OpenCode config
-paths and recreates launchers/shortcuts. Back up `data/` first if you want an
-extra rollback point.
+paths and recreates launchers/shortcuts including Desktop icons. Back up `data/`
+first if you want an extra rollback point.
 
 ## Uninstall
 
 Uninstall stops the local database, removes the RoleplayMCP entries/files from
 OpenCode (with the usual timestamped backups), removes the app, launchers and
-app shortcuts, and **preserves campaign data by default**.
+app shortcuts (including Desktop icons), and **preserves campaign data by
+default**.
 
 Linux and macOS:
 

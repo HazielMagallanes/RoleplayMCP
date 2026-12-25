@@ -46,6 +46,36 @@ LOCAL_BIN_LINK="$HOME/.local/bin/roleplaymcp"
 APPLICATIONS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 DESKTOP_FILE="$APPLICATIONS/roleplaymcp.desktop"
 APP_BUNDLE="$HOME/Applications/RoleplayMCP.app"
+MACOS_DESKTOP_LINK="$HOME/Desktop/RoleplayMCP.app"
+
+desktop_directory() {
+  candidate=""
+  if command -v xdg-user-dir >/dev/null 2>&1; then
+    candidate=$(xdg-user-dir DESKTOP 2>/dev/null || true)
+  fi
+  if [ -z "$candidate" ] && [ -f "$HOME/.config/user-dirs.dirs" ]; then
+    candidate=$(sed -n 's/^XDG_DESKTOP_DIR="\(.*\)"$/\1/p' "$HOME/.config/user-dirs.dirs" 2>/dev/null | tail -n 1 || true)
+  fi
+  case "$candidate" in
+    '$HOME') candidate="$HOME" ;;
+    '$HOME/'*) candidate="$HOME/${candidate#'$HOME/'}" ;;
+    '${HOME}') candidate="$HOME" ;;
+    '${HOME}/'*) candidate="$HOME/${candidate#'${HOME}/'}" ;;
+  esac
+  candidate=${candidate%/}
+  if [ -n "$candidate" ] && [ "$candidate" != "$HOME" ] && [ -d "$candidate" ]; then
+    printf '%s\n' "$candidate"
+  fi
+}
+
+DESKTOP_DIR=""
+DESKTOP_LAUNCHER=""
+if [ "$PLATFORM" = "linux" ]; then
+  DESKTOP_DIR=$(desktop_directory)
+  if [ -n "$DESKTOP_DIR" ]; then
+    DESKTOP_LAUNCHER="$DESKTOP_DIR/roleplaymcp.desktop"
+  fi
+fi
 
 UNINSTALL=0
 PURGE=0
@@ -72,8 +102,14 @@ if [ "$UNINSTALL" -eq 1 ]; then
   fi
   if [ "$PLATFORM" = "linux" ]; then
     rm -f "$DESKTOP_FILE"
+    if [ -n "$DESKTOP_LAUNCHER" ]; then
+      rm -f "$DESKTOP_LAUNCHER"
+    fi
   else
     rm -rf "$APP_BUNDLE"
+    if [ -L "$MACOS_DESKTOP_LINK" ]; then
+      rm -f "$MACOS_DESKTOP_LINK"
+    fi
   fi
   rmdir "$ROOT/bin" 2>/dev/null || true
   if [ "$PURGE" -eq 1 ]; then
@@ -171,7 +207,8 @@ ln -sf "$LAUNCHER" "$LOCAL_BIN_LINK"
 
 if [ "$PLATFORM" = "linux" ]; then
   mkdir -p "$APPLICATIONS"
-  cat > "$DESKTOP_FILE" <<DESKTOP_EOF
+  write_desktop_entry() {
+    cat > "$1" <<DESKTOP_EOF
 [Desktop Entry]
 Type=Application
 Name=RoleplayMCP
@@ -181,10 +218,28 @@ Icon=$APP_DIR/desktop/icon.png
 Terminal=false
 Categories=Game;Utility;
 DESKTOP_EOF
+    chmod +x "$1"
+  }
+  write_desktop_entry "$DESKTOP_FILE"
+  if [ -n "$DESKTOP_LAUNCHER" ]; then
+    mkdir -p "$DESKTOP_DIR"
+    write_desktop_entry "$DESKTOP_LAUNCHER"
+    if command -v gio >/dev/null 2>&1; then
+      gio set "$DESKTOP_LAUNCHER" metadata::trusted true >/dev/null 2>&1 || true
+    fi
+  fi
 else
   rm -rf "$APP_BUNDLE"
   mkdir -p "$HOME/Applications"
   ln -s "$APP_DIR/desktop/RoleplayMCP.app" "$APP_BUNDLE"
+  if [ -d "$HOME/Desktop" ]; then
+    if [ -e "$MACOS_DESKTOP_LINK" ] && [ ! -L "$MACOS_DESKTOP_LINK" ]; then
+      echo "RoleplayMCP installer: skipped Desktop app link because $MACOS_DESKTOP_LINK already exists and is not a symlink." >&2
+    else
+      rm -f "$MACOS_DESKTOP_LINK"
+      ln -s "$APP_DIR/desktop/RoleplayMCP.app" "$MACOS_DESKTOP_LINK"
+    fi
+  fi
 fi
 
 echo "Configuring the local database and OpenCode..."
@@ -198,7 +253,13 @@ echo "  Data:     $DATA_DIR"
 echo "  Launcher: $LAUNCHER"
 if [ "$PLATFORM" = "linux" ]; then
   echo "  App menu: RoleplayMCP (or run: roleplaymcp start)"
+  if [ -n "$DESKTOP_LAUNCHER" ]; then
+    echo "  Desktop:  $DESKTOP_LAUNCHER"
+  fi
 else
   echo "  App:      $APP_BUNDLE"
+  if [ -L "$MACOS_DESKTOP_LINK" ]; then
+    echo "  Desktop:  $MACOS_DESKTOP_LINK"
+  fi
 fi
 echo "Run 'roleplaymcp start' to open the desktop app, 'roleplaymcp web' for browser hosting, or 'roleplaymcp stop' to stop the database."

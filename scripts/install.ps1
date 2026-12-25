@@ -67,6 +67,17 @@ if ($Uninstall) {
   } catch {
     Write-Warning "Could not remove the Start Menu shortcut: $($_.Exception.Message)"
   }
+  try {
+    $desktopFolder = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+    if ($desktopFolder) {
+      $desktopShortcutPath = Join-Path $desktopFolder "RoleplayMCP.lnk"
+      if (Test-Path -LiteralPath $desktopShortcutPath) {
+        Remove-Item -LiteralPath $desktopShortcutPath -Force
+      }
+    }
+  } catch {
+    Write-Warning "Could not remove the Desktop shortcut: $($_.Exception.Message)"
+  }
   if ($Purge) {
     if (Test-Path -LiteralPath $dataDir) {
       Remove-Item -LiteralPath $dataDir -Recurse -Force
@@ -106,6 +117,17 @@ function Download-ReleaseFile {
 function ConvertTo-PsSingleQuoted {
   param([string]$Value)
   return $Value.Replace("'", "''")
+}
+
+function New-RoleplayMCPShortcut {
+  param([string]$ShortcutPath, [string]$TargetPath, [string]$WorkingDirectory)
+  $shell = New-Object -ComObject WScript.Shell
+  $shortcut = $shell.CreateShortcut($ShortcutPath)
+  $shortcut.TargetPath = $TargetPath
+  $shortcut.WorkingDirectory = $WorkingDirectory
+  $shortcut.IconLocation = $TargetPath
+  $shortcut.Description = "RoleplayMCP campaign codex and AI roleplay memory"
+  $shortcut.Save()
 }
 
 try {
@@ -181,20 +203,24 @@ exit `$LASTEXITCODE
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0roleplaymcp.ps1" %*
 "@ | Set-Content -LiteralPath $cmdWrapper -Encoding ASCII
 
+  $desktopExe = Join-Path $appDir "desktop\RoleplayMCP.exe"
   try {
     $startMenu = [Environment]::GetFolderPath("Programs")
     $shortcutPath = Join-Path $startMenu "RoleplayMCP.lnk"
-    $shell = New-Object -ComObject WScript.Shell
-    $shortcut = $shell.CreateShortcut($shortcutPath)
-    $desktopExe = Join-Path $appDir "desktop\RoleplayMCP.exe"
-    $shortcut.TargetPath = $desktopExe
-    $shortcut.WorkingDirectory = $appDir
-    $shortcut.IconLocation = $desktopExe
-    $shortcut.Description = "RoleplayMCP campaign codex and AI roleplay memory"
-    $shortcut.Save()
+    New-RoleplayMCPShortcut -ShortcutPath $shortcutPath -TargetPath $desktopExe -WorkingDirectory $appDir
     Write-Host "  Start Menu: RoleplayMCP"
   } catch {
     Write-Warning "Could not create the Start Menu shortcut: $($_.Exception.Message)"
+  }
+  try {
+    $desktopFolder = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory)
+    if ($desktopFolder) {
+      $desktopShortcutPath = Join-Path $desktopFolder "RoleplayMCP.lnk"
+      New-RoleplayMCPShortcut -ShortcutPath $desktopShortcutPath -TargetPath $desktopExe -WorkingDirectory $appDir
+      Write-Host "  Desktop:    $desktopShortcutPath"
+    }
+  } catch {
+    Write-Warning "Could not create the Desktop shortcut: $($_.Exception.Message)"
   }
 
   Write-Host ""

@@ -123,7 +123,9 @@ spawning/stopping and startup script generation; CI runs `cargo fmt --check`,
 `cargo clippy -- -D warnings` and `cargo test` in a dedicated desktop job. The
 release workflow builds the Tauri app natively on every target, packages it with
 the Node/PostgreSQL runtime, and verifies the staged archive contents; installer
-shell scripts are also syntax-checked before release.
+shell scripts are syntax-checked before release, and `scripts/install-scripts.test.ts`
+exercises Linux/macOS desktop entries and app links, update-safe installs and
+uninstall cleanup against isolated fake bundles.
 
 ## Performance and test-quality proof
 
