@@ -166,23 +166,29 @@ describe("packaged installer desktop shortcuts", () => {
     const script = await readFile(windowsInstaller, "utf8");
     expect(script).toContain("DesktopDirectory");
     expect(script).toContain('"RoleplayMCP.lnk"');
+    const pwshEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      POWERSHELL_TELEMETRY_OPTOUT: "1",
+      POWERSHELL_UPDATECHECK: "Off",
+    };
     const probe = spawnSync(
       "pwsh",
-      ["-NoProfile", "-NonInteractive", "-Command", "Write-Output 'available'"],
-      { encoding: "utf8" },
+      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Write-Output 'available'"],
+      { encoding: "utf8", env: pwshEnv, timeout: 10_000 },
     );
     if (probe.error || probe.status !== 0) return;
     const escaped = windowsInstaller.replaceAll("'", "''");
     const parse = spawnSync(
       "pwsh",
       [
+        "-NoLogo",
         "-NoProfile",
         "-NonInteractive",
         "-Command",
         `$tokens=$null; $errors=$null; [System.Management.Automation.Language.Parser]::ParseFile('${escaped}', [ref]$tokens, [ref]$errors) | Out-Null; if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }`,
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: pwshEnv, timeout: 20_000 },
     );
-    expect(parse.status, parse.stderr).toBe(0);
-  });
+    expect(parse.status, parse.stderr ?? parse.error?.message).toBe(0);
+  }, 30_000);
 });
