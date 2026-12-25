@@ -36,7 +36,7 @@ curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/downl
 irm https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.ps1 | iex
 ```
 
-El instalador verifica los checksums SHA-256, instala por usuario, inicia un PostgreSQL local en loopback con contraseña aleatoria, aplica migraciones, crea un acceso directo nativo y configura OpenCode automáticamente con rutas absolutas incluidas en el paquete. RoleplayMCP se abre como una app de escritorio Tauri con su propia ventana del códice; el hosting web sigue disponible de forma explícita para despliegues avanzados (`roleplaymcp web` o Docker Compose). Los paquetes sin firma de Windows/macOS pueden mostrar una advertencia del sistema hasta que se configure la firma de código.
+El instalador verifica los checksums SHA-256, instala por usuario, inicia un PostgreSQL local en loopback con contraseña aleatoria, aplica migraciones, agrega un acceso directo de RoleplayMCP en el Escritorio y en el menú de aplicaciones/Menú Inicio, y configura OpenCode automáticamente con rutas absolutas incluidas en el paquete. RoleplayMCP se abre en su propia ventana nativa de escritorio Tauri con el códice integrado; el hosting web sigue disponible solo como despliegue avanzado explícito (`roleplaymcp web` o Docker Compose). Los paquetes sin firma de Windows/macOS pueden mostrar una advertencia del sistema hasta que se configure la firma de código.
 
 - [Instalación, actualizaciones, desinstalación, copias de seguridad y notas de seguridad](../../docs/install.md) (en inglés)
 - [Hosting web explícito para despliegues avanzados](../../docs/web-hosting.md) (en inglés)
@@ -48,7 +48,7 @@ Los agentes de IA son brillantes improvisadores y pésimos archivistas. Cuando s
 
 - **Una memoria que tu agente puede usar.** 41 herramientas MCP cubren campañas, personajes, relaciones, facciones, eventos, estadísticas, habilidades, objetos, inventario y estado del mundo. Los nombres y alias se resuelven de forma natural; las referencias ambiguas vuelven con IDs candidatos.
 - **Un guardado atómico por turno.** Cuando la ficción cambia, el agente llama una sola vez a `turn_commit`. Estadísticas, inventario, habilidades, relaciones, reputación de facciones, secciones del mundo y tiempo se aplican juntos en una única transacción de PostgreSQL — y los reintentos se deduplican.
-- **Una campaña que podés ver.** El códice web en React convierte tu canon en fichas de personaje, tarjetas con retratos o placeholders, emblemas de facción, cartas de objetos y habilidades, una cronología curada, páginas del mundo y una vista de campaña con búsqueda y paginación.
+- **Una campaña que podés ver.** El códice de escritorio convierte tu canon en fichas de personaje, tarjetas con retratos o placeholders, emblemas de facción, cartas de objetos y habilidades, una cronología curada, páginas del mundo y una vista de campaña con búsqueda y paginación.
 - **Reglas que se adaptan a tu mesa.** Estadísticas, habilidades, objetos, relaciones y facciones libres por campaña funcionan para D&D, La Llamada de Cthulhu o un sistema que inventaste anoche.
 - **Arte cuando lo querés, con seguridad.** Los agentes pueden ilustrar PNJ, facciones, objetos y habilidades mediante `image_attach`. Cada campaña tiene su propia lista editable de dominios permitidos; las descargas remotas están denegadas por defecto salvo que una campaña habilite permitir cualquier host público con confirmación y advertencia persistente. Las direcciones privadas siguen bloqueadas y los retratos de personajes jugadores solo se suben desde la interfaz.
 
@@ -60,18 +60,18 @@ Para ejecutar desde el código fuente o contribuir, necesitás **Node.js 24+**, 
 pnpm install
 pnpm bootstrap     # inicia PostgreSQL local en 127.0.0.1:55432 y aplica migraciones
 pnpm seed:demo     # opcional: carga la campaña de demostración
-pnpm dev           # API web en :4317 + códice web en :5173
+pnpm dev           # UI de desarrollo en el navegador: API en :4317 + Vite en :5173
 ```
 
-Abrí <http://127.0.0.1:5173> y explorá el códice de demostración. La configuración por defecto funciona sin `.env`; copiá `.env.example` cuando quieras cambiar puertos, rutas o la campaña por defecto.
+Abrí <http://127.0.0.1:5173> para desarrollar la interfaz compartida en React en un navegador. Los usuarios finales deben usar la app de escritorio empaquetada de arriba; `pnpm dev` y `roleplaymcp web` son flujos de desarrollo o de hosting web explícito. La configuración por defecto funciona sin `.env`; copiá `.env.example` cuando quieras cambiar puertos, rutas o la campaña por defecto.
 
-**¿Preferís contenedores?**
+**¿Preferís contenedores para hosting web?**
 
 ```bash
 docker compose --profile app up -d --build
 ```
 
-Abrí <http://127.0.0.1:4317>. Compose publica el puerto solo en loopback y aplica las migraciones al iniciar.
+Abrí <http://127.0.0.1:4317>. Compose es un despliegue explícito de hosting web: publica el puerto solo en loopback y aplica las migraciones al iniciar.
 
 ## Jugá con tu agente de IA
 
@@ -95,7 +95,7 @@ Abrí OpenCode, elegí el agente **Roleplay** y empezá a jugar:
 - `/roleplay:start_session` — cargá el contexto, obtené un resumen y retomá donde lo dejaste.
 - `/roleplay:end_session` — guardá el estado pendiente, registrá la sesión y actualizá los hilos abiertos.
 
-Para jugar solo con el agente alcanza con PostgreSQL; no hace falta el daemon web. Desde un checkout, el códice web sigue necesitando `pnpm dev` o la app web explícita; el instalador empaquetado abre la app de escritorio Tauri con `roleplaymcp start`. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
+Para jugar solo con el agente alcanza con PostgreSQL; no hace falta la ventana de escritorio ni el servidor web. El instalador empaquetado abre la app de escritorio Tauri con `roleplaymcp start`. Desde un checkout, `pnpm dev` ejecuta la interfaz compartida en React en el navegador para desarrollo, y `roleplaymcp web` es el modo explícito de hosting web. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
 
 Ver [docs/opencode-agent.md](../../docs/opencode-agent.md) para el modelo de permisos, la advertencia del modo global y la configuración HTTP remota.
 
@@ -115,7 +115,7 @@ O compilá y usá el binario stdio con `pnpm start:mcp`. Si configurás `ROLEPLA
 | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | ![Ficha de personaje de Frieza en el códice de RoleplayMCP con retrato, historia, estadísticas y habilidades](../../docs/assets/character-sheet.png) | ![Detalle de la facción Frieza Force en el códice de RoleplayMCP con ideología, objetivos, recursos y miembros](../../docs/assets/faction.png) |
 
-El códice es una aplicación web real: recorré el resumen de una campaña, filtrá y paginá cada catálogo, abrí fichas completas de personajes y facciones, revisá inventarios y relaciones, consultá la cronología y ajustá la paleta de la campaña. Las capturas muestran una campaña real, _Phantom of Universe 7_.
+El códice corre en la app de escritorio nativa con una interfaz React integrada (la misma interfaz está disponible para hosting web explícito): recorré el resumen de una campaña, filtrá y paginá cada catálogo, abrí fichas completas de personajes y facciones, revisá inventarios y relaciones, consultá la cronología y ajustá la paleta de la campaña. Las capturas muestran una campaña real, _Phantom of Universe 7_.
 
 ![Cronología de la campaña en el códice de RoleplayMCP con hitos, escenas, ubicaciones y etiquetas fechadas](../../docs/assets/timeline.png)
 
@@ -125,7 +125,7 @@ El códice es una aplicación web real: recorré el resumen de una campaña, fil
 - **Personajes que crecen con la historia.** Los PJ y PNJ tienen estado, alias, etiquetas, importancia, resumen, trasfondo, apariencia y estadísticas libres con topes por personaje. Las habilidades ganan maestría y rangos derivados; los inventarios registran cantidades, si están equipados y notas; las relaciones son dirigidas con afinidad, confianza y notas; cada ficha puede mostrar historia compartida.
 - **Facciones con peso.** Registrá ideología, objetivos, agenda actual, recursos, influencia, posición, miembros con rangos y estado activo/antiguo, relaciones con otras facciones y reputación hacia personajes individuales.
 - **Una cronología sin ruido.** `turn_commit` escribe eventos de turno ocultos para auditoría y reintentos; `event_record` escribe las escenas, hitos y sesiones que querés ver. Filtrá por personaje, facción, tipo o texto, con paginación por cursor y vistas previas de prosa.
-- **Arte asistido por el agente con valores seguros.** `image_attach` acepta una URL HTTPS directa, una página de origen con imagen Open Graph o un archivo dentro de `ROLEPLAY_IMPORT_DIR`. Las descargas remotas del agente requieren el host en `ROLEPLAY_IMAGE_ALLOWED_HOSTS`, salvo que el usuario active en Configuración la excepción por campaña, que pide confirmación y muestra una advertencia. Las direcciones privadas, loopback y link-local siempre se bloquean; las imágenes tienen topes, se validan y se recodifican a WebP guardando origen y crédito. Los retratos de PJ solo se pueden subir o quitar desde la interfaz web.
+- **Arte asistido por el agente con valores seguros.** `image_attach` acepta una URL HTTPS directa, una página de origen con imagen Open Graph o un archivo dentro de `ROLEPLAY_IMPORT_DIR`. Las descargas remotas del agente requieren el host en `ROLEPLAY_IMAGE_ALLOWED_HOSTS`, salvo que el usuario active en Configuración la excepción por campaña, que pide confirmación y muestra una advertencia. Las direcciones privadas, loopback y link-local siempre se bloquean; las imágenes tienen topes, se validan y se recodifican a WebP guardando origen y crédito. Los retratos de PJ solo se pueden subir o quitar desde la interfaz de la app de escritorio.
 - **Temas y dos idiomas.** Cambiá entre los preajustes Slate, Arcane, Ember, Verdant, Astral, Frost, Sanguine y Parchment, o armá una paleta personalizada con contraste validado de 4.5:1, fuentes incluidas y textura opcional. La interfaz y el editor de temas están disponibles en inglés y español, y el agente puede aplicar una paleta con `campaign_set_theme`.
 - **Traé una campaña existente desde un chatbot.** El prompt `import_from_transcript` permite que un agente lea una transcripción exportada de ChatGPT, Claude o Gemini bajo `data/imports/`, genere un informe de extracción e importe el canon en un orden confirmable.
 - **Recordatorio opcional de persistencia.** Para usuarios de OpenCode que quieren más seguridad de que un turno con cambios quede guardado, el plugin enforcer observa las sesiones de rol y encola un recordatorio cuando un turno de rol cambia el estado sin `turn_commit`.
@@ -190,7 +190,7 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 
 ## Estado del proyecto
 
-RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, el códice en React, los temas, la interfaz en inglés/español, la integración con OpenCode, la app de escritorio Tauri y los instaladores autocontenidos para Linux, macOS y Windows están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
+RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, la app de escritorio Tauri (interfaz predeterminada) con el códice React integrado, los temas, la interfaz en inglés/español, la integración con OpenCode y los instaladores autocontenidos para Linux, macOS y Windows están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
 
 **Próximas versiones (TODO):** configuración automática para más agentes MCP (Claude Code, Codex CLI, Cursor, Windsurf), actualizaciones automáticas/integraciones nativas de escritorio y firma/notarización de paquetes de Windows y macOS.
 

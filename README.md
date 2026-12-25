@@ -34,7 +34,7 @@ curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/downl
 irm https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.ps1 | iex
 ```
 
-The installer verifies SHA-256 checksums, installs per user, starts a loopback PostgreSQL with a random password, applies migrations, creates a native desktop shortcut and configures OpenCode automatically with bundled absolute paths. RoleplayMCP opens as a Tauri desktop app with its own embedded codex window; browser hosting remains available explicitly for advanced deployments (`roleplaymcp web` or Docker Compose). Unsigned Windows/macOS packages may show an OS warning until signing is configured.
+The installer verifies SHA-256 checksums, installs per user, starts a loopback PostgreSQL with a random password, applies migrations, adds a RoleplayMCP icon to your Desktop and app menu/Start Menu, and configures OpenCode automatically with bundled absolute paths. RoleplayMCP opens in its own native Tauri desktop window with the embedded codex; browser hosting remains available only as an explicit advanced deployment (`roleplaymcp web` or Docker Compose). Unsigned Windows/macOS packages may show an OS warning until signing is configured.
 
 - [Installation, updates, uninstall, backups and security notes](docs/install.md)
 - [Explicit web hosting for advanced deployments](docs/web-hosting.md)
@@ -46,7 +46,7 @@ AI agents are brilliant improvisers and terrible record keepers. Once the contex
 
 - **A memory your agent can use.** 41 MCP tools cover campaigns, characters, relationships, factions, events, stats, skills, items, inventory and world state. Names and aliases resolve naturally; ambiguous references come back with candidate IDs.
 - **One atomic save per turn.** When the fiction changes, the agent calls `turn_commit` once. Stats, inventory, skills, relationships, faction standing, world sections and time apply together in a single PostgreSQL transaction — and retries are deduplicated.
-- **A campaign you can see.** The React web codex turns your canon into character sheets, hero placeholder and portrait cards, faction emblems, item and skill cards, a curated timeline, world pages and a searchable, paginated campaign view.
+- **A campaign you can see.** The desktop codex turns your canon into character sheets, hero placeholder and portrait cards, faction emblems, item and skill cards, a curated timeline, world pages and a searchable, paginated campaign view.
 - **Rules that fit your table.** Freeform per-campaign stats, skills, items, relationships and factions work for D&D, Call of Cthulhu or a system you invented last night.
 - **Art when you want it, safely.** Agents can illustrate NPCs, factions, items and skills through `image_attach`. Each campaign has its own editable allowed-domain list; remote fetches are deny-by-default unless a campaign opts into allowing any public host with a confirmation and persistent warning. Private addresses stay blocked, and player-character portraits remain user-uploaded only.
 
@@ -58,18 +58,18 @@ To run from source or contribute, you will need **Node.js 24+**, **pnpm 11** and
 pnpm install
 pnpm bootstrap     # start local PostgreSQL on 127.0.0.1:55432 and apply migrations
 pnpm seed:demo     # optional: load the demo campaign
-pnpm dev           # web API on :4317 + web codex on :5173
+pnpm dev           # development UI in the browser: API on :4317 + Vite on :5173
 ```
 
-Open <http://127.0.0.1:5173> and explore the demo codex. Defaults work without a `.env`; copy `.env.example` when you want to change ports, paths or the default campaign.
+Open <http://127.0.0.1:5173> to develop the shared React UI in a browser. End users should use the packaged desktop app above; `pnpm dev` and `roleplaymcp web` are development or explicit web-hosting workflows. Defaults work without a `.env`; copy `.env.example` when you want to change ports, paths or the default campaign.
 
-**Prefer containers?**
+**Prefer containers for browser hosting?**
 
 ```bash
 docker compose --profile app up -d --build
 ```
 
-Open <http://127.0.0.1:4317>. Compose publishes the port on loopback only and applies migrations on startup.
+Open <http://127.0.0.1:4317>. Compose is an explicit web-hosting deployment: it publishes the port on loopback only and applies migrations on startup.
 
 ## Play with your AI agent
 
@@ -93,7 +93,7 @@ Open OpenCode, choose the **Roleplay** agent and start playing:
 - `/roleplay:start_session` — load context, get a recap and pick up where you left off.
 - `/roleplay:end_session` — commit outstanding state, record the session and update open threads.
 
-Roleplay-only play needs PostgreSQL, not the web daemon. From a checkout, the codex UI runs with `pnpm dev` or the explicit web app; the packaged installer opens the Tauri desktop app via `roleplaymcp start`. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
+Roleplay-only play needs PostgreSQL, not the desktop window or web server. The packaged installer opens the Tauri desktop app via `roleplaymcp start`. From a checkout, `pnpm dev` runs the shared React UI in a browser for development, while `roleplaymcp web` is the explicit browser-hosting mode. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
 
 See [docs/opencode-agent.md](docs/opencode-agent.md) for the permission model, global-mode caveat and remote HTTP setup.
 
@@ -113,7 +113,7 @@ Or build and use the stdio binary with `pnpm start:mcp`. When `ROLEPLAY_API_TOKE
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | ![Frieza character sheet in the RoleplayMCP codex showing portrait, story, stats and skills](docs/assets/character-sheet.png) | ![Frieza Force faction detail in the RoleplayMCP codex showing ideology, goals, resources and members](docs/assets/faction.png) |
 
-The codex is a real web app: browse a campaign overview, filter and paginate every catalogue, open full character and faction sheets, inspect inventories and relationships, review the timeline and tune the campaign palette. The screenshots show a real campaign, _Phantom of Universe 7_.
+The codex is a native desktop app with an embedded React UI (the same UI is available for explicit web hosting): browse a campaign overview, filter and paginate every catalogue, open full character and faction sheets, inspect inventories and relationships, review the timeline and tune the campaign palette. The screenshots show a real campaign, _Phantom of Universe 7_.
 
 ![Campaign timeline in the RoleplayMCP codex showing dated milestones, scenes, locations and tags](docs/assets/timeline.png)
 
@@ -123,7 +123,7 @@ The codex is a real web app: browse a campaign overview, filter and paginate eve
 - **Characters that grow with the story.** PCs and NPCs carry status, aliases, tags, importance, summaries, backstories, appearance and freeform stats with per-character caps. Skills gain mastery and derived ranks; inventories track quantities, equipped state and notes; relationships are directed with affinity, trust and notes; every sheet can show shared history.
 - **Factions with teeth.** Record ideology, goals, current agenda, resources, influence, standing, members with ranks and active/former state, relationships with other factions and reputation toward individual characters.
 - **A timeline without clutter.** `turn_commit` writes hidden turn events for audit and retries; `event_record` writes the scenes, milestones and session logs you want to see. Filter by character, faction, kind or text, with cursor pagination and prose previews.
-- **Agent-assisted art with safe defaults.** `image_attach` accepts a direct HTTPS URL, a source page with an Open Graph image, or a file under `ROLEPLAY_IMPORT_DIR`. Remote agent fetches require the host in `ROLEPLAY_IMAGE_ALLOWED_HOSTS` unless the user enables the per-campaign opt-out in Settings, which asks for confirmation and shows a warning. Private, loopback and link-local addresses are always blocked; images are capped, validated and re-encoded as WebP with source and credit stored. PC portraits can only be uploaded or removed through the web UI.
+- **Agent-assisted art with safe defaults.** `image_attach` accepts a direct HTTPS URL, a source page with an Open Graph image, or a file under `ROLEPLAY_IMPORT_DIR`. Remote agent fetches require the host in `ROLEPLAY_IMAGE_ALLOWED_HOSTS` unless the user enables the per-campaign opt-out in Settings, which asks for confirmation and shows a warning. Private, loopback and link-local addresses are always blocked; images are capped, validated and re-encoded as WebP with source and credit stored. PC portraits can only be uploaded or removed through the desktop app UI.
 - **Themes and two languages.** Switch between Slate, Arcane, Ember, Verdant, Astral, Frost, Sanguine and Parchment presets, or shape a custom palette with validated 4.5:1 contrast, bundled fonts and optional texture. The interface and theme editor are available in English and Spanish, and the agent can apply a campaign palette with `campaign_set_theme`.
 - **Bring an existing campaign from a chatbot.** The `import_from_transcript` prompt lets an agent read an exported ChatGPT, Claude or Gemini transcript under `data/imports/`, produce an extraction report, and import the canon in a confirmable order.
 - **Optional persistence nudge.** For OpenCode users who want extra assurance that a dirty turn gets committed, the enforcer plugin watches roleplay sessions and queues a reminder when a roleplay turn changes state without `turn_commit`.
@@ -188,7 +188,7 @@ RoleplayMCP is built to run on your machine, not as a hosted service.
 
 ## Project status
 
-RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the React codex, themes, English/Spanish UI, OpenCode integration, the Tauri desktop app and self-contained installers for Linux, macOS and Windows are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
+RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the Tauri desktop app (the default UI) with its embedded React codex, themes, English/Spanish UI, OpenCode integration and self-contained installers for Linux, macOS and Windows are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
 
 **Next releases (TODO):** automatic setup for more MCP agents (Claude Code, Codex CLI, Cursor, Windsurf), desktop auto-updates/native integrations and code signing/notarization for Windows and macOS packages.
 
