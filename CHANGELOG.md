@@ -23,6 +23,12 @@ and this project adheres to
   (fmt/clippy/test), media/API-base resolution and desktop boot retry in the UI,
   lazy Scalar docs loading, and ADR 0037.
 
+### Fixed
+
+- Desktop mode serves `/media/*` with `Cross-Origin-Resource-Policy: cross-origin`
+  so the embedded Tauri UI can render campaign images from the loopback sidecar;
+  web hosting keeps `same-origin`.
+
 ### Changed
 
 - Refreshed README screenshots with the real _Phantom of Universe 7_ campaign and added a timeline preview.

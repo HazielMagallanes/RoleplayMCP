@@ -52,5 +52,6 @@ configuration.
 
 The desktop application does not expose Tauri IPC or filesystem/shell commands
 to web content, and desktop mode only adds exact Tauri webview origins to the
-API's CORS/origin policy. Those desktop origins are not accepted in ordinary web
-mode.
+API's CORS/origin policy plus `Cross-Origin-Resource-Policy: cross-origin` on
+`/media/*` so the embedded UI can render loopback-served images. Those desktop
+origins and relaxed media policy are not applied in ordinary web mode.

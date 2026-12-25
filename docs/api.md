@@ -86,9 +86,11 @@ The Tauri desktop app starts the API with `ROLEPLAY_DESKTOP=1` on
 `127.0.0.1` with an ephemeral port and `serveUi` disabled. In this mode the API
 serves no static UI, adds CORS/preflight responses only for exact Tauri origins
 (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) and
-accepts those origins for mutation checks. Ordinary web hosting keeps its
-same-origin/strict-origin behavior and serves the UI and docs; see
-[web-hosting.md](web-hosting.md).
+accepts those origins for mutation checks. `/media/*` responses relax
+`Cross-Origin-Resource-Policy` to `cross-origin` only in desktop mode so the
+embedded Tauri UI can render images served from the loopback sidecar. Ordinary
+web hosting keeps `same-origin`, serves the UI and docs, and retains its other
+strict-origin behavior; see [web-hosting.md](web-hosting.md).
 
 ## MCP
 

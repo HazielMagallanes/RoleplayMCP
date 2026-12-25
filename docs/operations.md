@@ -27,6 +27,9 @@ Desktop sidecar details:
 - Desktop API mode disables static UI serving and accepts only exact Tauri
   origins (`tauri://localhost`, `http://tauri.localhost`,
   `https://tauri.localhost`) for CORS/preflight and mutation-origin checks.
+  `/media/*` responses use `Cross-Origin-Resource-Policy: cross-origin` only in
+  desktop mode so embedded images load from the loopback sidecar; web hosting
+  keeps `same-origin`.
 - The desktop sidecar strips `ROLEPLAY_API_TOKEN` and
   `ROLEPLAY_OPEN_BROWSER`; token-based auth remains for explicit web hosting.
 - Closing the app terminates the Node sidecar gracefully while leaving the

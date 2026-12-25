@@ -193,12 +193,15 @@ until the loopback API is ready. The API base URL is injected into the webview
 before application code and media URLs are resolved against it.
 
 Desktop API mode disables static UI hosting and allows exact Tauri webview
-origins for CORS/preflight and mutation-origin checks; the web package still
-serves the shared UI/API/docs for explicit `roleplaymcp web` hosting. Tauri
-navigation is restricted to app URLs, external HTTP(S) links open in the system
-browser, no Tauri IPC/filesystem/shell permissions are exposed, and closing the
-window gracefully stops the sidecar while PostgreSQL remains available to
-OpenCode. See ADR 0037 for details.
+origins for CORS/preflight and mutation-origin checks; `/media/*` responses use
+`Cross-Origin-Resource-Policy: cross-origin` so the embedded UI can render
+images from the loopback API, while web hosting keeps `same-origin` for media.
+The web package still serves the shared UI/API/docs for explicit
+`roleplaymcp web` hosting. Tauri navigation is restricted to app URLs,
+external HTTP(S) links open in the system browser, no Tauri
+IPC/filesystem/shell permissions are exposed, and closing the window gracefully
+stops the sidecar while PostgreSQL remains available to OpenCode. See ADR 0037
+for details.
 
 ## OpenAPI
 

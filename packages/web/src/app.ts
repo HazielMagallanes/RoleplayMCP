@@ -72,6 +72,15 @@ export function createWebApp(options: WebAppOptions) {
   });
 
   app.use("*", compress());
+  if (desktop) {
+    // Register before secureHeaders so this post-next override runs last. The
+    // embedded Tauri UI runs on tauri://localhost (or tauri.localhost) and loads
+    // media from the loopback sidecar, so only desktop mode relaxes CORP.
+    app.use("/media/*", async (c, next) => {
+      await next();
+      c.header("cross-origin-resource-policy", "cross-origin");
+    });
+  }
   app.use(
     "*",
     secureHeaders({

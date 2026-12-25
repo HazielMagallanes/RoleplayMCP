@@ -16,19 +16,32 @@ import { startTestDatabase, type TestDatabase } from "../../core/test/test-db.js
 
 let testDb: TestDatabase;
 let mediaDir: string;
-let app: Awaited<ReturnType<typeof createWebApp>>["app"];
+let mediaStore: LocalMediaStore;
+let app: ReturnType<typeof createWebApp>["app"];
 
 beforeAll(async () => {
   testDb = await startTestDatabase();
   mediaDir = await mkdtemp(join(tmpdir(), "roleplay-web-test-"));
+  mediaStore = new LocalMediaStore(mediaDir);
   const created = createWebApp({
     db: testDb.handle.db,
     config: testConfig(),
-    mediaStore: new LocalMediaStore(mediaDir),
+    mediaStore,
     logger: createLogger("silent", 1),
   });
   app = created.app;
 });
+
+function makeApp(desktop = false): ReturnType<typeof createWebApp>["app"] {
+  return createWebApp({
+    db: testDb.handle.db,
+    config: testConfig(),
+    mediaStore,
+    logger: createLogger("silent", 1),
+    desktop,
+    serveUi: !desktop,
+  }).app;
+}
 
 afterAll(async () => {
   await testDb.stop();
@@ -94,6 +107,48 @@ describe("web media", () => {
     const upload = await app.request("/api/images", { method: "POST", body: form });
     expect(upload.status).toBe(201);
   }, 60_000);
+
+  it("allows the Tauri desktop origin to embed media while keeping web mode same-origin", async () => {
+    const { campaign, pc } = await fixture();
+    const image = await sharp({
+      create: {
+        width: 32,
+        height: 32,
+        channels: 4,
+        background: { r: 20, g: 40, b: 60, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    form.set("campaign", campaign.slug);
+    form.set("entityType", "character");
+    form.set("entity", pc.name);
+    form.set("file", new File([new Uint8Array(image)], "portrait.png", { type: "image/png" }));
+    const upload = await app.request("/api/images", { method: "POST", body: form });
+    expect(upload.status).toBe(201);
+    const cardUrl = ((await upload.json()) as { image: { variants: Record<string, string> } }).image
+      .variants.card!;
+
+    const webMedia = await app.request(cardUrl);
+    expect(webMedia.status).toBe(200);
+    expect(webMedia.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+
+    const desktopApp = makeApp(true);
+    const desktopMedia = await desktopApp.request(cardUrl, {
+      headers: { origin: "tauri://localhost" },
+    });
+    expect(desktopMedia.status).toBe(200);
+    expect(desktopMedia.headers.get("content-type")).toBe("image/webp");
+    expect(desktopMedia.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+    expect(desktopMedia.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+
+    const session = await desktopApp.request("/api/session", {
+      headers: { origin: "tauri://localhost" },
+    });
+    expect(session.status).toBe(200);
+    expect(session.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+  });
 
   it("uploads and removes a player character portrait through the UI endpoint", async () => {
     const { campaign, pc } = await fixture();

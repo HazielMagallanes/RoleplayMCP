@@ -33,7 +33,10 @@ normal startup.
   is restricted to app URLs, external HTTP(S) links open in the system browser,
   and no other schemes are allowed. The desktop sidecar strips
   `ROLEPLAY_API_TOKEN`/`ROLEPLAY_OPEN_BROWSER`; token auth remains for web
-  hosting. Tauri app/module CSP restricts connect/img sources to self + loopback.
+  hosting. Tauri app/module CSP restricts connect/img sources to self + loopback,
+  and desktop API mode serves `/media/*` with
+  `Cross-Origin-Resource-Policy: cross-origin` so the embedded `tauri://localhost`
+  UI can load images from the loopback sidecar without weakening web mode.
 - Performance: Tauri window opens from embedded assets before the sidecar is
   ready; UI session discovery retries while the sidecar boots; Scalar docs
   loading is deferred until `/api/docs` is requested; release Cargo profile uses
