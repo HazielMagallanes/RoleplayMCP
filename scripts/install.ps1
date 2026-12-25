@@ -140,8 +140,12 @@ try {
   Expand-Archive -LiteralPath $archivePath -DestinationPath $unpacked -Force
   $cliPath = Join-Path $unpacked "scripts\opencode\cli.js"
   $newNode = Join-Path $unpacked "node\bin\node.exe"
+  $newDesktop = Join-Path $unpacked "desktop\RoleplayMCP.exe"
   if (-not (Test-Path -LiteralPath $cliPath) -or -not (Test-Path -LiteralPath $newNode)) {
     throw "RoleplayMCP installer: release archive is incomplete."
+  }
+  if (-not (Test-Path -LiteralPath $newDesktop)) {
+    throw "RoleplayMCP installer: release archive is missing the desktop app."
   }
   New-Item -ItemType Directory -Path $root -Force | Out-Null
   New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
@@ -182,10 +186,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0roleplaymcp.ps1" %
     $shortcutPath = Join-Path $startMenu "RoleplayMCP.lnk"
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($shortcutPath)
-    $shortcut.TargetPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-    $shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$psWrapper`" start"
-    $shortcut.WorkingDirectory = $root
-    $shortcut.IconLocation = $nodePath
+    $desktopExe = Join-Path $appDir "desktop\RoleplayMCP.exe"
+    $shortcut.TargetPath = $desktopExe
+    $shortcut.WorkingDirectory = $appDir
+    $shortcut.IconLocation = $desktopExe
     $shortcut.Description = "RoleplayMCP campaign codex and AI roleplay memory"
     $shortcut.Save()
     Write-Host "  Start Menu: RoleplayMCP"
@@ -198,7 +202,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0roleplaymcp.ps1" %
   Write-Host "  App:      $appDir"
   Write-Host "  Data:     $dataDir"
   Write-Host "  Launcher: $cmdWrapper"
-  Write-Host "Run '$cmdWrapper start' to open the codex, or '$cmdWrapper stop' to stop its database."
+  Write-Host "Run '$cmdWrapper start' to open the desktop app, '$cmdWrapper web' for browser hosting, or '$cmdWrapper stop' to stop the database."
 } finally {
   if (Test-Path -LiteralPath $tempDir) {
     Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue

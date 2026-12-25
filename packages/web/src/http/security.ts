@@ -73,9 +73,20 @@ export function isAllowedHost(host: string | undefined, config: AppConfig): bool
  * scheme and port. Otherwise the origin port must match the request Host port
  * (or the protocol default), so a page on another local port cannot mutate.
  */
-export function isAllowedOrigin(c: Context, config: AppConfig): boolean {
+const TAURI_ORIGINS = new Set([
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+]);
+
+export function isTauriOrigin(origin: string): boolean {
+  return TAURI_ORIGINS.has(origin.trim().toLowerCase().replace(/\/+$/, ""));
+}
+
+export function isAllowedOrigin(c: Context, config: AppConfig, desktop = false): boolean {
   const origin = c.req.header("origin");
   if (!origin) return true;
+  if (desktop && isTauriOrigin(origin)) return true;
   try {
     const url = new URL(origin);
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;

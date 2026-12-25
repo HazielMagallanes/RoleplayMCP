@@ -18,10 +18,13 @@ import {
   uploadImage,
 } from "../src/lib/api";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import { desktopLogPath } from "../src/lib/backend";
 import { campaignDetail } from "./fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  delete (globalThis as { __ROLEPLAY_DESKTOP__?: unknown }).__ROLEPLAY_DESKTOP__;
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -240,5 +243,61 @@ describe("ErrorBoundary", () => {
     screen.getByRole("button", { name: "Retry" }).click();
     consoleErrorSpy.mockRestore();
     consoleError.mockRestore();
+  });
+});
+
+describe("desktop runtime API client", () => {
+  it("uses the injected loopback API origin and omits credentials", async () => {
+    expect(desktopLogPath()).toBeUndefined();
+    (
+      globalThis as { __ROLEPLAY_DESKTOP__?: { apiBaseUrl: string; logPath?: string } }
+    ).__ROLEPLAY_DESKTOP__ = {
+      apiBaseUrl: "http://127.0.0.1:51234/",
+      logPath: "/tmp/roleplay-data/desktop.log",
+    };
+    expect(desktopLogPath()).toBe("/tmp/roleplay-data/desktop.log");
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ tokenRequired: false, authenticated: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getSession()).resolves.toEqual({ tokenRequired: false, authenticated: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:51234/api/session",
+      expect.objectContaining({ credentials: "omit" }),
+    );
+  });
+
+  it("retries session discovery while the desktop sidecar is booting", async () => {
+    (globalThis as { __ROLEPLAY_DESKTOP__?: { apiBaseUrl: string } }).__ROLEPLAY_DESKTOP__ = {
+      apiBaseUrl: "http://127.0.0.1:51234",
+    };
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(jsonResponse({ tokenRequired: false, authenticated: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getSession()).resolves.toEqual({ tokenRequired: false, authenticated: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry API errors and fails after the desktop boot timeout", async () => {
+    (globalThis as { __ROLEPLAY_DESKTOP__?: { apiBaseUrl: string } }).__ROLEPLAY_DESKTOP__ = {
+      apiBaseUrl: "http://127.0.0.1:51234",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ error: { code: "UNAUTHORIZED", message: "Invalid token." } }, 401),
+      ),
+    );
+    await expect(getSession()).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    const now = vi.spyOn(Date, "now").mockReturnValueOnce(0).mockReturnValueOnce(60_000);
+    await expect(getSession()).rejects.toThrow("Failed to fetch");
+    expect(now).toHaveBeenCalledTimes(2);
   });
 });

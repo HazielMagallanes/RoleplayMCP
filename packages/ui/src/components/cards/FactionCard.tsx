@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Flag, Users } from "lucide-react";
 import { cn, imageSrcSet, statusDot } from "@/lib/format";
+import { mediaUrl } from "@/lib/backend";
 
 export function FactionCard({ faction, campaign }: { faction: FactionSummary; campaign: string }) {
   const { t } = useTranslation();
@@ -25,7 +26,7 @@ export function FactionCard({ faction, campaign }: { faction: FactionSummary; ca
           />
           {imageUrl ? (
             <img
-              src={imageUrl}
+              src={mediaUrl(imageUrl)}
               srcSet={imageSrcSet(faction.imageUrl)}
               sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
               alt={t("factions.emblemAlt", { name: faction.name })}

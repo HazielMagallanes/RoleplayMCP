@@ -9,6 +9,7 @@ import {
   etagMatches,
   isAllowedHost,
   isAllowedOrigin,
+  isTauriOrigin,
   safeEqual,
 } from "../src/http/security.js";
 import type { AppConfig } from "@roleplay/core";
@@ -74,6 +75,15 @@ describe("web security helpers", () => {
     expect(
       isAllowedOrigin(context({ origin: "https://127.0.0.1", host: "127.0.0.1:4317" }), config()),
     ).toBe(false);
+    expect(isTauriOrigin("TAURI://LOCALHOST/")).toBe(true);
+    expect(isTauriOrigin("http://tauri.localhost")).toBe(true);
+    expect(isTauriOrigin("https://tauri.localhost")).toBe(true);
+    expect(isTauriOrigin("https://evil.example")).toBe(false);
+    expect(isAllowedOrigin(context({ origin: "tauri://localhost" }), config())).toBe(false);
+    expect(isAllowedOrigin(context({ origin: "tauri://localhost" }), config(), true)).toBe(true);
+    expect(isAllowedOrigin(context({ origin: "http://tauri.localhost" }), config(), true)).toBe(
+      true,
+    );
   });
 
   it("resolves proxied, real and local client addresses", () => {

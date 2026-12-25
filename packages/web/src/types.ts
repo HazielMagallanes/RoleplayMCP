@@ -11,6 +11,10 @@ export interface WebAppOptions {
   authFailureLimiter?: TokenFailureLimiter;
   /** Override for tests; defaults to packages/ui/dist. */
   uiDir?: string;
+  /** Allow the Tauri desktop origins and CORS preflights. */
+  desktop?: boolean;
+  /** Serve the built web UI; desktop API sidecars disable this. */
+  serveUi?: boolean;
 }
 
 export type RegisteredWebAppOptions = Omit<WebAppOptions, "authFailureLimiter"> & {

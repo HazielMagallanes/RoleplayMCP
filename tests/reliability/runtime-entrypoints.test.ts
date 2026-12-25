@@ -102,6 +102,34 @@ describe("runtime process entrypoints", () => {
     }
   });
 
+  it("starts the desktop API sidecar without static UI and allows Tauri origins", async () => {
+    const port = await freePort();
+    const child = spawn(tsxBin, ["packages/web/src/index.ts"], {
+      cwd: repoRoot,
+      env: baseEnv({
+        ROLEPLAY_DESKTOP: "1",
+        ROLEPLAY_WEB_HOST: "127.0.0.1",
+        ROLEPLAY_WEB_PORT: String(port),
+      }),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    try {
+      await waitForHealth(`http://127.0.0.1:${port}/api/health`);
+      const health = await fetch(`http://127.0.0.1:${port}/api/health`, {
+        headers: { origin: "tauri://localhost" },
+      });
+      expect(health.status).toBe(200);
+      expect(health.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+      const root = await fetch(`http://127.0.0.1:${port}/`);
+      expect(root.status).toBe(404);
+      const exited = waitForExit(child);
+      child.kill("SIGTERM");
+      expect(await exited).toBe(0);
+    } finally {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
+  });
+
   it("keeps uploaded media available after a hard process kill and restart", async () => {
     await suite.reset();
     const campaign = await createCampaign(suite.handle.db, { name: "Crash Crown" });

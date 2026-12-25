@@ -24,7 +24,7 @@ vi.mock("./installer.js", async (importOriginal) => {
 
 inspectMock.mockReturnValue({ running: false, reason: "stopped" });
 
-const { formatCliError, runCli } = await import("./cli.js");
+const { desktopBinaryPath, formatCliError, runCli } = await import("./cli.js");
 
 const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const tempDirs: string[] = [];
@@ -90,7 +90,53 @@ describe("roleplaymcp CLI", () => {
     expect(stderr).toHaveBeenCalledWith(expect.stringContaining("Unknown command: nope"));
   });
 
-  it("starts the web launcher with a fixed port and reports exit codes", async () => {
+  it("launches the desktop app and reports launch errors", async () => {
+    const launch = (finish: (child: EventEmitter) => void) => {
+      const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
+      spawnMock.mockImplementationOnce(() => {
+        queueMicrotask(() => finish(child));
+        return child;
+      });
+      return child;
+    };
+    const child = launch((process) => process.emit("spawn"));
+    const captured = capture();
+    expect(
+      await runCli(["start", "--data-dir=/tmp/desktop-data"], { CUSTOM: "1" }, captured.io),
+    ).toBe(0);
+    expect(spawnMock).toHaveBeenCalledWith(
+      join(repoRoot, "desktop", "RoleplayMCP"),
+      [],
+      expect.objectContaining({
+        cwd: repoRoot,
+        stdio: "ignore",
+        detached: true,
+        env: expect.objectContaining({
+          CUSTOM: "1",
+          ROLEPLAY_PACKAGED: "1",
+          ROLEPLAY_DATA_DIR: resolve("/tmp/desktop-data"),
+          ROLEPLAY_MIGRATIONS_DIR: join(repoRoot, "packages", "core", "drizzle"),
+        }),
+      }),
+    );
+    expect(child.unref).toHaveBeenCalled();
+    expect(captured.out).toContain("Starting the RoleplayMCP desktop app");
+
+    launch((process) => process.emit("error", new Error("missing desktop binary")));
+    const failed = capture();
+    expect(await runCli(["start"], {}, failed.io)).toBe(1);
+    expect(failed.err).toContain("missing desktop binary");
+  });
+
+  it("resolves the bundled desktop executable per platform", () => {
+    expect(desktopBinaryPath("/app", "darwin")).toBe(
+      "/app/desktop/RoleplayMCP.app/Contents/MacOS/RoleplayMCP",
+    );
+    expect(desktopBinaryPath("/app", "win32")).toBe("/app/desktop/RoleplayMCP.exe");
+    expect(desktopBinaryPath("/app", "linux")).toBe("/app/desktop/RoleplayMCP");
+  });
+
+  it("starts web mode explicitly with a fixed port, browser flag and exit codes", async () => {
     const makeChild = (finish: (child: EventEmitter) => void) => {
       const child = new EventEmitter();
       spawnMock.mockImplementationOnce(() => {
@@ -99,11 +145,11 @@ describe("roleplaymcp CLI", () => {
       });
       return child;
     };
-    makeChild((child) => child.emit("exit", 7, null));
+    makeChild((process) => process.emit("exit", 7, null));
     const captured = capture();
     expect(
       await runCli(
-        ["start", "--port=51234", "--data-dir=/tmp/roleplay-cli-data"],
+        ["web", "--port=51234", "--data-dir=/tmp/roleplay-cli-data", "--open"],
         { CUSTOM: "1" },
         captured.io,
       ),
@@ -117,8 +163,8 @@ describe("roleplaymcp CLI", () => {
         env: expect.objectContaining({
           CUSTOM: "1",
           ROLEPLAY_PACKAGED: "1",
+          ROLEPLAY_DESKTOP: "0",
           ROLEPLAY_DATA_DIR: resolve("/tmp/roleplay-cli-data"),
-          ROLEPLAY_WEB_HOST: "127.0.0.1",
           ROLEPLAY_WEB_PORT: "51234",
           ROLEPLAY_OPEN_BROWSER: "1",
         }),
@@ -126,28 +172,42 @@ describe("roleplaymcp CLI", () => {
     );
     expect(captured.out).toContain("http://127.0.0.1:51234");
 
-    makeChild((child) => child.emit("exit", null, "SIGTERM"));
+    makeChild((process) => process.emit("exit", null, "SIGTERM"));
     const second = capture();
     expect(
       await runCli(
-        ["start", "--port=51235"],
-        { ROLEPLAY_DATA_DIR: "/tmp/default-roleplay-data" },
+        ["web", "--port=51235"],
+        { ROLEPLAY_DATA_DIR: "/tmp/default-roleplay-data", ROLEPLAY_WEB_HOST: "0.0.0.0" },
         second.io,
       ),
     ).toBe(1);
+    expect(second.out).toContain("http://0.0.0.0:51235");
+    expect(spawnMock).toHaveBeenLastCalledWith(
+      process.execPath,
+      expect.any(Array),
+      expect.objectContaining({
+        env: expect.objectContaining({
+          ROLEPLAY_DATA_DIR: resolve("/tmp/default-roleplay-data"),
+          ROLEPLAY_OPEN_BROWSER: "0",
+        }),
+      }),
+    );
 
-    makeChild((child) => child.emit("error", new Error("spawn failed")));
+    makeChild((process) => process.emit("error", new Error("spawn failed")));
     const failed = capture();
-    expect(await runCli(["start"], {}, failed.io)).toBe(1);
+    expect(await runCli(["web"], {}, failed.io)).toBe(1);
     expect(failed.err).toContain("spawn failed");
   });
 
-  it("validates explicit ports and picks a free port when omitted", async () => {
+  it("validates web ports and picks a free port when omitted", async () => {
     for (const port of ["0", "65536", "abc", "1.5"]) {
       const captured = capture();
-      expect(await runCli(["start", `--port=${port}`], {}, captured.io)).toBe(1);
+      expect(await runCli(["web", `--port=${port}`], {}, captured.io)).toBe(1);
       expect(captured.err).toContain("Invalid port");
     }
+    const fromEnv = capture();
+    expect(await runCli(["web"], { ROLEPLAY_WEB_PORT: "bad" }, fromEnv.io)).toBe(1);
+    expect(fromEnv.err).toContain("Invalid port");
 
     spawnMock.mockImplementationOnce(() => {
       const child = new EventEmitter();
@@ -155,8 +215,8 @@ describe("roleplaymcp CLI", () => {
       return child;
     });
     const captured = capture();
-    expect(await runCli(["start", "--data-dir=/tmp/free-port-data"], {}, captured.io)).toBe(0);
-    expect(captured.out).toMatch(/Starting RoleplayMCP at http:\/\/127\.0\.0\.1:\d+/);
+    expect(await runCli(["web", "--data-dir=/tmp/free-port-data"], {}, captured.io)).toBe(0);
+    expect(captured.out).toMatch(/Starting RoleplayMCP web at http:\/\/127\.0\.0\.1:\d+/);
   });
 
   it("reports uninitialized status and handles setup, running/stopped status, and stop", async () => {

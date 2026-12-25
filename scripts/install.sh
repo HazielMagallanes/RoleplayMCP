@@ -142,6 +142,17 @@ if [ ! -f "$TMP_DIR/unpacked/scripts/opencode/cli.js" ] || [ ! -x "$TMP_DIR/unpa
   echo "RoleplayMCP installer: release archive is incomplete." >&2
   exit 1
 fi
+if [ "$PLATFORM" = "linux" ]; then
+  if [ ! -x "$TMP_DIR/unpacked/desktop/RoleplayMCP" ]; then
+    echo "RoleplayMCP installer: release archive is missing the desktop app." >&2
+    exit 1
+  fi
+else
+  if [ ! -x "$TMP_DIR/unpacked/desktop/RoleplayMCP.app/Contents/MacOS/RoleplayMCP" ]; then
+    echo "RoleplayMCP installer: release archive is missing the desktop app." >&2
+    exit 1
+  fi
+fi
 rm -rf "$APP_DIR"
 mv "$TMP_DIR/unpacked" "$APP_DIR"
 
@@ -165,32 +176,15 @@ if [ "$PLATFORM" = "linux" ]; then
 Type=Application
 Name=RoleplayMCP
 Comment=Local campaign codex and AI roleplay memory
-Exec="$LAUNCHER" start
-Terminal=true
+Exec="$APP_DIR/desktop/RoleplayMCP"
+Icon=$APP_DIR/desktop/icon.png
+Terminal=false
 Categories=Game;Utility;
 DESKTOP_EOF
 else
-  mkdir -p "$HOME/Applications" "$APP_BUNDLE/Contents/MacOS"
-  cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST_EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleName</key><string>RoleplayMCP</string>
-  <key>CFBundleDisplayName</key><string>RoleplayMCP</string>
-  <key>CFBundleIdentifier</key><string>ai.roleplaymcp.app</string>
-  <key>CFBundleExecutable</key><string>RoleplayMCP</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-</dict>
-</plist>
-PLIST_EOF
-  cat > "$APP_BUNDLE/Contents/MacOS/RoleplayMCP" <<BUNDLE_EOF
-#!/bin/sh
-exec "$LAUNCHER" start
-BUNDLE_EOF
-  chmod +x "$APP_BUNDLE/Contents/MacOS/RoleplayMCP"
+  rm -rf "$APP_BUNDLE"
+  mkdir -p "$HOME/Applications"
+  ln -s "$APP_DIR/desktop/RoleplayMCP.app" "$APP_BUNDLE"
 fi
 
 echo "Configuring the local database and OpenCode..."
@@ -207,4 +201,4 @@ if [ "$PLATFORM" = "linux" ]; then
 else
   echo "  App:      $APP_BUNDLE"
 fi
-echo "Run 'roleplaymcp start' to open the codex, or 'roleplaymcp stop' to stop its database."
+echo "Run 'roleplaymcp start' to open the desktop app, 'roleplaymcp web' for browser hosting, or 'roleplaymcp stop' to stop the database."

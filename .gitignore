@@ -16,3 +16,5 @@ packages/*/drizzle/meta/_journal.json.tmp
 .coverage/
 performance-results/
 release/
+packages/desktop/src-tauri/target/
+packages/desktop/src-tauri/gen/

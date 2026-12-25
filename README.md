@@ -34,10 +34,11 @@ curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/downl
 irm https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.ps1 | iex
 ```
 
-The installer verifies SHA-256 checksums, installs per user, starts a loopback PostgreSQL with a random password, applies migrations, creates a launcher/app shortcut and configures OpenCode automatically with bundled absolute paths. The codex opens in your browser in this release; an embedded-browser desktop app is planned for the next release. Unsigned Windows/macOS packages may show an OS warning until signing is configured.
+The installer verifies SHA-256 checksums, installs per user, starts a loopback PostgreSQL with a random password, applies migrations, creates a native desktop shortcut and configures OpenCode automatically with bundled absolute paths. RoleplayMCP opens as a Tauri desktop app with its own embedded codex window; browser hosting remains available explicitly for advanced deployments (`roleplaymcp web` or Docker Compose). Unsigned Windows/macOS packages may show an OS warning until signing is configured.
 
 - [Installation, updates, uninstall, backups and security notes](docs/install.md)
-- **TODO / roadmap:** automatic setup for more AI agents (Claude Code, Codex CLI, Cursor, Windsurf) and the embedded-browser desktop app; OpenCode is configured automatically today.
+- [Explicit web hosting for advanced deployments](docs/web-hosting.md)
+- **TODO / roadmap:** automatic setup for more AI agents (Claude Code, Codex CLI, Cursor, Windsurf), desktop auto-updates and code signing; OpenCode is configured automatically today.
 
 ## Why RoleplayMCP
 
@@ -92,7 +93,7 @@ Open OpenCode, choose the **Roleplay** agent and start playing:
 - `/roleplay:start_session` — load context, get a recap and pick up where you left off.
 - `/roleplay:end_session` — commit outstanding state, record the session and update open threads.
 
-Roleplay-only play needs PostgreSQL, not the web daemon. From a checkout, the codex UI still runs with `pnpm dev` or the Docker app; the packaged installer starts the bundled PostgreSQL and browser UI together via `roleplaymcp start`. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
+Roleplay-only play needs PostgreSQL, not the web daemon. From a checkout, the codex UI runs with `pnpm dev` or the explicit web app; the packaged installer opens the Tauri desktop app via `roleplaymcp start`. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
 
 See [docs/opencode-agent.md](docs/opencode-agent.md) for the permission model, global-mode caveat and remote HTTP setup.
 
@@ -131,7 +132,7 @@ The codex is a real web app: browse a campaign overview, filter and paginate eve
 
 RoleplayMCP is built to run on your machine, not as a hosted service.
 
-- **Localhost by default.** The web app binds to `127.0.0.1`, PostgreSQL runs locally through Compose, and media lives in `data/media`. There is no cloud account or hosted database to sign up for.
+- **Localhost by default.** The desktop app embeds the UI and talks only to a loopback API; PostgreSQL runs locally, and media lives in your per-user data directory. There is no cloud account or hosted database to sign up for. Explicit browser hosting binds to `127.0.0.1` by default and is documented under [web hosting](docs/web-hosting.md).
 - **Token-ready when you cross a boundary.** `ROLEPLAY_API_TOKEN` is optional on loopback and required for a specific non-loopback bind host. The browser exchanges it for an HttpOnly session cookie; agents send it as a Bearer header. Token length and origin requirements are enforced.
 - **Hardened image handling.** Downloads use HTTPS only, public DNS/address validation, redirect revalidation and deadlines. Uploads are checked for type and size, re-encoded with `sharp`, and subject to a global 512 MB media quota. SVG/PDF inputs are rejected.
 - **Scoped agent access.** Host and mutation-origin allowlists, shared auth-failure budgets, request rate limits, campaign-scoped database integrity triggers and the OpenCode agent's narrow import-file permissions reduce blast radius.
@@ -151,6 +152,7 @@ RoleplayMCP is built to run on your machine, not as a hosted service.
 
 ### Run and develop
 
+- [Explicit web hosting for advanced deployments](docs/web-hosting.md)
 - [Operations, configuration and backups](docs/operations.md)
 - [HTTP API and OpenAPI](docs/api.md) — live spec at `/api/openapi.json`, interactive docs at `/api/docs`
 - [Architecture](docs/architecture.md)
@@ -166,6 +168,8 @@ RoleplayMCP is built to run on your machine, not as a hosted service.
 | ------------------------------ | -------------------------------------------------------------------------- |
 | `pnpm dev`                     | Web API + Vite UI                                                          |
 | `pnpm build`                   | Build UI, MCP bundle and web server                                        |
+| `pnpm desktop:build`           | Build the Tauri desktop binary after `pnpm build`                          |
+| `pnpm desktop:test`            | Run Rust desktop unit tests                                                |
 | `pnpm start:mcp`               | Run the stdio MCP server from `packages/mcp/dist`                          |
 | `pnpm start:web`               | Run the web/HTTP MCP server from `packages/web/dist`                       |
 | `pnpm db:generate`             | Generate a Drizzle migration                                               |
@@ -184,9 +188,9 @@ RoleplayMCP is built to run on your machine, not as a hosted service.
 
 ## Project status
 
-RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the React codex, themes, English/Spanish UI, OpenCode integration and self-contained installers for Linux, macOS and Windows are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
+RoleplayMCP is an early, working **pre-1.0** release. Campaign memory, atomic turns, factions, media, the React codex, themes, English/Spanish UI, OpenCode integration, the Tauri desktop app and self-contained installers for Linux, macOS and Windows are implemented and tested. It is currently local-first and single-user; multiplayer auth, realtime UI push and bundled import/export are future work. Transcript import via the MCP prompt and `pg_dump` backups work today.
 
-**Next releases (TODO):** automatic setup for more MCP agents (Claude Code, Codex CLI, Cursor, Windsurf), the embedded-browser desktop app, and code signing/notarization for Windows and macOS packages.
+**Next releases (TODO):** automatic setup for more MCP agents (Claude Code, Codex CLI, Cursor, Windsurf), desktop auto-updates/native integrations and code signing/notarization for Windows and macOS packages.
 
 ## Contributing
 

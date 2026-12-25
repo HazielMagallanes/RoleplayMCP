@@ -16,6 +16,7 @@ import {
   worldSectionSchema,
   type Theme,
 } from "@roleplay/contracts";
+import { backendUrl, getDesktopConfig } from "./backend.js";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -56,6 +57,8 @@ const worldResponseSchema = z.object({
 });
 const campaignResponseSchema = z.object({ campaign: campaignDetailSchema });
 const imageUploadResponseSchema = z.object({ image: imageInfoSchema });
+const DESKTOP_BOOT_TIMEOUT_MS = 60_000;
+const DESKTOP_BOOT_RETRY_MS = 150;
 
 async function request<T>(
   path: string,
@@ -63,10 +66,11 @@ async function request<T>(
   schema: z.ZodType<T>,
   timeoutMs = 15_000,
 ): Promise<T> {
-  const response = await fetch(path, {
+  const desktop = getDesktopConfig() !== undefined;
+  const response = await fetch(backendUrl(path), {
     ...init,
     signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
-    credentials: "same-origin",
+    credentials: desktop ? "omit" : "same-origin",
     headers: {
       ...(init?.body instanceof FormData ? {} : { "content-type": "application/json" }),
       ...init?.headers,
@@ -103,8 +107,17 @@ async function request<T>(
   }
 }
 
-export function getSession(): Promise<z.output<typeof sessionSchema>> {
-  return request("/api/session", undefined, sessionSchema);
+export async function getSession(): Promise<z.output<typeof sessionSchema>> {
+  if (!getDesktopConfig()) return request("/api/session", undefined, sessionSchema);
+  const deadline = Date.now() + DESKTOP_BOOT_TIMEOUT_MS;
+  for (;;) {
+    try {
+      return await request("/api/session", undefined, sessionSchema, 2_000);
+    } catch (error) {
+      if (error instanceof ApiError || Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, DESKTOP_BOOT_RETRY_MS));
+    }
+  }
 }
 
 export async function createSession(token: string): Promise<void> {

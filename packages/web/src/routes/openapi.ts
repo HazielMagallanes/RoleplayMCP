@@ -1,9 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { Scalar } from "@scalar/hono-api-reference";
 import { imageEntityTypeSchema, imageInfoSchema } from "@roleplay/contracts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import type { Handler } from "hono";
 import { errorJson, json } from "../http/errors.js";
 import { PUBLIC_API_PATHS } from "../public-paths.js";
 import type { App } from "../types.js";
@@ -228,12 +228,16 @@ export function registerOpenApi(app: App): void {
     return c.body(new Uint8Array(bundle));
   });
 
-  app.get(
-    "/api/docs",
-    Scalar((c) => ({
-      url: "/api/openapi.json",
-      cdn: "/api/docs/scalar.js",
-      nonce: (c.get as unknown as (key: string) => string)("docsNonce"),
-    })),
-  );
+  let docsHandler: Handler | undefined;
+  app.get("/api/docs", async (c, next) => {
+    if (!docsHandler) {
+      const { Scalar } = await import("@scalar/hono-api-reference");
+      docsHandler = Scalar((ctx) => ({
+        url: "/api/openapi.json",
+        cdn: "/api/docs/scalar.js",
+        nonce: (ctx.get as unknown as (key: string) => string)("docsNonce"),
+      })) as Handler;
+    }
+    return (await docsHandler(c, next)) as Response | void;
+  });
 }

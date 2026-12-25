@@ -52,7 +52,7 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
 
 function makeApp(
   overrides: Partial<AppConfig> = {},
-  extra: Partial<Pick<WebAppOptions, "uiDir" | "authFailureLimiter">> = {},
+  extra: Partial<Pick<WebAppOptions, "uiDir" | "authFailureLimiter" | "desktop" | "serveUi">> = {},
 ) {
   return createWebApp({
     db: testDb.handle.db,
@@ -457,6 +457,57 @@ describe("middleware and error boundary edges", () => {
     }
   });
 
+  it("serves desktop API mode with Tauri CORS, preflight and no static UI", async () => {
+    const app = makeApp({}, { desktop: true, serveUi: false });
+    const plain = await app.request("/api/session");
+    expect(plain.status).toBe(200);
+    expect(plain.headers.get("access-control-allow-origin")).toBeNull();
+
+    const session = await app.request("/api/session", {
+      headers: { origin: "tauri://localhost" },
+    });
+    expect(session.status).toBe(200);
+    expect(session.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+    expect(session.headers.get("vary")).toContain("Origin");
+
+    const preflight = await app.request("/api/campaigns/demo/settings", {
+      method: "OPTIONS",
+      headers: {
+        origin: "http://tauri.localhost",
+        "access-control-request-method": "PATCH",
+        "access-control-request-headers": "content-type",
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("http://tauri.localhost");
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("PATCH");
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("content-type");
+    expect(preflight.headers.get("access-control-max-age")).toBe("600");
+
+    const blocked = await app.request("/api/campaigns/demo/settings", {
+      method: "OPTIONS",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(blocked.status).not.toBe(204);
+    expect(blocked.headers.get("access-control-allow-origin")).toBeNull();
+
+    const evilMutation = await app.request("/api/session", {
+      method: "DELETE",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(evilMutation.status).toBe(403);
+
+    const mutation = await app.request("/api/campaigns/missing/settings", {
+      method: "PATCH",
+      headers: { origin: "tauri://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ autoImagesEnabled: false }),
+    });
+    expect(mutation.status).toBe(404);
+
+    const root = await app.request("/");
+    expect(root.status).toBe(404);
+  });
+
   it("serves the OpenAPI document and Scalar bundle from their caches", async () => {
     const app = makeApp();
     const firstSpec = await app.request("/api/openapi.json");
@@ -471,5 +522,12 @@ describe("middleware and error boundary edges", () => {
     const secondBundle = await app.request("/api/docs/scalar.js");
     expect(secondBundle.status).toBe(200);
     expect(await secondBundle.text()).toContain("Scalar");
+
+    const docs = await app.request("/api/docs");
+    expect(docs.status).toBe(200);
+    expect(docs.headers.get("content-type")).toContain("text/html");
+    const cachedDocs = await app.request("/api/docs");
+    expect(cachedDocs.status).toBe(200);
+    expect(await cachedDocs.text()).toContain("scalar.js");
   });
 });

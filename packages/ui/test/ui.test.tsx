@@ -69,6 +69,16 @@ describe("format helpers", () => {
     expect(imageThumbSrcSet("/media/abc/card")).toBe("/media/abc/thumb 1x, /media/abc/card 2x");
     expect(imageThumbSrcSet("/media/abc/full")).toBeUndefined();
     expect(imageThumbSrcSet(null)).toBeUndefined();
+    (globalThis as { __ROLEPLAY_DESKTOP__?: { apiBaseUrl: string } }).__ROLEPLAY_DESKTOP__ = {
+      apiBaseUrl: "http://127.0.0.1:51234",
+    };
+    expect(imageSrcSet("/media/abc/card")).toBe(
+      "http://127.0.0.1:51234/media/abc/card 1x, http://127.0.0.1:51234/media/abc/full 2x",
+    );
+    expect(imageThumbSrcSet("/media/abc/card")).toBe(
+      "http://127.0.0.1:51234/media/abc/thumb 1x, http://127.0.0.1:51234/media/abc/card 2x",
+    );
+    delete (globalThis as { __ROLEPLAY_DESKTOP__?: unknown }).__ROLEPLAY_DESKTOP__;
     expect(rarityClasses("legendary")).toContain("amber");
     expect(rarityClasses("unknown")).toContain("stone");
     expect(statusDot("dead")).toBe("bg-red-400");

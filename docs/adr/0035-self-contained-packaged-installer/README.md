@@ -1,6 +1,6 @@
 # 0035 — Self-contained packaged installer
 
-- **Status:** Accepted
+- **Status:** Accepted; partially superseded by [0037](../0037-tauri-desktop-app/README.md)
 - **Date:** 2026-12-24
 - **Related:** [0019](../0019-audit-hardening-responsive-reads/README.md), [0034](../0034-complete-mcp-tool-annotations/README.md)
 

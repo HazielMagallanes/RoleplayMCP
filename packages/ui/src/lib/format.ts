@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { backendUrl } from "./backend.js";
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -86,12 +87,14 @@ export function imageSrcSet(imageUrl: string | null): string | undefined {
   if (!imageUrl) return undefined;
   const base = imageUrl.replace(/\/card$/, "");
   if (base === imageUrl) return undefined;
-  return `${base}/card 1x, ${base}/full 2x`;
+  const resolved = backendUrl(base);
+  return `${resolved}/card 1x, ${resolved}/full 2x`;
 }
 
 export function imageThumbSrcSet(imageUrl: string | null): string | undefined {
   if (!imageUrl) return undefined;
   const base = imageUrl.replace(/\/card$/, "");
   if (base === imageUrl) return undefined;
-  return `${base}/thumb 1x, ${base}/card 2x`;
+  const resolved = backendUrl(base);
+  return `${resolved}/thumb 1x, ${resolved}/card 2x`;
 }

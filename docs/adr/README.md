@@ -39,5 +39,6 @@ superseded rather than rewriting history.
 | [0032](0032-full-per-file-coverage/README.md)                       | Accepted                     | Full per-file coverage and unreachable-branch removal                 |
 | [0033](0033-load-ceilings-and-ci-aggregate-gate/README.md)          | Accepted                     | Load latency ceilings, CI aggregate gate and age-gated hono patch     |
 | [0034](0034-complete-mcp-tool-annotations/README.md)                | Accepted                     | Complete explicit MCP tool annotations and annotation contract test   |
-| [0035](0035-self-contained-packaged-installer/README.md)            | Accepted                     | Self-contained bundled Node.js + PostgreSQL per-user installer        |
+| [0035](0035-self-contained-packaged-installer/README.md)            | Partially superseded by 0037 | Self-contained bundled Node.js + PostgreSQL per-user installer        |
 | [0036](0036-per-campaign-image-host-allowlist/README.md)            | Accepted                     | Per-campaign editable image host allowlist and settings UI            |
+| [0037](0037-tauri-desktop-app/README.md)                            | Accepted                     | Tauri desktop app as default UI with explicit web hosting mode        |

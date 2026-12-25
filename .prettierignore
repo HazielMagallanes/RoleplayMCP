@@ -11,3 +11,5 @@ docs/assets
 performance-results
 docs/openapi.json
 release/
+packages/desktop/src-tauri/target
+packages/desktop/src-tauri/gen

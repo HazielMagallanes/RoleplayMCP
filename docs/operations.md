@@ -2,17 +2,38 @@
 
 ## Packaged app (no Docker)
 
-End users install RoleplayMCP as a self-contained per-user bundle with its own
-Node.js runtime and native PostgreSQL binaries, automatic OpenCode setup and
-web launcher. It needs no Docker, Docker Compose, WSL, admin rights or system
-services; see [install.md](install.md) for download, update, uninstall, backup
-and security notes. The development, testing and Docker Compose workflows in
-this document remain the contributor path.
+End users install RoleplayMCP as a self-contained per-user bundle with a Tauri
+desktop app, its own Node.js runtime and native PostgreSQL binaries, automatic
+OpenCode setup and embedded desktop UI. It needs no Docker, Docker Compose, WSL,
+admin rights or system services; see [install.md](install.md) for download,
+update, uninstall, backup and security notes. Browser hosting is an explicit
+advanced mode documented in [web-hosting.md](web-hosting.md); the development,
+testing and Docker Compose workflows in this document remain the contributor
+path.
 
 Release bundles are built on native runners from a tag with
-`pnpm build && pnpm exec tsx scripts/testing/package-release.ts --target=<target>`
+`pnpm build`, `cargo build --release --manifest-path packages/desktop/src-tauri/Cargo.toml`
+and `pnpm exec tsx scripts/testing/package-release.ts --target=<target>`
 (see `.github/workflows/release.yml`); they publish checksummed stable assets
-for Linux x64/arm64, macOS x64/arm64 and Windows x64.
+for Linux x64/arm64, macOS x64/arm64 and Windows x64, including the desktop app
+and bundled Node/PostgreSQL runtime. On Linux the Tauri webview uses the system
+WebKitGTK 4.1 runtime; Windows uses WebView2 and macOS uses WKWebView.
+
+Desktop sidecar details:
+
+- The Tauri app loads the built UI from embedded assets (no browser/server UI
+  fetch) and starts the bundled Node API server with `ROLEPLAY_DESKTOP=1`,
+  `ROLEPLAY_WEB_HOST=127.0.0.1` and a per-launch ephemeral port.
+- Desktop API mode disables static UI serving and accepts only exact Tauri
+  origins (`tauri://localhost`, `http://tauri.localhost`,
+  `https://tauri.localhost`) for CORS/preflight and mutation-origin checks.
+- The desktop sidecar strips `ROLEPLAY_API_TOKEN` and
+  `ROLEPLAY_OPEN_BROWSER`; token-based auth remains for explicit web hosting.
+- Closing the app terminates the Node sidecar gracefully while leaving the
+  per-user PostgreSQL process available for OpenCode; `roleplaymcp stop` stops
+  the database. Startup/backend logs go to `<data-dir>/desktop.log`.
+- For desktop builds, `pnpm build` must run before the Tauri compile because the
+  UI is embedded at compile time; full CI/release builds are native per target.
 
 ## Configuration
 
@@ -47,11 +68,13 @@ pnpm seed:demo       # optional
 pnpm dev             # API + Vite
 ```
 
-Production-style:
+Production-style / desktop development:
 
 ```bash
 pnpm build
-pnpm start:web       # API + static UI + HTTP MCP
+pnpm desktop:build   # cargo release build of the Tauri app (requires UI built)
+pnpm desktop:test    # Rust unit tests
+pnpm start:web       # explicit web mode: API + static UI + HTTP MCP
 pnpm start:mcp       # stdio MCP (spawned by the agent)
 ```
 
@@ -95,6 +118,7 @@ the database on SIGINT/SIGTERM.
 
 ## Docker
 
+Web hosting is explicit; the default packaged experience is the desktop app.
 `docker-compose.yml` runs PostgreSQL by default. The optional app profile builds
 a production-only runtime (dev dependencies and source are not shipped), applies
 migrations under a Postgres advisory lock, exposes a container healthcheck and

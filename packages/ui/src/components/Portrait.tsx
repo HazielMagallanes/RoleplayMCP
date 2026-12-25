@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { cn, imageSrcSet } from "@/lib/format";
+import { mediaUrl } from "@/lib/backend";
 
 interface PortraitProps {
   name: string;
@@ -88,7 +89,7 @@ export function Portrait({
   if (imageUrl && !failed) {
     return (
       <img
-        src={imageUrl}
+        src={mediaUrl(imageUrl)}
         srcSet={imageSrcSet(imageUrl)}
         sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
         alt={alt}

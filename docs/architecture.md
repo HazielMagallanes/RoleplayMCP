@@ -180,6 +180,26 @@ isolation rules and the critical-behavior map are in
 installer and root suite into one report and enforces scope gates in
 `scripts/testing/coverage.ts`.
 
+## Desktop app
+
+The default end-user app is a Tauri 2 desktop shell (`packages/desktop`) that
+embeds the built React UI as its own assets. At startup Rust resolves the
+bundled runtime (Node, API entry, migrations and per-user data directory),
+reserves an ephemeral loopback port and spawns the Node API sidecar in desktop
+mode (`ROLEPLAY_DESKTOP=1`, `ROLEPLAY_WEB_HOST=127.0.0.1`,
+`ROLEPLAY_WEB_PORT=<port>`). The UI renders immediately from Tauri assets while
+the sidecar starts PostgreSQL/migrations; session discovery retries briefly
+until the loopback API is ready. The API base URL is injected into the webview
+before application code and media URLs are resolved against it.
+
+Desktop API mode disables static UI hosting and allows exact Tauri webview
+origins for CORS/preflight and mutation-origin checks; the web package still
+serves the shared UI/API/docs for explicit `roleplaymcp web` hosting. Tauri
+navigation is restricted to app URLs, external HTTP(S) links open in the system
+browser, no Tauri IPC/filesystem/shell permissions are exposed, and closing the
+window gracefully stops the sidecar while PostgreSQL remains available to
+OpenCode. See ADR 0037 for details.
+
 ## OpenAPI
 
 `roleplay-web` uses `@hono/zod-openapi`; the spec is served at

@@ -1,18 +1,22 @@
 # Install RoleplayMCP
 
-RoleplayMCP ships as a self-contained, per-user app bundle. You do not need
-Docker, Docker Compose, WSL, Node.js, pnpm, Git, administrator/root permissions,
-kernel drivers or system services. The release archive contains its own Node.js
-runtime, native PostgreSQL binaries, migrations, Web UI and MCP server.
+RoleplayMCP ships as a self-contained, per-user desktop app bundle. You do not
+need Docker, Docker Compose, WSL, Node.js, pnpm, Git, administrator/root
+permissions, kernel drivers or system services. The release archive contains the
+Tauri desktop app, its own Node.js runtime, native PostgreSQL binaries,
+migrations, shared UI assets and MCP server.
 
-This release is web-only: `start` launches the codex in your system browser. An
-embedded-browser desktop app is planned for the next release.
+The desktop app opens the codex in its own native window. Explicit browser
+hosting for advanced deployments is still available through `roleplaymcp web`
+or Docker Compose; see [web-hosting.md](web-hosting.md).
 
 ## Requirements
 
-- **Linux** x64 or arm64
-- **macOS** x64 or Apple silicon (arm64)
-- **Windows** x64 (64-bit)
+- **Linux** x64 or arm64 with the WebKitGTK 4.1 runtime installed by the desktop
+  distribution (`webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-0` on Debian/Ubuntu,
+  `webkit2gtk4.1` on Fedora)
+- **macOS** x64 or Apple silicon (arm64); WKWebView is built into macOS
+- **Windows** x64 (64-bit); WebView2 runtime is included in modern Windows 10/11
 - Linux/macOS: `curl`, `tar` and `sha256sum` or `shasum`
 - Windows: Windows PowerShell 5.1 or newer
 
@@ -42,8 +46,9 @@ The installer:
 2. Verifies the archive SHA-256 and stops any existing RoleplayMCP local
    database before replacing the application files.
 3. Installs under your user profile, preserving campaign data across updates.
-4. Creates a launcher and, when available, an app shortcut (Linux desktop entry,
-   macOS `RoleplayMCP.app`, or Windows Start Menu shortcut).
+4. Creates a launcher and native app shortcut (Linux desktop entry, macOS
+   `RoleplayMCP.app`, or Windows Start Menu shortcut) that opens the Tauri
+   desktop window.
 5. Initializes the bundled PostgreSQL cluster on `127.0.0.1` with a random
    password, applies migrations and configures OpenCode automatically with
    absolute paths to the bundled Node.js and MCP server.
@@ -69,26 +74,27 @@ curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/downl
 
 You can also set `ROLEPLAY_INSTALL_DIR` to choose the install root,
 `OPENCODE_CONFIG_DIR` / `OPENCODE_STATE_DIR` for non-standard OpenCode paths,
-`ROLEPLAY_VERSION=v0.2.0` to download a specific release, or
+`ROLEPLAY_VERSION=v0.3.0` to download a specific release, or
 `ROLEPLAY_BUNDLE_BASE_URL` to point at a mirror or local `file://` directory.
 
 ## Default locations
 
-| Platform    | Install root                                   | Launcher / shortcut                                                                            |
-| ----------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Linux       | `${XDG_DATA_HOME:-~/.local/share}/roleplaymcp` | `~/.local/bin/roleplaymcp` and `~/.local/share/applications/roleplaymcp.desktop`               |
-| macOS       | `~/Library/Application Support/RoleplayMCP`    | launcher in `.../bin/roleplaymcp`, `~/Applications/RoleplayMCP.app`, symlink in `~/.local/bin` |
-| Windows x64 | `%LOCALAPPDATA%\RoleplayMCP`                   | `%LOCALAPPDATA%\RoleplayMCP\bin\roleplaymcp.cmd` and Start Menu `RoleplayMCP` shortcut         |
+| Platform    | Install root                                   | Launcher / shortcut                                                                                                  |
+| ----------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Linux       | `${XDG_DATA_HOME:-~/.local/share}/roleplaymcp` | `~/.local/bin/roleplaymcp`, Tauri app at `app/desktop/RoleplayMCP`, desktop entry `roleplaymcp.desktop`              |
+| macOS       | `~/Library/Application Support/RoleplayMCP`    | launcher in `.../bin/roleplaymcp`, `~/Applications/RoleplayMCP.app` symlink to bundled Tauri app                     |
+| Windows x64 | `%LOCALAPPDATA%\RoleplayMCP`                   | `%LOCALAPPDATA%\RoleplayMCP\bin\roleplaymcp.cmd`, Start Menu `RoleplayMCP` shortcut to `app\desktop\RoleplayMCP.exe` |
 
 Inside the install root:
 
-- `app/` — bundled application, Node.js runtime, PostgreSQL binaries and dependencies.
+- `app/` — bundled application, Node.js runtime, PostgreSQL binaries, Tauri desktop app (`app/desktop/`) and dependencies.
 - `data/` — campaign data, local PostgreSQL cluster, `runtime.json`, media and imports.
 - `bin/` — per-user launcher.
 
 The data directory contains PostgreSQL's `postgres/` cluster, `postgres.log`,
-`runtime.json` (mode `0600`, generated port and credentials), `media/` and
-`imports/`. Never commit or share the data directory or `runtime.json`.
+`desktop.log`, `runtime.json` (mode `0600`, generated port and credentials),
+`media/` and `imports/`. Never commit or share the data directory or
+`runtime.json`.
 
 ## Start, stop and daily use
 
@@ -99,26 +105,34 @@ the launcher:
 roleplaymcp start
 ```
 
-`start` picks a free loopback port, starts the bundled PostgreSQL database if
-needed, applies pending migrations and opens the codex in your browser. Keep the
-launcher terminal open while using the web UI; closing it stops the web server,
-while the local database can stay running for OpenCode.
+`start` opens the Tauri desktop window. The desktop frontend is embedded in the
+app and renders immediately while its bundled Node API sidecar starts on an
+ephemeral loopback port, starts PostgreSQL if needed and applies migrations.
+Closing the desktop window stops the Node API sidecar while the local database
+can stay running for OpenCode.
 
 ```bash
 roleplaymcp status          # inspect local database state and port
 roleplaymcp stop            # stop the local PostgreSQL database
 roleplaymcp setup           # re-apply OpenCode configuration and migrations
-roleplaymcp start --port=4317
+roleplaymcp web             # explicit browser/web hosting mode (advanced)
+roleplaymcp web --open      # web mode and open the system browser
+roleplaymcp web --port=4317 # explicit web port
 ```
+
+Desktop logs are written to `<data-dir>/desktop.log` (and PostgreSQL to
+`<data-dir>/postgres.log`). The desktop window launches the bundled Node backend
+automatically; you should not need a terminal window.
 
 On Linux/macOS the launcher is directly at `<install-root>/bin/roleplaymcp`
 (and usually symlinked at `~/.local/bin/roleplaymcp`). On Windows run
 `%LOCALAPPDATA%\RoleplayMCP\bin\roleplaymcp.cmd`. Add the appropriate directory
 to `PATH` if you want the bare `roleplaymcp` command in a new shell.
 
-The codex and MCP server bind to loopback only. RoleplayMCP is single-user and
-pre-1.0; do not expose it publicly. See [operations.md](operations.md) and
-[SECURITY.md](../SECURITY.md) for the full security model.
+The codex desktop API and MCP server bind to loopback only. RoleplayMCP is
+single-user and pre-1.0; do not expose it publicly without the explicit web
+hosting hardening in [web-hosting.md](web-hosting.md). See
+[operations.md](operations.md) and [SECURITY.md](../SECURITY.md).
 
 ## OpenCode integration
 
@@ -145,10 +159,11 @@ see [opencode-agent.md](opencode-agent.md) and
 
 ## Update
 
-Re-run the same one-command installer. It verifies the new archive, stops the
-database, replaces `app/` while keeping `data/`, applies new migrations, updates
-OpenCode config paths and recreates launchers/shortcuts. Back up `data/` first if
-you want an extra rollback point.
+Quit the RoleplayMCP desktop app and OpenCode before updating. Re-run the same
+one-command installer. It verifies the new archive, stops the database, replaces
+`app/` while keeping `data/`, applies new migrations, updates OpenCode config
+paths and recreates launchers/shortcuts. Back up `data/` first if you want an
+extra rollback point.
 
 ## Uninstall
 
@@ -201,6 +216,10 @@ unpacked directory:
 ROLEPLAY_PACKAGED=1 ./node/bin/node ./scripts/opencode/cli.js setup
 ```
 
+The desktop executable is `desktop/RoleplayMCP` on Linux,
+`desktop/RoleplayMCP.exe` on Windows, and
+`desktop/RoleplayMCP.app/Contents/MacOS/RoleplayMCP` on macOS.
+
 The checksum detects corrupted or tampered downloads; it is not a substitute for
 code signing. Release bundles are built on native GitHub Actions runners from
 the tagged commit by [`.github/workflows/release.yml`](../.github/workflows/release.yml).
@@ -210,7 +229,13 @@ the tagged commit by [`.github/workflows/release.yml`](../.github/workflows/rele
 - Back up campaign data by stopping RoleplayMCP (`roleplaymcp stop`) and copying
   the whole data directory (`postgres/`, `runtime.json`, `media/`, `imports/`).
   Restore by stopping, replacing the data directory and starting again.
-- Database logs are in `<data-dir>/postgres.log`.
+- Desktop app logs are in `<data-dir>/desktop.log`; database logs are in
+  `<data-dir>/postgres.log`.
+- If the desktop window does not render, verify WebKitGTK 4.1 is installed on
+  Linux or that WebView2 is available on Windows, and check `desktop.log`.
+- Linux may require installing the distribution's WebKitGTK 4.1 userland library
+  when it is not already present on the desktop; the Node.js and PostgreSQL
+  runtimes are always bundled.
 - `roleplaymcp status` reports whether the database is not initialized, stopped
   or running and on which loopback port.
 - If OpenCode setup is blocked, quit OpenCode completely and retry, or pass
@@ -223,5 +248,5 @@ the tagged commit by [`.github/workflows/release.yml`](../.github/workflows/rele
 
 - Configure more MCP agents automatically: Claude Code, Codex CLI, Cursor and
   Windsurf.
-- Ship the embedded-browser desktop app (this release opens the system browser).
 - Code-sign and notarize Windows and macOS release archives.
+- Add desktop auto-update support and optional native desktop integrations.

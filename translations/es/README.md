@@ -36,10 +36,11 @@ curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/downl
 irm https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/download/install.ps1 | iex
 ```
 
-El instalador verifica los checksums SHA-256, instala por usuario, inicia un PostgreSQL local en loopback con contraseña aleatoria, aplica migraciones, crea un lanzador/acceso directo y configura OpenCode automáticamente con rutas absolutas incluidas en el paquete. En esta versión el códice se abre en tu navegador; la app de escritorio con navegador integrado está planificada para la próxima. Los paquetes sin firma de Windows/macOS pueden mostrar una advertencia del sistema hasta que se configure la firma de código.
+El instalador verifica los checksums SHA-256, instala por usuario, inicia un PostgreSQL local en loopback con contraseña aleatoria, aplica migraciones, crea un acceso directo nativo y configura OpenCode automáticamente con rutas absolutas incluidas en el paquete. RoleplayMCP se abre como una app de escritorio Tauri con su propia ventana del códice; el hosting web sigue disponible de forma explícita para despliegues avanzados (`roleplaymcp web` o Docker Compose). Los paquetes sin firma de Windows/macOS pueden mostrar una advertencia del sistema hasta que se configure la firma de código.
 
 - [Instalación, actualizaciones, desinstalación, copias de seguridad y notas de seguridad](../../docs/install.md) (en inglés)
-- **Próximos pasos (TODO):** configuración automática para más agentes de IA (Claude Code, Codex CLI, Cursor, Windsurf) y app de escritorio con navegador integrado; hoy OpenCode se configura automáticamente.
+- [Hosting web explícito para despliegues avanzados](../../docs/web-hosting.md) (en inglés)
+- **Próximos pasos (TODO):** configuración automática para más agentes de IA (Claude Code, Codex CLI, Cursor, Windsurf), actualizaciones automáticas de escritorio y firma de código; hoy OpenCode se configura automáticamente.
 
 ## Por qué RoleplayMCP
 
@@ -94,7 +95,7 @@ Abrí OpenCode, elegí el agente **Roleplay** y empezá a jugar:
 - `/roleplay:start_session` — cargá el contexto, obtené un resumen y retomá donde lo dejaste.
 - `/roleplay:end_session` — guardá el estado pendiente, registrá la sesión y actualizá los hilos abiertos.
 
-Para jugar solo con el agente alcanza con PostgreSQL; no hace falta el daemon web. Desde un checkout, el códice web sigue necesitando `pnpm dev` o la app Docker; el instalador empaquetado inicia PostgreSQL incluido y la interfaz en el navegador juntos con `roleplaymcp start`. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
+Para jugar solo con el agente alcanza con PostgreSQL; no hace falta el daemon web. Desde un checkout, el códice web sigue necesitando `pnpm dev` o la app web explícita; el instalador empaquetado abre la app de escritorio Tauri con `roleplaymcp start`. Agregá el plugin opcional de persistencia después de verificar la instalación base con `pnpm opencode:install --apply --with-plugin`.
 
 Ver [docs/opencode-agent.md](../../docs/opencode-agent.md) para el modelo de permisos, la advertencia del modo global y la configuración HTTP remota.
 
@@ -133,7 +134,7 @@ El códice es una aplicación web real: recorré el resumen de una campaña, fil
 
 RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojado.
 
-- **Localhost por defecto.** La app web escucha en `127.0.0.1`, PostgreSQL corre localmente mediante Compose y los medios viven en `data/media`. No hay cuenta en la nube ni base de datos alojada a la que registrarse.
+- **Localhost por defecto.** La app de escritorio incluye la interfaz y solo habla con una API en loopback; PostgreSQL corre localmente y los medios viven en tu directorio de datos por usuario. No hay cuenta en la nube ni base de datos alojada a la que registrarse. El hosting web explícito escucha en `127.0.0.1` por defecto y está documentado en [hosting web](../../docs/web-hosting.md).
 - **Listo para token cuando salís de tu máquina.** `ROLEPLAY_API_TOKEN` es opcional en loopback y obligatorio para un host específico fuera de loopback. El navegador lo cambia por una cookie de sesión HttpOnly; los agentes lo envían como encabezado Bearer. Se exigen longitud mínima y orígenes válidos.
 - **Manejo endurecido de imágenes.** Las descargas usan solo HTTPS, validación de DNS y direcciones públicas, revalidación de redirecciones y vencimientos. Las subidas se revisan por tipo y tamaño, se recodifican con `sharp` y comparten una cuota global de medios de 512 MB. Los SVG y PDF se rechazan.
 - **Acceso acotado para agentes.** Listas blancas de hosts y orígenes de mutación, presupuestos compartidos de fallos de autenticación, límites de tasa por request, disparadores de integridad con alcance de campaña y permisos reducidos del agente OpenCode (lee `data/imports/**` sin aprobación; otras lecturas requieren aprobación) achican el radio de impacto.
@@ -153,6 +154,7 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 
 ### Ejecutar y desarrollar
 
+- [Hosting web explícito para despliegues avanzados](../../docs/web-hosting.md)
 - [Operación, configuración y copias de seguridad](../../docs/operations.md)
 - [API HTTP y OpenAPI](../../docs/api.md) — especificación en `/api/openapi.json`, documentación interactiva en `/api/docs`
 - [Arquitectura](../../docs/architecture.md)
@@ -168,6 +170,8 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | `pnpm dev`                     | API web + UI Vite                                                             |
 | `pnpm build`                   | Compila UI, bundle MCP y servidor web                                         |
+| `pnpm desktop:build`           | Compila el binario de escritorio Tauri después de `pnpm build`                |
+| `pnpm desktop:test`            | Ejecuta los tests unitarios Rust de escritorio                                |
 | `pnpm start:mcp`               | Ejecuta el servidor MCP stdio desde `packages/mcp/dist`                       |
 | `pnpm start:web`               | Ejecuta el servidor web/HTTP MCP desde `packages/web/dist`                    |
 | `pnpm db:generate`             | Genera una migración de Drizzle                                               |
@@ -186,9 +190,9 @@ RoleplayMCP está pensado para correr en tu máquina, no como un servicio alojad
 
 ## Estado del proyecto
 
-RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, el códice en React, los temas, la interfaz en inglés/español, la integración con OpenCode y los instaladores autocontenidos para Linux, macOS y Windows están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
+RoleplayMCP es una versión **pre-1.0** temprana pero funcional. La memoria de campaña, los turnos atómicos, las facciones, los medios, el códice en React, los temas, la interfaz en inglés/español, la integración con OpenCode, la app de escritorio Tauri y los instaladores autocontenidos para Linux, macOS y Windows están implementados y probados. Por ahora es local-first y de un solo usuario; la autenticación multijugador, el push en tiempo real de la UI y la importación/exportación en bundle son trabajo futuro. La importación de transcripciones mediante el prompt MCP y las copias de seguridad con `pg_dump` ya funcionan.
 
-**Próximas versiones (TODO):** configuración automática para más agentes MCP (Claude Code, Codex CLI, Cursor, Windsurf), la app de escritorio con navegador integrado y firma/notarización de paquetes de Windows y macOS.
+**Próximas versiones (TODO):** configuración automática para más agentes MCP (Claude Code, Codex CLI, Cursor, Windsurf), actualizaciones automáticas/integraciones nativas de escritorio y firma/notarización de paquetes de Windows y macOS.
 
 ## Contribución
 

@@ -14,7 +14,13 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { apiError, validationMessage } from "./http/errors.js";
 import { TokenFailureLimiter } from "./http/auth-limit.js";
 import { RateLimiter } from "./http/rate-limit.js";
-import { clientAddress, isAllowedHost, isAllowedOrigin, verifyToken } from "./http/security.js";
+import {
+  clientAddress,
+  isAllowedHost,
+  isAllowedOrigin,
+  isTauriOrigin,
+  verifyToken,
+} from "./http/security.js";
 import { PUBLIC_API_PATHS } from "./public-paths.js";
 import { registerRoutes } from "./routes.js";
 import type { AppVariables, WebAppOptions } from "./types.js";
@@ -23,6 +29,8 @@ export type { WebAppOptions } from "./types.js";
 
 export function createWebApp(options: WebAppOptions) {
   const { config, logger } = options;
+  const desktop = options.desktop === true;
+  const serveUi = options.serveUi !== false;
   const app = new OpenAPIHono<{ Variables: AppVariables }>({
     defaultHook: (result, c) => {
       if (!result.success) {
@@ -126,6 +134,24 @@ export function createWebApp(options: WebAppOptions) {
     await next();
   });
 
+  if (desktop) {
+    app.use("*", async (c, next) => {
+      const origin = c.req.header("origin");
+      const allowed = origin !== undefined && isTauriOrigin(origin);
+      if (allowed) {
+        c.header("access-control-allow-origin", origin);
+        c.header("vary", "Origin");
+      }
+      if (c.req.method === "OPTIONS" && allowed) {
+        c.header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+        c.header("access-control-allow-headers", "content-type, authorization");
+        c.header("access-control-max-age", "600");
+        return c.body(null, 204);
+      }
+      await next();
+    });
+  }
+
   const rateLimiter = new RateLimiter();
   const authFailures = options.authFailureLimiter ?? new TokenFailureLimiter();
   const allowRequest = (c: Context, bucket: string, limit: number, windowMs: number): boolean => {
@@ -176,7 +202,7 @@ export function createWebApp(options: WebAppOptions) {
   app.use("/api/session", jsonBodyLimit);
 
   app.use("/mcp", async (c, next) => {
-    if (!isAllowedOrigin(c, config)) {
+    if (!isAllowedOrigin(c, config, desktop)) {
       return apiError(c, 403, "FORBIDDEN", "Cross-origin mutations are not allowed.");
     }
     const token = verifyToken(c, config, authFailures);
@@ -190,7 +216,7 @@ export function createWebApp(options: WebAppOptions) {
       return;
     }
     if (["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)) {
-      if (!isAllowedOrigin(c, config)) {
+      if (!isAllowedOrigin(c, config, desktop)) {
         return apiError(c, 403, "FORBIDDEN", "Cross-origin mutations are not allowed.");
       }
       const token = verifyToken(c, config, authFailures);
@@ -297,34 +323,36 @@ export function createWebApp(options: WebAppOptions) {
       c.header("cache-control", "no-cache");
     }
   });
-  const uiDir = options.uiDir ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
-  if (existsSync(uiDir)) {
-    app.use("/*", serveStatic({ root: uiDir }));
-    // Missing assets are 404s, not SPA HTML (which would be cached forever).
-    app.get("/assets", (c) => c.notFound());
-    app.get("/assets/*", (c) => c.notFound());
-    const indexHandler = serveStatic({ root: uiDir, path: "index.html" });
-    app.get("*", async (c, next) => {
-      const path = c.req.path;
-      if (
-        path === "/api" ||
-        path.startsWith("/api/") ||
-        path === "/media" ||
-        path.startsWith("/media/") ||
-        path === "/assets" ||
-        path.startsWith("/assets/")
-      ) {
-        return c.notFound();
-      }
-      c.header("cache-control", "no-cache");
-      return indexHandler(c, next);
-    });
-  } else {
-    app.get("/", (c) =>
-      c.text(
-        "RoleplayMCP API is running. Build the UI with `pnpm --filter @roleplay/ui build` or run `pnpm dev`.",
-      ),
-    );
+  if (serveUi) {
+    const uiDir = options.uiDir ?? fileURLToPath(new URL("../../ui/dist", import.meta.url));
+    if (existsSync(uiDir)) {
+      app.use("/*", serveStatic({ root: uiDir }));
+      // Missing assets are 404s, not SPA HTML (which would be cached forever).
+      app.get("/assets", (c) => c.notFound());
+      app.get("/assets/*", (c) => c.notFound());
+      const indexHandler = serveStatic({ root: uiDir, path: "index.html" });
+      app.get("*", async (c, next) => {
+        const path = c.req.path;
+        if (
+          path === "/api" ||
+          path.startsWith("/api/") ||
+          path === "/media" ||
+          path.startsWith("/media/") ||
+          path === "/assets" ||
+          path.startsWith("/assets/")
+        ) {
+          return c.notFound();
+        }
+        c.header("cache-control", "no-cache");
+        return indexHandler(c, next);
+      });
+    } else {
+      app.get("/", (c) =>
+        c.text(
+          "RoleplayMCP API is running. Build the UI with `pnpm --filter @roleplay/ui build` or run `pnpm dev`.",
+        ),
+      );
+    }
   }
 
   app.notFound((c) =>

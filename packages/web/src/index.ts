@@ -28,11 +28,14 @@ const config = loadConfig();
 const logger = createLogger(config.logLevel, 1);
 const database = createDatabase(config.databaseUrl, { max: 10 });
 const mediaStore = new LocalMediaStore(config.mediaDir);
+const desktop = process.env.ROLEPLAY_DESKTOP === "1";
 const { app } = createWebApp({
   db: database.db,
   config,
   mediaStore,
   logger,
+  desktop,
+  serveUi: !desktop,
 });
 
 const server = serve(
@@ -50,9 +53,9 @@ const server = serve(
         mcp: `http://${config.webHost}:${info.port}/mcp`,
         docs: `http://${config.webHost}:${info.port}/api/docs`,
       },
-      "roleplay web listening",
+      desktop ? "roleplay desktop api listening" : "roleplay web listening",
     );
-    if (process.env.ROLEPLAY_OPEN_BROWSER === "1") {
+    if (!desktop && process.env.ROLEPLAY_OPEN_BROWSER === "1") {
       openBrowser(`http://${config.webHost}:${info.port}`);
     }
   },

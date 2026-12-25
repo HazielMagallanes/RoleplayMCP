@@ -8,6 +8,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Tauri 2 desktop app as the default packaged UI: embedded React codex assets
+  render immediately while a bundled Node API sidecar starts PostgreSQL on an
+  ephemeral loopback port; native desktop launchers/shortcuts replace the
+  system-browser default on Linux, macOS and Windows.
+- Explicit `roleplaymcp web` mode and `docs/web-hosting.md` for advanced browser
+  hosting deployments; `roleplaymcp start` now opens the desktop app. Desktop
+  API mode serves no static UI, accepts only exact Tauri origins for CORS/origin
+  checks, strips web token/browser env from its sidecar and logs startup/backend
+  output to `desktop.log`.
+- Tauri app packaging in release archives, Rust unit tests plus desktop CI job
+  (fmt/clippy/test), media/API-base resolution and desktop boot retry in the UI,
+  lazy Scalar docs loading, and ADR 0037.
+
 ### Changed
 
 - Refreshed README screenshots with the real _Phantom of Universe 7_ campaign and added a timeline preview.

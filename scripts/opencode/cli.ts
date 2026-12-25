@@ -30,7 +30,8 @@ const HELP = `RoleplayMCP
 
 Usage:
   roleplaymcp setup [--config-dir=<path>] [--state-dir=<path>] [--data-dir=<path>] [--with-plugin] [--force-running]
-  roleplaymcp start [--data-dir=<path>] [--port=<port>]
+  roleplaymcp start [--data-dir=<path>]
+  roleplaymcp web [--data-dir=<path>] [--port=<port>] [--open]
   roleplaymcp stop [--data-dir=<path>]
   roleplaymcp status [--data-dir=<path>]
   roleplaymcp uninstall [--config-dir=<path>] [--state-dir=<path>] [--data-dir=<path>] [--force-running]
@@ -57,6 +58,17 @@ function parsePort(value: string): number {
     throw new Error(`Invalid port "${value}"; expected an integer from 1 to 65535.`);
   }
   return port;
+}
+
+export function desktopBinaryPath(
+  root: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "darwin") {
+    return join(root, "desktop", "RoleplayMCP.app", "Contents", "MacOS", "RoleplayMCP");
+  }
+  if (platform === "win32") return join(root, "desktop", "RoleplayMCP.exe");
+  return join(root, "desktop", "RoleplayMCP");
 }
 
 export function formatCliError(error: unknown): string {
@@ -109,30 +121,59 @@ async function setup(args: string[], env: NodeJS.ProcessEnv, io: CliIO): Promise
   );
 }
 
-async function start(args: string[], env: NodeJS.ProcessEnv, io: CliIO): Promise<number> {
+async function startDesktop(args: string[], env: NodeJS.ProcessEnv, io: CliIO): Promise<number> {
   const root = appRoot();
   const dataDir = dataDirFrom(args, env);
-  const portValue = flagValue(args, "port");
+  const executable = desktopBinaryPath(root);
+  io.out("Starting the RoleplayMCP desktop app...\n");
+  const child = spawn(executable, [], {
+    cwd: root,
+    stdio: "ignore",
+    detached: true,
+    env: {
+      ...env,
+      ROLEPLAY_PACKAGED: "1",
+      ROLEPLAY_DATA_DIR: dataDir,
+      ROLEPLAY_MIGRATIONS_DIR: join(root, "packages", "core", "drizzle"),
+    },
+  });
+  return new Promise((resolveExit) => {
+    child.once("error", (error) => {
+      io.err(`RoleplayMCP desktop app failed to start: ${error.message}\n`);
+      resolveExit(1);
+    });
+    child.once("spawn", () => {
+      child.unref();
+      resolveExit(0);
+    });
+  });
+}
+
+async function startWeb(args: string[], env: NodeJS.ProcessEnv, io: CliIO): Promise<number> {
+  const root = appRoot();
+  const dataDir = dataDirFrom(args, env);
+  const portValue = flagValue(args, "port") ?? env.ROLEPLAY_WEB_PORT;
   const port = portValue ? parsePort(portValue) : await findFreePort();
-  const url = `http://127.0.0.1:${port}`;
-  io.out(`Starting RoleplayMCP at ${url}\n`);
+  const host = env.ROLEPLAY_WEB_HOST ?? "127.0.0.1";
+  const url = `http://${host}:${port}`;
+  io.out(`Starting RoleplayMCP web at ${url}\n`);
   const child = spawn(process.execPath, [join(root, "packages", "web", "dist", "index.js")], {
     cwd: root,
     stdio: "inherit",
     env: {
       ...env,
       ROLEPLAY_PACKAGED: "1",
+      ROLEPLAY_DESKTOP: "0",
       ROLEPLAY_DATA_DIR: dataDir,
       ROLEPLAY_MIGRATIONS_DIR: join(root, "packages", "core", "drizzle"),
-      ROLEPLAY_WEB_HOST: "127.0.0.1",
       ROLEPLAY_WEB_PORT: String(port),
-      ROLEPLAY_OPEN_BROWSER: "1",
+      ROLEPLAY_OPEN_BROWSER: args.includes("--open") ? "1" : "0",
     },
   });
   return new Promise((resolveExit) => {
     child.once("exit", (code) => resolveExit(code ?? 1));
     child.once("error", (error) => {
-      io.err(`RoleplayMCP failed to start: ${error.message}\n`);
+      io.err(`RoleplayMCP web failed to start: ${error.message}\n`);
       resolveExit(1);
     });
   });
@@ -199,7 +240,10 @@ export async function runCli(
       return 0;
     }
     if (command === "start") {
-      return await start(args, env, io);
+      return await startDesktop(args, env, io);
+    }
+    if (command === "web") {
+      return await startWeb(args, env, io);
     }
     if (command === "stop") {
       await stop(args, env, io);

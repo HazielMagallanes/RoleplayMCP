@@ -115,9 +115,15 @@ Meaningful coverage means all of the following, not one global percentage:
 Packaged runtime behavior uses real bundled PostgreSQL binaries in
 `packages/core/test/local-db.test.ts` and the packaged CLI lifecycle/config
 contract in `scripts/opencode/cli.test.ts`; both are part of the 100% per-file
-coverage gate. The release workflow packages every supported platform natively
-and verifies the staged archive contents; installer shell scripts are also
-syntax-checked before release.
+coverage gate. Desktop API mode/CORS and the packaged process entrypoint are
+covered by the web/server tests and root runtime-entrypoint suite, and UI
+API-base/media/desktop-boot behavior by the UI tests. The Tauri crate has Rust
+unit tests for path resolution, data directories, navigation policy, sidecar
+spawning/stopping and startup script generation; CI runs `cargo fmt --check`,
+`cargo clippy -- -D warnings` and `cargo test` in a dedicated desktop job. The
+release workflow builds the Tauri app natively on every target, packages it with
+the Node/PostgreSQL runtime, and verifies the staged archive contents; installer
+shell scripts are also syntax-checked before release.
 
 ## Performance and test-quality proof
 

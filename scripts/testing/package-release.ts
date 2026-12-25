@@ -75,6 +75,7 @@ async function main(): Promise<void> {
       "packages/contracts/package.json",
       "packages/core/package.json",
       "packages/mcp/package.json",
+      "packages/desktop/package.json",
       "packages/ui/package.json",
       "packages/web/package.json",
       "integrations/opencode/plugins/roleplay-enforcer/package.json",
@@ -162,9 +163,75 @@ async function main(): Promise<void> {
       await copyIfExists(candidate, join(stage, "node", "LICENSE"));
     }
 
+    const desktopConfig = JSON.parse(
+      await readFile(join(repoRoot, "packages", "desktop", "src-tauri", "tauri.conf.json"), "utf8"),
+    ) as { version: string };
+    const desktopBinary = join(
+      repoRoot,
+      "packages",
+      "desktop",
+      "src-tauri",
+      "target",
+      "release",
+      process.platform === "win32" ? "RoleplayMCP.exe" : "RoleplayMCP",
+    );
+    if (!existsSync(desktopBinary)) {
+      throw new Error(
+        "Desktop binary is missing. Run `cargo build --release --manifest-path packages/desktop/src-tauri/Cargo.toml` before packaging a release.",
+      );
+    }
+    const desktopDir = join(stage, "desktop");
+    const iconDir = join(repoRoot, "packages", "desktop", "src-tauri", "icons");
+    if (target.startsWith("darwin-")) {
+      const appDir = join(desktopDir, "RoleplayMCP.app");
+      const contentsDir = join(appDir, "Contents");
+      const macosDir = join(contentsDir, "MacOS");
+      const resourcesDir = join(contentsDir, "Resources");
+      await mkdir(macosDir, { recursive: true });
+      await mkdir(resourcesDir, { recursive: true });
+      const appBinary = join(macosDir, "RoleplayMCP");
+      await copyFile(desktopBinary, appBinary);
+      await chmod(appBinary, 0o755);
+      await copyFile(join(iconDir, "icon.icns"), join(resourcesDir, "RoleplayMCP.icns"));
+      await writeFile(
+        join(contentsDir, "Info.plist"),
+        `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>RoleplayMCP</string>
+  <key>CFBundleDisplayName</key><string>RoleplayMCP</string>
+  <key>CFBundleIdentifier</key><string>ai.roleplaymcp.app</string>
+  <key>CFBundleExecutable</key><string>RoleplayMCP</string>
+  <key>CFBundleIconFile</key><string>RoleplayMCP.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${desktopConfig.version}</string>
+  <key>CFBundleVersion</key><string>${desktopConfig.version}</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+</dict>
+</plist>
+`,
+      );
+    } else {
+      await mkdir(desktopDir, { recursive: true });
+      const appBinary = join(
+        desktopDir,
+        process.platform === "win32" ? "RoleplayMCP.exe" : "RoleplayMCP",
+      );
+      await copyFile(desktopBinary, appBinary);
+      if (process.platform !== "win32") await chmod(appBinary, 0o755);
+      if (process.platform === "linux") {
+        await copyFile(join(iconDir, "icon.png"), join(desktopDir, "icon.png"));
+      }
+    }
+
     await writeFile(
       join(stage, "THIRD_PARTY_NOTICES.md"),
-      `# Third-party notices\n\nRoleplayMCP bundles Node.js (MIT-style license, see \`node/LICENSE\`) and native PostgreSQL binaries from the embedded-postgres binary packages (Apache License 2.0 / PostgreSQL License; see \`node_modules/@embedded-postgres/*/LICENSE.md\`). Other JavaScript dependencies and their licenses are installed under \`node_modules/\`.\n`,
+      `# Third-party notices\n\nRoleplayMCP bundles Node.js (MIT-style license, see \`node/LICENSE\`), native PostgreSQL binaries from the embedded-postgres binary packages (Apache License 2.0 / PostgreSQL License; see \`node_modules/@embedded-postgres/*/LICENSE.md\`) and the Tauri desktop runtime (Apache License 2.0 / MIT). Other JavaScript dependencies and their licenses are installed under \`node_modules/\`.\n`,
     );
 
     const isWindows = target.startsWith("windows-");

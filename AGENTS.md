@@ -13,6 +13,7 @@ precedence for this repository.
 - `packages/mcp` — MCP tools, prompts and server instructions.
 - `packages/web` — Hono API, OpenAPI, media routes, HTTP MCP and static UI.
 - `packages/ui` — React codex, theming and UI locales.
+- `packages/desktop` — Tauri 2 desktop app shell, sidecar lifecycle and packaging.
 - `integrations/opencode` — global Roleplay agent, import skill and optional
   persistence enforcer plugin.
 - `scripts` — smoke tests and the OpenCode installer.
@@ -25,6 +26,8 @@ pnpm install
 pnpm bootstrap          # starts PostgreSQL and applies migrations
 pnpm seed:demo          # optional demo campaign
 pnpm dev                # web API + Vite UI
+pnpm desktop:build      # cargo release build of the Tauri app (after pnpm build)
+pnpm desktop:test       # Rust desktop unit tests
 pnpm check              # format, lint, typecheck, tests and build
 pnpm test:e2e           # Playwright smoke tests
 pnpm db:generate        # after a schema change

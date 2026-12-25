@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, PageLoading } from "@/components/States";
 import { TruncatedNotice } from "@/components/TruncatedNotice";
 import { getFaction } from "@/lib/api";
 import { cn, statusDot } from "@/lib/format";
+import { mediaUrl } from "@/lib/backend";
 
 export function FactionDetailPage() {
   const { campaign: slug, faction: factionRef } = useParams<{
@@ -31,6 +32,7 @@ export function FactionDetailPage() {
   const faction = factionQuery.data?.faction;
   const events = factionQuery.data?.events ?? [];
   if (!faction) return <EmptyState title={t("factions.notFound")} />;
+  const emblemUrl = faction.imageUrl ? mediaUrl(faction.imageUrl) : null;
 
   return (
     <div>
@@ -52,9 +54,9 @@ export function FactionDetailPage() {
                     "radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 62%)",
                 }}
               />
-              {faction.imageUrl ? (
+              {emblemUrl ? (
                 <img
-                  src={faction.imageUrl}
+                  src={emblemUrl}
                   alt={t("factions.emblemAlt", { name: faction.name })}
                   className="relative z-10 h-full w-full object-cover"
                 />

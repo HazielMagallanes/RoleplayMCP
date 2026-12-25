@@ -80,6 +80,16 @@ variants with ETag caching. When a token is configured the cache is `private`;
 without a token it is `public`. The upload/delete/media routes are included in
 the generated OpenAPI document.
 
+## Desktop API mode
+
+The Tauri desktop app starts the API with `ROLEPLAY_DESKTOP=1` on
+`127.0.0.1` with an ephemeral port and `serveUi` disabled. In this mode the API
+serves no static UI, adds CORS/preflight responses only for exact Tauri origins
+(`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) and
+accepts those origins for mutation checks. Ordinary web hosting keeps its
+same-origin/strict-origin behavior and serves the UI and docs; see
+[web-hosting.md](web-hosting.md).
+
 ## MCP
 
 `POST /mcp` is a stateless Streamable HTTP endpoint. `GET`/`DELETE` return 405 in
