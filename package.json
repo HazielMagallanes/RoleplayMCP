@@ -1,6 +1,6 @@
 {
   "name": "roleplaymcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Persistent campaign memory for tabletop-style roleplay with AI agents.",
   "private": true,
   "license": "MIT",

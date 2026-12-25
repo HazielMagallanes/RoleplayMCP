@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
 ### Added
 
 - Tauri 2 desktop app as the default packaged UI: embedded React codex assets
@@ -22,6 +24,11 @@ and this project adheres to
 - Tauri app packaging in release archives, Rust unit tests plus desktop CI job
   (fmt/clippy/test), media/API-base resolution and desktop boot retry in the UI,
   lazy Scalar docs loading, and ADR 0037.
+- Desktop launchers for the packaged app: Linux also writes an executable XDG
+  Desktop entry next to the app-menu item, macOS links
+  `~/Desktop/RoleplayMCP.app` next to `~/Applications/RoleplayMCP.app`, and
+  Windows adds a Desktop `RoleplayMCP.lnk` next to the Start Menu shortcut;
+  updates recreate them and uninstall removes them.
 
 ### Fixed
 
@@ -32,6 +39,9 @@ and this project adheres to
 ### Changed
 
 - Refreshed README screenshots with the real _Phantom of Universe 7_ campaign and added a timeline preview.
+- README and Spanish translation now present the Tauri desktop app as the default
+  UI and open path; `pnpm dev` and web hosting are documented as development or
+  explicit browser-hosting workflows.
 
 ## [0.2.0] - 2026-12-24
 
@@ -361,6 +371,7 @@ and this project adheres to
   templates, agent instructions and Dependabot/CodeQL configuration.
 - Spanish README moved under `translations/es/`.
 
-[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.3.0
 [0.2.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.2.0
 [0.1.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.1.0
