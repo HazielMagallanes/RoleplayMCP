@@ -14,7 +14,7 @@ No cloud account. No repeated lore dumps. Your campaign stays yours.
 
 **English** · [Español](translations/es/README.md)
 
-![RoleplayMCP campaign overview showing the world state, characters, factions and recent scenes](docs/assets/overview.png)
+![Phantom of Universe 7 campaign overview showing the world state, characters, factions and recent scenes](docs/assets/overview.png)
 
 [Download](#download) · [Why RoleplayMCP](#why-roleplaymcp) · [Try it in a minute](#try-it-in-a-minute) · [Play with your agent](#play-with-your-ai-agent) · [What's inside](#whats-inside) · [Docs](#documentation)
 
@@ -108,11 +108,13 @@ Or build and use the stdio binary with `pnpm start:mcp`. When `ROLEPLAY_API_TOKE
 
 ## A look inside the codex
 
-| Character sheets                                                                  | Factions, relations and reputation                                       |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| ![Character sheet view in the RoleplayMCP codex](docs/assets/character-sheet.png) | ![Faction detail view in the RoleplayMCP codex](docs/assets/faction.png) |
+| Character sheets                                                                                                              | Factions, relations and reputation                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| ![Frieza character sheet in the RoleplayMCP codex showing portrait, story, stats and skills](docs/assets/character-sheet.png) | ![Frieza Force faction detail in the RoleplayMCP codex showing ideology, goals, resources and members](docs/assets/faction.png) |
 
-The codex is a real web app: browse a campaign overview, filter and paginate every catalogue, open full character and faction sheets, inspect inventories and relationships, review the timeline and tune the campaign palette.
+The codex is a real web app: browse a campaign overview, filter and paginate every catalogue, open full character and faction sheets, inspect inventories and relationships, review the timeline and tune the campaign palette. The screenshots show a real campaign, _Phantom of Universe 7_.
+
+![Campaign timeline in the RoleplayMCP codex showing dated milestones, scenes, locations and tags](docs/assets/timeline.png)
 
 ## What's inside
 

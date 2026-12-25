@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- Refreshed README screenshots with the real _Phantom of Universe 7_ campaign and added a timeline preview.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

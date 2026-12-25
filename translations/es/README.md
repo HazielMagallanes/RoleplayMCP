@@ -16,7 +16,7 @@ Sin cuenta en la nube. Sin repetir el trasfondo en cada sesión. Tu campaña es 
 
 > Traducción al español. La versión canónica es [README.md](../../README.md); si hay diferencias, prevalece la versión en inglés. La documentación detallada está en inglés por ahora.
 
-![Vista general de una campaña en RoleplayMCP con el estado del mundo, personajes, facciones y escenas recientes](../../docs/assets/overview.png)
+![Vista general de la campaña Phantom of Universe 7 en RoleplayMCP con el estado del mundo, personajes, facciones y escenas recientes](../../docs/assets/overview.png)
 
 [Descargar](#descargar) · [Por qué RoleplayMCP](#por-qué-roleplaymcp) · [Probalo en un minuto](#probalo-en-un-minuto) · [Jugá con tu agente](#jugá-con-tu-agente-de-ia) · [Qué incluye](#qué-incluye) · [Docs](#documentación)
 
@@ -110,11 +110,13 @@ O compilá y usá el binario stdio con `pnpm start:mcp`. Si configurás `ROLEPLA
 
 ## Un vistazo al códice
 
-| Fichas de personaje                                                                               | Facciones, relaciones y reputación                                                        |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| ![Vista de ficha de personaje en el códice de RoleplayMCP](../../docs/assets/character-sheet.png) | ![Vista de detalle de facción en el códice de RoleplayMCP](../../docs/assets/faction.png) |
+| Fichas de personaje                                                                                                                                  | Facciones, relaciones y reputación                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Ficha de personaje de Frieza en el códice de RoleplayMCP con retrato, historia, estadísticas y habilidades](../../docs/assets/character-sheet.png) | ![Detalle de la facción Frieza Force en el códice de RoleplayMCP con ideología, objetivos, recursos y miembros](../../docs/assets/faction.png) |
 
-El códice es una aplicación web real: recorré el resumen de una campaña, filtrá y paginá cada catálogo, abrí fichas completas de personajes y facciones, revisá inventarios y relaciones, consultá la cronología y ajustá la paleta de la campaña.
+El códice es una aplicación web real: recorré el resumen de una campaña, filtrá y paginá cada catálogo, abrí fichas completas de personajes y facciones, revisá inventarios y relaciones, consultá la cronología y ajustá la paleta de la campaña. Las capturas muestran una campaña real, _Phantom of Universe 7_.
+
+![Cronología de la campaña en el códice de RoleplayMCP con hitos, escenas, ubicaciones y etiquetas fechadas](../../docs/assets/timeline.png)
 
 ## Qué incluye
 
