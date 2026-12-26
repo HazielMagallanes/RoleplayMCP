@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { referenceSchema } from "./common.js";
 
 export const CHAT_MESSAGE_MAX_LENGTH = 50_000;
+export const CHAT_SESSION_PAGE_DEFAULT_LIMIT = 20;
+export const CHAT_SESSION_PAGE_MAX_LIMIT = 50;
 
 const chatFormAnswerValueSchema = z.union([
   z.string().max(10_000),
@@ -80,26 +83,69 @@ export const chatFormSchema = z.object({
   fields: z.array(chatFormFieldSchema).min(1),
 });
 
+export const chatModelSchema = z.object({
+  providerID: z.string(),
+  id: z.string(),
+});
+
 export const chatSessionSchema = z.object({
   id: z.string(),
   title: z.string().nullable(),
   agent: z.string().nullable(),
-  model: z
-    .object({
-      providerID: z.string(),
-      id: z.string(),
-    })
-    .nullable(),
+  model: chatModelSchema.nullable(),
 });
 
 export const chatStateSchema = z.object({
-  session: chatSessionSchema,
+  session: chatSessionSchema.nullable(),
   messages: z.array(chatMessageSchema),
   permissions: z.array(chatPermissionSchema),
   forms: z.array(chatFormSchema),
   running: z.boolean(),
   truncated: z.array(z.string()).optional(),
 });
+
+export const chatSessionCandidateSchema = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  agent: z.string().nullable(),
+  model: chatModelSchema.nullable(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  directory: z.string().nullable(),
+  running: z.boolean(),
+  linkedCampaign: z
+    .object({
+      slug: z.string(),
+      name: z.string(),
+    })
+    .nullable(),
+});
+
+export const chatSessionPageSchema = z.object({
+  sessions: z.array(chatSessionCandidateSchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const chatSessionListQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(CHAT_SESSION_PAGE_MAX_LIMIT)
+    .default(CHAT_SESSION_PAGE_DEFAULT_LIMIT),
+  cursor: z.string().trim().min(1).max(500).optional(),
+});
+
+export const chatSessionLinkInputSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("existing"),
+    sessionId: referenceSchema,
+  }),
+  z.object({
+    mode: z.literal("new"),
+  }),
+]);
 
 export const chatSendResultSchema = z.object({
   accepted: z.literal(true),
@@ -159,6 +205,10 @@ export type ChatFormField = z.output<typeof chatFormFieldSchema>;
 export type ChatForm = z.output<typeof chatFormSchema>;
 export type ChatSession = z.output<typeof chatSessionSchema>;
 export type ChatState = z.output<typeof chatStateSchema>;
+export type ChatSessionCandidate = z.output<typeof chatSessionCandidateSchema>;
+export type ChatSessionPage = z.output<typeof chatSessionPageSchema>;
+export type ChatSessionListQuery = z.output<typeof chatSessionListQuerySchema>;
+export type ChatSessionLinkInput = z.output<typeof chatSessionLinkInputSchema>;
 export type ChatSendResult = z.output<typeof chatSendResultSchema>;
 export type ChatInterruptResult = z.output<typeof chatInterruptResultSchema>;
 export type ChatEvent = z.output<typeof chatEventSchema>;

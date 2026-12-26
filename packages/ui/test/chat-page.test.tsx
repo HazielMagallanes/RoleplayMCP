@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ChatEvent, ChatForm, ChatState } from "@roleplay/contracts";
 import "../src/i18n";
 import { ChatPage } from "../src/pages/ChatPage";
 import * as api from "@/lib/api";
 import * as chatStream from "@/lib/chat-stream";
+import { renderWithProviders } from "./helpers";
 
 vi.mock("@/components/CampaignLayout", () => ({
   useCampaign: () => ({
@@ -15,6 +16,8 @@ vi.mock("@/components/CampaignLayout", () => ({
 
 vi.mock("@/lib/api", () => ({
   getChatState: vi.fn(),
+  listChatSessions: vi.fn(),
+  linkChatSession: vi.fn(),
   sendChatMessage: vi.fn(),
   interruptChat: vi.fn(),
   replyChatPermission: vi.fn(),
@@ -103,6 +106,23 @@ beforeEach(() => {
     return promise;
   });
   vi.mocked(api.getChatState).mockResolvedValue(chatState());
+  vi.mocked(api.listChatSessions).mockResolvedValue({
+    sessions: [
+      {
+        id: "ses_existing",
+        title: "Running session",
+        agent: "roleplay",
+        model: { providerID: "test-provider", id: "test-model" },
+        createdAt: 1,
+        updatedAt: Date.UTC(2026, 0, 2),
+        directory: "/campaigns/demo",
+        running: false,
+        linkedCampaign: null,
+      },
+    ],
+    nextCursor: null,
+  });
+  vi.mocked(api.linkChatSession).mockResolvedValue(chatState());
   vi.mocked(api.sendChatMessage).mockResolvedValue({
     accepted: true,
     messageId: "msg_new",
@@ -121,7 +141,7 @@ afterEach(() => {
 
 async function renderLoaded(state: ChatState = chatState()): Promise<void> {
   vi.mocked(api.getChatState).mockResolvedValue(state);
-  render(<ChatPage />);
+  renderWithProviders(<ChatPage />);
   await screen.findByRole("form", { name: "Message composer" });
   await waitFor(() => expect(streams).toHaveLength(1));
 }
@@ -135,7 +155,7 @@ async function emit(handle: StreamHandle, event: ChatEvent): Promise<void> {
 describe("ChatPage", () => {
   it("explains that chat is desktop-only outside the desktop runtime", () => {
     setDesktop(false);
-    render(<ChatPage />);
+    renderWithProviders(<ChatPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Campaign Chat" })).toBeInTheDocument();
     expect(screen.getByText("Chat lives in the desktop app")).toBeInTheDocument();
     expect(api.getChatState).not.toHaveBeenCalled();
@@ -147,7 +167,7 @@ describe("ChatPage", () => {
     vi.mocked(api.getChatState)
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce(chatState());
-    render(<ChatPage />);
+    renderWithProviders(<ChatPage />);
     expect(screen.getByRole("status", { name: "Loading…" })).toBeInTheDocument();
     await act(async () => {
       pending.reject(new Error("OpenCode unavailable."));
@@ -195,6 +215,7 @@ describe("ChatPage", () => {
     expect(toolList).toHaveTextContent("roleplay_turncompleted");
     expect(toolList).toHaveTextContent("roleplay_imagefailed");
     expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Change session" })).toBeDisabled();
   });
 
   it("applies streamed events and refreshes state when execution ends", async () => {
@@ -368,6 +389,152 @@ describe("ChatPage", () => {
     await waitFor(() => expect(screen.queryByRole("complementary")).not.toBeInTheDocument());
   });
 
+  it("links an existing session from onboarding before starting the stream", async () => {
+    vi.mocked(api.getChatState)
+      .mockResolvedValueOnce(chatState({ session: null }))
+      .mockResolvedValue(chatState());
+    vi.mocked(api.linkChatSession).mockResolvedValue(chatState());
+    renderWithProviders(<ChatPage />);
+
+    expect(await screen.findByRole("heading", { name: "Link a chat session" })).toBeInTheDocument();
+    expect(await screen.findByText("Running session")).toBeInTheDocument();
+    expect(streams).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Track Running session" }));
+    await waitFor(() =>
+      expect(api.linkChatSession).toHaveBeenCalledWith("demo", {
+        mode: "existing",
+        sessionId: "ses_existing",
+      }),
+    );
+    expect(await screen.findByRole("form", { name: "Message composer" })).toBeInTheDocument();
+    await waitFor(() => expect(streams).toHaveLength(1));
+    expect(api.getChatState).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Chat: Demo Crown")).toBeInTheDocument();
+  });
+
+  it("starts a new dedicated session and surfaces onboarding link errors", async () => {
+    vi.mocked(api.getChatState)
+      .mockResolvedValueOnce(chatState({ session: null }))
+      .mockResolvedValue(chatState());
+    vi.mocked(api.listChatSessions).mockResolvedValue({ sessions: [], nextCursor: null });
+    vi.mocked(api.linkChatSession)
+      .mockRejectedValueOnce(new Error("Could not link session."))
+      .mockResolvedValueOnce(chatState());
+    renderWithProviders(<ChatPage />);
+
+    expect(await screen.findByText("No OpenCode sessions found")).toBeInTheDocument();
+    const startNew = screen.getByRole("button", { name: "Start a new dedicated chat" });
+    fireEvent.click(startNew);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not link session.");
+    expect(screen.getByRole("heading", { name: "Link a chat session" })).toBeInTheDocument();
+    expect(streams).toHaveLength(0);
+
+    fireEvent.click(startNew);
+    await waitFor(() =>
+      expect(api.linkChatSession).toHaveBeenLastCalledWith("demo", { mode: "new" }),
+    );
+    expect(await screen.findByRole("form", { name: "Message composer" })).toBeInTheDocument();
+    await waitFor(() => expect(streams).toHaveLength(1));
+  });
+
+  it("shows session details and changes the linked session without duplicating streams", async () => {
+    vi.mocked(api.getChatState).mockResolvedValueOnce(
+      chatState({
+        session: { id: "ses_1", title: null, agent: null, model: null },
+      }),
+    );
+    renderWithProviders(<ChatPage />);
+    expect(await screen.findByRole("form", { name: "Message composer" })).toBeInTheDocument();
+    await waitFor(() => expect(streams).toHaveLength(1));
+    expect(screen.getByText("Untitled session")).toBeInTheDocument();
+    expect(screen.getByText("Unknown · Unknown")).toBeInTheDocument();
+
+    vi.mocked(api.listChatSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "ses_1",
+          title: null,
+          agent: null,
+          model: null,
+          createdAt: 1,
+          updatedAt: Date.UTC(2026, 0, 2),
+          directory: null,
+          running: false,
+          linkedCampaign: { slug: "demo", name: "Demo Crown" },
+        },
+        {
+          id: "ses_other",
+          title: "Other run",
+          agent: "roleplay",
+          model: { providerID: "p", id: "m" },
+          createdAt: 1,
+          updatedAt: Date.UTC(2026, 0, 2),
+          directory: "/campaigns",
+          running: false,
+          linkedCampaign: null,
+        },
+      ],
+      nextCursor: null,
+    });
+    const linkedOther = chatState({
+      session: {
+        id: "ses_other",
+        title: "Other run",
+        agent: "roleplay",
+        model: { providerID: "p", id: "m" },
+      },
+    });
+    vi.mocked(api.getChatState).mockResolvedValue(linkedOther);
+    vi.mocked(api.linkChatSession).mockResolvedValue(linkedOther);
+
+    fireEvent.click(screen.getByRole("button", { name: "Change session" }));
+    expect(
+      await screen.findByRole("heading", { name: "Choose an OpenCode session" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Choose another session to follow in this campaign. The previous OpenCode session is not modified.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByRole("heading", { name: "Choose an OpenCode session" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Change session" }));
+    expect(await screen.findByText("Other run")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Track Other run" }));
+    await waitFor(() =>
+      expect(api.linkChatSession).toHaveBeenCalledWith("demo", {
+        mode: "existing",
+        sessionId: "ses_other",
+      }),
+    );
+    await waitFor(() => expect(streams).toHaveLength(2));
+    expect(streams[0]?.signal.aborted).toBe(true);
+    expect(screen.getByText("Other run")).toBeInTheDocument();
+    expect(screen.getByText("roleplay · p/m")).toBeInTheDocument();
+
+    const linkedNew = chatState({
+      session: {
+        id: "ses_new",
+        title: "Chat: Demo Crown",
+        agent: "roleplay",
+        model: { providerID: "p", id: "m" },
+      },
+    });
+    vi.mocked(api.getChatState).mockResolvedValue(linkedNew);
+    vi.mocked(api.linkChatSession).mockResolvedValue(linkedNew);
+    fireEvent.click(screen.getByRole("button", { name: "Change session" }));
+    expect(await screen.findByText("Other run", { selector: "li p" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start a new dedicated chat" }));
+    await waitFor(() =>
+      expect(api.linkChatSession).toHaveBeenLastCalledWith("demo", { mode: "new" }),
+    );
+    await waitFor(() => expect(streams).toHaveLength(3));
+    expect(screen.getByText("Chat: Demo Crown")).toBeInTheDocument();
+  });
+
   it("reconnects after stream failures, reloads snapshots and ignores late events", async () => {
     await renderLoaded();
     vi.useFakeTimers();
@@ -405,7 +572,7 @@ describe("ChatPage", () => {
   it("stops updating after unmount during load, events and stream waits", async () => {
     const pendingState = deferred<ChatState>();
     vi.mocked(api.getChatState).mockReturnValueOnce(pendingState.promise);
-    const firstView = render(<ChatPage />);
+    const firstView = renderWithProviders(<ChatPage />);
     firstView.unmount();
     await act(async () => {
       pendingState.resolve(chatState());
@@ -415,7 +582,7 @@ describe("ChatPage", () => {
 
     const rejectedState = deferred<ChatState>();
     vi.mocked(api.getChatState).mockReturnValueOnce(rejectedState.promise);
-    const rejectedView = render(<ChatPage />);
+    const rejectedView = renderWithProviders(<ChatPage />);
     rejectedView.unmount();
     await act(async () => {
       rejectedState.reject(new Error("late failure"));
@@ -423,7 +590,7 @@ describe("ChatPage", () => {
     });
 
     vi.mocked(api.getChatState).mockResolvedValueOnce(chatState());
-    const view = render(<ChatPage />);
+    const view = renderWithProviders(<ChatPage />);
     await screen.findByRole("form", { name: "Message composer" });
     await waitFor(() => expect(streams).toHaveLength(1));
     const handle = streams[0]!;
@@ -435,7 +602,7 @@ describe("ChatPage", () => {
     });
 
     vi.mocked(api.getChatState).mockResolvedValueOnce(chatState());
-    const rejectView = render(<ChatPage />);
+    const rejectView = renderWithProviders(<ChatPage />);
     await screen.findByRole("form", { name: "Message composer" });
     await waitFor(() => expect(streams).toHaveLength(2));
     const rejectHandle = streams[1]!;
@@ -446,7 +613,7 @@ describe("ChatPage", () => {
     });
 
     vi.mocked(api.getChatState).mockResolvedValueOnce(chatState());
-    const secondView = render(<ChatPage />);
+    const secondView = renderWithProviders(<ChatPage />);
     await screen.findByRole("form", { name: "Message composer" });
     await waitFor(() => expect(streams).toHaveLength(3));
     const secondHandle = streams[2]!;

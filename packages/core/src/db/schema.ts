@@ -95,7 +95,7 @@ export const campaignChatSessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("campaign_chat_sessions_opencode_idx").on(table.opencodeSessionId)],
+  (table) => [uniqueIndex("campaign_chat_sessions_opencode_idx").on(table.opencodeSessionId)],
 );
 
 export const worldSections = pgTable(

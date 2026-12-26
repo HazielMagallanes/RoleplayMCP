@@ -18,10 +18,30 @@ export interface OpenCodeModelRef {
 
 export interface OpenCodeSession {
   id: string;
+  parentID?: string | null;
   title?: string | null;
   agent?: string | null;
   model?: OpenCodeModelRef | null;
-  time?: { created?: number; updated?: number; archived?: number };
+  location?: { directory?: string } | null;
+  metadata?: Record<string, unknown> | null;
+  time?: {
+    created?: number;
+    updated?: number;
+    archived?: number;
+    busy?: number;
+    idle?: number;
+  };
+}
+
+export interface OpenCodeSessionListQuery {
+  search?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface OpenCodeSessionPage {
+  sessions: OpenCodeSession[];
+  nextCursor: string | null;
 }
 
 export interface OpenCodeSyntheticInput {
@@ -181,6 +201,25 @@ export class OpenCodeClient {
     const response = await this.request(`/api/session/${encodeURIComponent(sessionId)}`, {}, true);
     if (response.status === 404) return null;
     return ((await response.json()) as { data: OpenCodeSession }).data;
+  }
+
+  async listSessions(query: OpenCodeSessionListQuery = {}): Promise<OpenCodeSessionPage> {
+    const params = new URLSearchParams({
+      order: "desc",
+      parentID: "null",
+      archived: "false",
+      limit: String(query.limit ?? 20),
+    });
+    if (query.search) params.set("search", query.search);
+    if (query.cursor) params.set("cursor", query.cursor);
+    const result = await this.json<{
+      data: OpenCodeSession[];
+      cursor?: { next?: string | null };
+    }>(`/api/session?${params.toString()}`);
+    return {
+      sessions: result.data,
+      nextCursor: result.cursor?.next ?? null,
+    };
   }
 
   async synthetic(sessionId: string, input: OpenCodeSyntheticInput): Promise<void> {

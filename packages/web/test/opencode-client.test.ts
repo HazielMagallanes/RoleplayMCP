@@ -62,6 +62,53 @@ describe("OpenCodeClient", () => {
     });
   });
 
+  it("lists root sessions with pagination, ordering and search filters", async () => {
+    server.state.sessions.set("ses_old", {
+      id: "ses_old",
+      title: "Old campaign",
+      time: { created: 1, updated: 2 },
+    });
+    await expect(client.listSessions()).resolves.toEqual({
+      sessions: [
+        {
+          id: "ses_old",
+          title: "Old campaign",
+          time: { created: 1, updated: 2 },
+        },
+      ],
+      nextCursor: null,
+    });
+    const defaultCall = server.calls.at(-1);
+    expect(defaultCall?.path).toBe("/api/session");
+    expect(defaultCall?.query.get("order")).toBe("desc");
+    expect(defaultCall?.query.get("parentID")).toBe("null");
+    expect(defaultCall?.query.get("archived")).toBe("false");
+    expect(defaultCall?.query.get("limit")).toBe("20");
+    expect(defaultCall?.query.get("search")).toBeNull();
+    expect(defaultCall?.query.get("cursor")).toBeNull();
+
+    intercept = (_req, res, _url) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          data: [{ id: "ses_next", title: "Harbor" }],
+          cursor: { next: "cursor-2" },
+        }),
+      );
+      return true;
+    };
+    await expect(
+      client.listSessions({ search: "harbor", limit: 5, cursor: "cursor-1" }),
+    ).resolves.toEqual({
+      sessions: [{ id: "ses_next", title: "Harbor" }],
+      nextCursor: "cursor-2",
+    });
+    const filteredCall = server.calls.at(-1);
+    expect(filteredCall?.query.get("limit")).toBe("5");
+    expect(filteredCall?.query.get("search")).toBe("harbor");
+    expect(filteredCall?.query.get("cursor")).toBe("cursor-1");
+  });
+
   it("covers prompts, interrupts, permissions and forms", async () => {
     server.state.sessions.set("ses_1", { id: "ses_1" });
     server.state.active = { ses_1: { type: "running" } };

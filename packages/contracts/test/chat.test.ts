@@ -5,6 +5,9 @@ import {
   chatFormReplySchema,
   chatMessageInputSchema,
   chatPermissionReplySchema,
+  chatSessionLinkInputSchema,
+  chatSessionListQuerySchema,
+  chatSessionPageSchema,
   chatStateSchema,
 } from "../src/index.js";
 
@@ -70,7 +73,67 @@ describe("chat contracts", () => {
     expect(
       chatStateSchema.safeParse({ ...state, session: { ...state.session, model: null } }).success,
     ).toBe(true);
+    expect(
+      chatStateSchema.safeParse({
+        ...state,
+        session: null,
+        messages: [],
+        permissions: [],
+        forms: [],
+        running: false,
+      }).success,
+    ).toBe(true);
     expect(chatStateSchema.safeParse({ ...state, forms: [{ id: "bad" }] }).success).toBe(false);
+  });
+
+  it("validates chat session candidates, pagination queries and link inputs", () => {
+    const candidate = {
+      id: "ses_1",
+      title: "Harbor",
+      agent: "roleplay",
+      model: { providerID: "p", id: "m" },
+      createdAt: 1,
+      updatedAt: 2,
+      directory: "/campaigns",
+      running: false,
+      linkedCampaign: null,
+    };
+    const page = { sessions: [candidate], nextCursor: "cursor-2" };
+    expect(chatSessionPageSchema.parse(page)).toMatchObject(page);
+    expect(
+      chatSessionPageSchema.safeParse({
+        sessions: [{ ...candidate, linkedCampaign: { slug: "demo", name: "Demo" } }],
+        nextCursor: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      chatSessionPageSchema.safeParse({ sessions: [{ id: "bad" }], nextCursor: null }).success,
+    ).toBe(false);
+
+    expect(chatSessionListQuerySchema.parse({})).toEqual({ limit: 20 });
+    expect(
+      chatSessionListQuerySchema.parse({ q: " harbor ", limit: "50", cursor: " c1 " }),
+    ).toEqual({
+      q: "harbor",
+      limit: 50,
+      cursor: "c1",
+    });
+    expect(chatSessionListQuerySchema.safeParse({ limit: "0" }).success).toBe(false);
+    expect(chatSessionListQuerySchema.safeParse({ limit: "51" }).success).toBe(false);
+    expect(chatSessionListQuerySchema.safeParse({ limit: "2.5" }).success).toBe(false);
+    expect(chatSessionListQuerySchema.safeParse({ q: "x".repeat(201) }).success).toBe(false);
+    expect(chatSessionListQuerySchema.safeParse({ cursor: "x".repeat(501) }).success).toBe(false);
+    expect(chatSessionListQuerySchema.safeParse({ cursor: " " }).success).toBe(false);
+
+    expect(chatSessionLinkInputSchema.parse({ mode: "new" })).toEqual({ mode: "new" });
+    expect(chatSessionLinkInputSchema.parse({ mode: "existing", sessionId: " ses_1 " })).toEqual({
+      mode: "existing",
+      sessionId: "ses_1",
+    });
+    expect(chatSessionLinkInputSchema.safeParse({ mode: "existing", sessionId: " " }).success).toBe(
+      false,
+    );
+    expect(chatSessionLinkInputSchema.safeParse({ mode: "other" }).success).toBe(false);
   });
 
   it("validates every chat event variant", () => {

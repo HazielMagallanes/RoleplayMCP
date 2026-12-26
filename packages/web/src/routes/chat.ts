@@ -7,6 +7,8 @@ import {
   chatFormReplySchema,
   chatMessageInputSchema,
   chatPermissionReplySchema,
+  chatSessionLinkInputSchema,
+  chatSessionListQuerySchema,
   referenceSchema,
 } from "@roleplay/contracts";
 import { resolveCampaign, type Logger, type ResolvedCampaign } from "@roleplay/core";
@@ -63,6 +65,24 @@ function registerChatRoutes(app: App, options: WebAppOptions, chat: ChatApi): vo
     }),
   );
 
+  app.get("/api/campaigns/:campaign/chat/sessions", (c) =>
+    chatAction(c, logger, async () => {
+      await chatCampaign(c, options);
+      const query = chatSessionListQuerySchema.parse(c.req.query());
+      const page = await chat.listSessions(query);
+      return c.json(page, 200);
+    }),
+  );
+
+  app.post("/api/campaigns/:campaign/chat/session", (c) =>
+    chatAction(c, logger, async () => {
+      const campaign = await chatCampaign(c, options);
+      const input = await parseJson(c, chatSessionLinkInputSchema);
+      const state = await chat.linkSession(campaign, input);
+      return c.json(state, 200);
+    }),
+  );
+
   app.post("/api/campaigns/:campaign/chat/messages", (c) =>
     chatAction(c, logger, async () => {
       const campaign = await chatCampaign(c, options);
@@ -113,6 +133,7 @@ function registerChatRoutes(app: App, options: WebAppOptions, chat: ChatApi): vo
   app.get("/api/campaigns/:campaign/chat/events", (c) =>
     chatAction(c, logger, async () => {
       const campaign = await chatCampaign(c, options);
+      await chat.ensureLinked(campaign);
       return streamSSE(c, async (stream) => {
         const controller = new AbortController();
         stream.onAbort(() => controller.abort());

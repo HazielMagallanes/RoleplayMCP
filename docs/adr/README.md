@@ -43,4 +43,5 @@ superseded rather than rewriting history.
 | [0036](0036-per-campaign-image-host-allowlist/README.md)            | Accepted                     | Per-campaign editable image host allowlist and settings UI            |
 | [0037](0037-tauri-desktop-app/README.md)                            | Accepted                     | Tauri desktop app as default UI with explicit web hosting mode        |
 | [0038](0038-bigint-stat-values/README.md)                           | Accepted                     | Signed 64-bit stat values with decimal-string API boundaries          |
-| [0039](0039-desktop-campaign-chat/README.md)                        | Accepted                     | Desktop campaign chat backed by local OpenCode via sidecar proxy      |
+| [0039](0039-desktop-campaign-chat/README.md)                        | Extended by 0040             | Desktop campaign chat backed by local OpenCode via sidecar proxy      |
+| [0040](0040-existing-opencode-session-linking/README.md)            | Accepted                     | Link existing OpenCode sessions to campaigns without modifying them   |

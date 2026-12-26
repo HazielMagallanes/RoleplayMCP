@@ -12,8 +12,11 @@ import {
   chatOkSchema,
   chatPermissionReplySchema,
   chatSendResultSchema,
+  chatSessionLinkInputSchema,
+  chatSessionPageSchema,
   chatStateSchema,
   type ChatFormReplyInput,
+  type ChatSessionLinkInput,
   eventPageSchema,
   eventSchema,
   factionDetailSchema,
@@ -33,6 +36,9 @@ export type {
   ChatPermission,
   ChatSendResult,
   ChatSession,
+  ChatSessionCandidate,
+  ChatSessionPage,
+  ChatSessionLinkInput,
   ChatState,
   ChatTool,
 } from "@roleplay/contracts";
@@ -341,6 +347,31 @@ export type ChatFormAnswer = ChatFormReplyInput["answer"];
 
 export function getChatState(campaign: string): Promise<z.output<typeof chatStateSchema>> {
   return request(`/api/campaigns/${encodeURIComponent(campaign)}/chat`, undefined, chatStateSchema);
+}
+
+export function listChatSessions(
+  campaign: string,
+  params: { q?: string; limit?: number; cursor?: string } = {},
+): Promise<z.output<typeof chatSessionPageSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/sessions${buildQuery(params)}`,
+    undefined,
+    chatSessionPageSchema,
+  );
+}
+
+export function linkChatSession(
+  campaign: string,
+  input: ChatSessionLinkInput,
+): Promise<z.output<typeof chatStateSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/session`,
+    {
+      method: "POST",
+      body: JSON.stringify(chatSessionLinkInputSchema.parse(input)),
+    },
+    chatStateSchema,
+  );
 }
 
 export function sendChatMessage(

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, CircleDashed, MessageSquare, Send, Square, XCircle } from "lucide-react";
-import { CHAT_MESSAGE_MAX_LENGTH, type ChatTool } from "@roleplay/contracts";
+import { CHAT_MESSAGE_MAX_LENGTH, type ChatState, type ChatTool } from "@roleplay/contracts";
 import { useCampaign } from "@/components/CampaignLayout";
 import { ChatFormCard } from "@/components/ChatFormCard";
+import { ChatSessionPicker } from "@/components/ChatSessionPicker";
 import { Markdown } from "@/components/Markdown";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState, ErrorState, PageLoading } from "@/components/States";
@@ -11,11 +12,13 @@ import {
   cancelChatForm,
   getChatState,
   interruptChat,
+  linkChatSession,
   replyChatForm,
   replyChatPermission,
   sendChatMessage,
   type ChatFormAnswer,
   type ChatPermissionDecision,
+  type ChatSessionLinkInput,
 } from "@/lib/api";
 import { getDesktopConfig } from "@/lib/backend";
 import { openChatEventStream } from "@/lib/chat-stream";
@@ -25,7 +28,7 @@ import { cn } from "@/lib/format";
 const RECONNECT_DELAY_MS = 2_000;
 
 const EMPTY_CHAT_VIEW: ChatViewState = {
-  session: { id: "", title: null, agent: null, model: null },
+  session: null,
   messages: [],
   permissions: [],
   forms: [],
@@ -79,31 +82,33 @@ export function ChatPage() {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [changingSession, setChangingSession] = useState(false);
+  const [streamKey, setStreamKey] = useState(0);
 
   useEffect(() => {
     if (!desktop) return;
     let cancelled = false;
     const controller = new AbortController();
 
-    const refresh = async (reportError: boolean): Promise<boolean> => {
+    const refresh = async (reportError: boolean): Promise<ChatState | null> => {
       try {
         const snapshot = await getChatState(slug);
         if (!cancelled) {
           setState(chatViewState(snapshot));
           setLoadError(null);
         }
-        return true;
+        return snapshot;
       } catch (error) {
         if (!cancelled && reportError) setLoadError(error);
-        return false;
+        return null;
       }
     };
 
     const stream = async () => {
-      const loaded = await refresh(true);
+      const snapshot = await refresh(true);
       if (cancelled) return;
       setLoading(false);
-      if (!loaded) return;
+      if (!snapshot || !snapshot.session) return;
       while (!cancelled) {
         try {
           await openChatEventStream(slug, controller.signal, (event) => {
@@ -125,7 +130,7 @@ export function ChatPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [slug, desktop, reloadKey]);
+  }, [slug, desktop, reloadKey, streamKey]);
 
   const runAction = async (action: () => Promise<void>): Promise<boolean> => {
     if (pending) return false;
@@ -186,6 +191,15 @@ export function ChatPage() {
     });
   };
 
+  const handleLinkSession = async (input: ChatSessionLinkInput) => {
+    await runAction(async () => {
+      const linked = await linkChatSession(slug, input);
+      setState(chatViewState(linked));
+      setChangingSession(false);
+      setStreamKey((value) => value + 1);
+    });
+  };
+
   const handleFormCancel = async (formId: string) => {
     await runAction(async () => {
       await cancelChatForm(slug, formId);
@@ -225,165 +239,226 @@ export function ChatPage() {
               {actionError}
             </div>
           )}
-          <div className={cn("grid gap-6", hasPending && "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
-            <section className="min-w-0 space-y-4" aria-label={t("chat.conversation")}>
-              {state.running && (
-                <p role="status" className="text-sm text-[var(--accent)]">
-                  {t("chat.thinking")}
+          {state.session === null ? (
+            <div className="max-w-3xl space-y-5">
+              <div>
+                <h2 className="font-display text-2xl">{t("chat.linkTitle")}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
+                  {t("chat.linkBody")}
                 </p>
-              )}
-              {state.truncated.includes("messages") && (
-                <p className="text-xs text-[var(--muted)]">{t("chat.historyTruncated")}</p>
-              )}
-              {state.messages.length === 0 ? (
-                <EmptyState
-                  title={t("chat.emptyTitle")}
-                  body={t("chat.emptyBody")}
-                  icon={<MessageSquare className="h-9 w-9" />}
-                />
-              ) : (
-                <div className="space-y-4">
-                  {state.messages.map((message) => (
-                    <article
-                      key={message.id}
-                      className={cn(
-                        "panel p-4",
-                        message.role === "user" ? "border-[var(--accent)]/40" : "",
-                      )}
-                      aria-label={message.role === "user" ? t("chat.you") : t("chat.agent")}
-                    >
-                      <p className="mb-2 text-[0.65rem] uppercase tracking-[0.18em] text-[var(--muted)]">
-                        {message.role === "user" ? t("chat.you") : t("chat.agent")}
-                      </p>
-                      {message.role === "assistant" ? (
-                        <Markdown>{message.text}</Markdown>
-                      ) : (
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                          {message.text}
-                        </p>
-                      )}
-                      {message.tools && message.tools.length > 0 && (
-                        <ToolActivity tools={message.tools} />
-                      )}
-                    </article>
-                  ))}
+              </div>
+              <ChatSessionPicker
+                campaign={slug}
+                currentSessionId={null}
+                busy={pending}
+                onChoose={(sessionId) => void handleLinkSession({ mode: "existing", sessionId })}
+                onStartNew={() => void handleLinkSession({ mode: "new" })}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="panel mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="text-[0.65rem] uppercase tracking-[0.18em] text-[var(--muted)]">
+                    {t("chat.sessionBar")}
+                  </p>
+                  <p className="truncate font-medium">
+                    {state.session.title ?? t("chat.picker.untitled")}
+                  </p>
+                  <p className="truncate text-xs text-[var(--muted)]">
+                    {t("chat.sessionMeta", {
+                      agent: state.session.agent ?? t("chat.picker.unknown"),
+                      model: state.session.model
+                        ? `${state.session.model.providerID}/${state.session.model.id}`
+                        : t("chat.picker.unknown"),
+                    })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={pending || state.running}
+                  onClick={() => setChangingSession(true)}
+                >
+                  {t("chat.changeSession")}
+                </button>
+              </div>
+              {changingSession && (
+                <div className="mb-6 space-y-3">
+                  <p className="text-sm text-[var(--muted)]">{t("chat.changeConfirm")}</p>
+                  <ChatSessionPicker
+                    campaign={slug}
+                    currentSessionId={state.session.id}
+                    busy={pending}
+                    onChoose={(sessionId) =>
+                      void handleLinkSession({ mode: "existing", sessionId })
+                    }
+                    onStartNew={() => void handleLinkSession({ mode: "new" })}
+                    onCancel={() => setChangingSession(false)}
+                  />
                 </div>
               )}
-              {state.liveTools.length > 0 && (
-                <div role="status" aria-live="polite" className="panel p-4">
-                  <h2 className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">
-                    {t("chat.activity")}
-                  </h2>
-                  <ToolActivity tools={state.liveTools} />
-                </div>
-              )}
-              <form
-                className="panel space-y-3 p-4"
-                onSubmit={handleSend}
-                aria-label={t("chat.composer")}
-              >
-                <label htmlFor="chat-message" className="block text-sm">
-                  {t("chat.messageLabel")}
-                </label>
-                <textarea
-                  id="chat-message"
-                  className="input min-h-24 resize-y"
-                  rows={3}
-                  maxLength={CHAT_MESSAGE_MAX_LENGTH}
-                  value={draft}
-                  placeholder={t("chat.messagePlaceholder")}
-                  onChange={(event) => setDraft(event.target.value)}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={pending || state.running || draft.trim() === ""}
-                  >
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    {t("chat.send")}
-                  </button>
+              <div className={cn("grid gap-6", hasPending && "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
+                <section className="min-w-0 space-y-4" aria-label={t("chat.conversation")}>
                   {state.running && (
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={pending}
-                      onClick={() => void handleInterrupt()}
-                    >
-                      <Square className="h-4 w-4" aria-hidden="true" />
-                      {t("chat.stop")}
-                    </button>
+                    <p role="status" className="text-sm text-[var(--accent)]">
+                      {t("chat.thinking")}
+                    </p>
                   )}
-                </div>
-              </form>
-            </section>
-
-            {hasPending && (
-              <aside className="space-y-4" aria-label={t("chat.pending")}>
-                {state.permissions.length > 0 && (
-                  <section className="space-y-3" aria-label={t("chat.permissions")}>
-                    <h2 className="font-display text-xl">{t("chat.permissions")}</h2>
-                    {state.permissions.map((permission) => (
-                      <article key={permission.id} className="card space-y-3 p-4">
-                        <p className="text-sm">{t("chat.permissionPrompt")}</p>
-                        <code className="block break-all text-xs text-[var(--accent)]">
-                          {permission.action}
-                        </code>
-                        {permission.resources.length > 0 && (
-                          <p className="break-all text-xs text-[var(--muted)]">
-                            {t("chat.permissionResources")}: {permission.resources.join(", ")}
+                  {state.truncated.includes("messages") && (
+                    <p className="text-xs text-[var(--muted)]">{t("chat.historyTruncated")}</p>
+                  )}
+                  {state.messages.length === 0 ? (
+                    <EmptyState
+                      title={t("chat.emptyTitle")}
+                      body={t("chat.emptyBody")}
+                      icon={<MessageSquare className="h-9 w-9" />}
+                    />
+                  ) : (
+                    <div className="space-y-4">
+                      {state.messages.map((message) => (
+                        <article
+                          key={message.id}
+                          className={cn(
+                            "panel p-4",
+                            message.role === "user" ? "border-[var(--accent)]/40" : "",
+                          )}
+                          aria-label={message.role === "user" ? t("chat.you") : t("chat.agent")}
+                        >
+                          <p className="mb-2 text-[0.65rem] uppercase tracking-[0.18em] text-[var(--muted)]">
+                            {message.role === "user" ? t("chat.you") : t("chat.agent")}
                           </p>
-                        )}
-                        {permission.message && (
-                          <p className="text-xs text-[var(--muted)]">{permission.message}</p>
-                        )}
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            disabled={pending}
-                            onClick={() => void handlePermission(permission.id, "once")}
-                          >
-                            {t("chat.permissionAllowOnce")}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={pending}
-                            onClick={() => void handlePermission(permission.id, "always")}
-                          >
-                            {t("chat.permissionAllowAlways")}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={pending}
-                            onClick={() => void handlePermission(permission.id, "reject")}
-                          >
-                            {t("chat.permissionReject")}
-                          </button>
-                        </div>
-                      </article>
-                    ))}
-                  </section>
+                          {message.role === "assistant" ? (
+                            <Markdown>{message.text}</Markdown>
+                          ) : (
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                              {message.text}
+                            </p>
+                          )}
+                          {message.tools && message.tools.length > 0 && (
+                            <ToolActivity tools={message.tools} />
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                  {state.liveTools.length > 0 && (
+                    <div role="status" aria-live="polite" className="panel p-4">
+                      <h2 className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">
+                        {t("chat.activity")}
+                      </h2>
+                      <ToolActivity tools={state.liveTools} />
+                    </div>
+                  )}
+                  <form
+                    className="panel space-y-3 p-4"
+                    onSubmit={handleSend}
+                    aria-label={t("chat.composer")}
+                  >
+                    <label htmlFor="chat-message" className="block text-sm">
+                      {t("chat.messageLabel")}
+                    </label>
+                    <textarea
+                      id="chat-message"
+                      className="input min-h-24 resize-y"
+                      rows={3}
+                      maxLength={CHAT_MESSAGE_MAX_LENGTH}
+                      value={draft}
+                      placeholder={t("chat.messagePlaceholder")}
+                      onChange={(event) => setDraft(event.target.value)}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        disabled={pending || state.running || draft.trim() === ""}
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        {t("chat.send")}
+                      </button>
+                      {state.running && (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={pending}
+                          onClick={() => void handleInterrupt()}
+                        >
+                          <Square className="h-4 w-4" aria-hidden="true" />
+                          {t("chat.stop")}
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                </section>
+
+                {hasPending && (
+                  <aside className="space-y-4" aria-label={t("chat.pending")}>
+                    {state.permissions.length > 0 && (
+                      <section className="space-y-3" aria-label={t("chat.permissions")}>
+                        <h2 className="font-display text-xl">{t("chat.permissions")}</h2>
+                        {state.permissions.map((permission) => (
+                          <article key={permission.id} className="card space-y-3 p-4">
+                            <p className="text-sm">{t("chat.permissionPrompt")}</p>
+                            <code className="block break-all text-xs text-[var(--accent)]">
+                              {permission.action}
+                            </code>
+                            {permission.resources.length > 0 && (
+                              <p className="break-all text-xs text-[var(--muted)]">
+                                {t("chat.permissionResources")}: {permission.resources.join(", ")}
+                              </p>
+                            )}
+                            {permission.message && (
+                              <p className="text-xs text-[var(--muted)]">{permission.message}</p>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={pending}
+                                onClick={() => void handlePermission(permission.id, "once")}
+                              >
+                                {t("chat.permissionAllowOnce")}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn"
+                                disabled={pending}
+                                onClick={() => void handlePermission(permission.id, "always")}
+                              >
+                                {t("chat.permissionAllowAlways")}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn"
+                                disabled={pending}
+                                onClick={() => void handlePermission(permission.id, "reject")}
+                              >
+                                {t("chat.permissionReject")}
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </section>
+                    )}
+                    {state.forms.length > 0 && (
+                      <section className="space-y-3" aria-label={t("chat.questions")}>
+                        <h2 className="font-display text-xl">{t("chat.questions")}</h2>
+                        {state.forms.map((form) => (
+                          <ChatFormCard
+                            key={form.id}
+                            form={form}
+                            busy={pending}
+                            onSubmit={(answer) => void handleFormSubmit(form.id, answer)}
+                            onCancel={() => void handleFormCancel(form.id)}
+                          />
+                        ))}
+                      </section>
+                    )}
+                  </aside>
                 )}
-                {state.forms.length > 0 && (
-                  <section className="space-y-3" aria-label={t("chat.questions")}>
-                    <h2 className="font-display text-xl">{t("chat.questions")}</h2>
-                    {state.forms.map((form) => (
-                      <ChatFormCard
-                        key={form.id}
-                        form={form}
-                        busy={pending}
-                        onSubmit={(answer) => void handleFormSubmit(form.id, answer)}
-                        onCancel={() => void handleFormCancel(form.id)}
-                      />
-                    ))}
-                  </section>
-                )}
-              </aside>
-            )}
-          </div>
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

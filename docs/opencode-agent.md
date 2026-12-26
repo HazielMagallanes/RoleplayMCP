@@ -63,7 +63,10 @@ providers and secrets.
 
 Open OpenCode, choose the **Roleplay** agent and start a session. The agent will
 call `campaign_list`/`campaign_context`, run the scene, and commit state with
-`turn_commit`. Switch to **Build** for coding or repository work.
+`turn_commit`. Switch to **Build** for coding or repository work. If you later
+open the desktop app's Chat page for that campaign, link the existing OpenCode
+session from the chooser; linking only records the mapping and does not modify
+the session.
 
 Roleplay-only use does not require the web codex daemon. The web app is still
 needed to browse the codex and upload PC portraits. Start it with `pnpm dev` or

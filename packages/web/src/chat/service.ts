@@ -5,19 +5,28 @@ import {
   chatFormReplySchema,
   chatMessageInputSchema,
   chatPermissionReplySchema,
+  chatSessionLinkInputSchema,
+  chatSessionListQuerySchema,
   type ChatEvent,
   type ChatForm,
   type ChatMessage,
   type ChatPermission,
   type ChatSession,
+  type ChatSessionCandidate,
+  type ChatSessionListQuery,
   type ChatState,
   type ChatTool,
 } from "@roleplay/contracts";
 import {
+  badRequest,
   conflict,
   getCampaignChatSession,
+  getCampaignChatSessionByOpenCodeSessionId,
   isAppError,
+  listCampaignChatSessionLinks,
+  notFound,
   saveCampaignChatSession,
+  type CampaignChatSessionLink,
   type Database,
   type Logger,
   type ResolvedCampaign,
@@ -227,6 +236,29 @@ function mapOpenCodeSession(session: OpenCodeSession): ChatSession {
   };
 }
 
+function mapSessionCandidate(
+  session: OpenCodeSession,
+  running: boolean,
+  link: CampaignChatSessionLink | undefined,
+): ChatSessionCandidate {
+  const createdAt = session.time?.created ?? 0;
+  return {
+    id: session.id,
+    title: session.title ?? null,
+    agent: session.agent ?? null,
+    model: session.model ? { providerID: session.model.providerID, id: session.model.id } : null,
+    createdAt,
+    updatedAt: session.time?.updated ?? createdAt,
+    directory: session.location?.directory ?? null,
+    running,
+    linkedCampaign: link ? { slug: link.campaignSlug, name: link.campaignName } : null,
+  };
+}
+
+function emptyChatState(): ChatState {
+  return { session: null, messages: [], permissions: [], forms: [], running: false };
+}
+
 export function campaignBindingText(campaign: ResolvedCampaign): string {
   return [
     "This chat is permanently scoped to a single RoleplayMCP campaign.",
@@ -293,8 +325,18 @@ function translateChatError(error: unknown): never {
 export class CampaignChatService {
   private clientPromise: Promise<OpenCodeClient> | undefined;
   private readonly pendingSessions = new Map<string, Promise<OpenCodeSession>>();
+  private linkChain: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: CampaignChatServiceOptions) {}
+
+  private serializedLink<T>(action: () => Promise<T>): Promise<T> {
+    const run = this.linkChain.then(action);
+    this.linkChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
 
   private async run<T>(action: () => Promise<T>): Promise<T> {
     try {
@@ -348,10 +390,11 @@ export class CampaignChatService {
     client: OpenCodeClient,
   ): Promise<OpenCodeSession> {
     const mapping = await getCampaignChatSession(this.options.db, campaign.id);
-    if (mapping) {
-      const existing = await client.getSession(mapping.opencodeSessionId);
-      if (existing) return existing;
+    if (!mapping) {
+      throw conflict("Link this campaign to an OpenCode session first.");
     }
+    const existing = await client.getSession(mapping.opencodeSessionId);
+    if (existing) return existing;
     const pending = this.pendingSessions.get(campaign.id);
     if (pending) return pending;
     const created = this.createSession(campaign, client).finally(() => {
@@ -361,25 +404,110 @@ export class CampaignChatService {
     return created;
   }
 
+  private async buildState(client: OpenCodeClient, session: OpenCodeSession): Promise<ChatState> {
+    const [messagePage, permissions, forms, active] = await Promise.all([
+      client.messages(session.id, this.options.maxMessagePages),
+      client.permissions(session.id),
+      client.forms(session.id),
+      client.activeSessions(),
+    ]);
+    const state: ChatState = {
+      session: mapOpenCodeSession(session),
+      messages: mapOpenCodeMessages(messagePage.messages),
+      permissions: permissions.map(mapOpenCodePermission),
+      forms: forms.map(mapOpenCodeForm),
+      running: Object.hasOwn(active, session.id),
+    };
+    if (messagePage.truncated) state.truncated = ["messages"];
+    return state;
+  }
+
   async state(campaign: ResolvedCampaign): Promise<ChatState> {
     return this.run(async () => {
+      const mapping = await getCampaignChatSession(this.options.db, campaign.id);
+      if (!mapping) return emptyChatState();
       const client = await this.getClient();
       const session = await this.resolveSession(campaign, client);
-      const [messagePage, permissions, forms, active] = await Promise.all([
-        client.messages(session.id, this.options.maxMessagePages),
-        client.permissions(session.id),
-        client.forms(session.id),
+      return this.buildState(client, session);
+    });
+  }
+
+  async listSessions(input: unknown = {}): Promise<{
+    sessions: ChatSessionCandidate[];
+    nextCursor: string | null;
+  }> {
+    return this.run(async () => {
+      const query: ChatSessionListQuery = chatSessionListQuerySchema.parse(input);
+      const client = await this.getClient();
+      const [page, active, links] = await Promise.all([
+        client.listSessions({
+          limit: query.limit,
+          ...(query.q ? { search: query.q } : {}),
+          ...(query.cursor ? { cursor: query.cursor } : {}),
+        }),
         client.activeSessions(),
+        listCampaignChatSessionLinks(this.options.db),
       ]);
-      const state: ChatState = {
-        session: mapOpenCodeSession(session),
-        messages: mapOpenCodeMessages(messagePage.messages),
-        permissions: permissions.map(mapOpenCodePermission),
-        forms: forms.map(mapOpenCodeForm),
-        running: Object.hasOwn(active, session.id),
+      const linksBySession = new Map(links.map((link) => [link.opencodeSessionId, link] as const));
+      return {
+        sessions: page.sessions.map((session) =>
+          mapSessionCandidate(
+            session,
+            Object.hasOwn(active, session.id),
+            linksBySession.get(session.id),
+          ),
+        ),
+        nextCursor: page.nextCursor,
       };
-      if (messagePage.truncated) state.truncated = ["messages"];
-      return state;
+    });
+  }
+
+  async ensureLinked(campaign: ResolvedCampaign): Promise<void> {
+    const mapping = await getCampaignChatSession(this.options.db, campaign.id);
+    if (!mapping) {
+      throw conflict("Link this campaign to an OpenCode session first.");
+    }
+  }
+
+  async linkSession(campaign: ResolvedCampaign, input: unknown): Promise<ChatState> {
+    return this.run(async () => {
+      const parsed = chatSessionLinkInputSchema.parse(input);
+      return this.serializedLink(async () => {
+        const client = await this.getClient();
+        const current = await getCampaignChatSession(this.options.db, campaign.id);
+        if (parsed.mode === "existing") {
+          const target = await client.getSession(parsed.sessionId);
+          if (!target) throw notFound("OpenCode session", parsed.sessionId);
+          if (target.parentID) {
+            throw badRequest("Child OpenCode sessions cannot be linked to a campaign chat.");
+          }
+          const existingLink = await getCampaignChatSessionByOpenCodeSessionId(
+            this.options.db,
+            target.id,
+          );
+          if (existingLink && existingLink.campaignId !== campaign.id) {
+            throw conflict("This OpenCode session is already linked to another campaign.");
+          }
+          if (current && current.opencodeSessionId !== target.id) {
+            const active = await client.activeSessions();
+            if (Object.hasOwn(active, current.opencodeSessionId)) {
+              throw conflict("Stop the current chat before changing its linked session.");
+            }
+          }
+          if (!current || current.opencodeSessionId !== target.id) {
+            await saveCampaignChatSession(this.options.db, campaign.id, target.id);
+          }
+        } else {
+          if (current) {
+            const active = await client.activeSessions();
+            if (Object.hasOwn(active, current.opencodeSessionId)) {
+              throw conflict("Stop the current chat before starting a new session.");
+            }
+          }
+          await this.createSession(campaign, client);
+        }
+        return this.state(campaign);
+      });
     });
   }
 

@@ -18,6 +18,12 @@ and this project adheres to
   your local OpenCode login/configuration without storing provider keys; missing
   or unauthenticated CLI returns a clear unavailable state. Chat is desktop-only;
   browser hosting remains read-only and hides it. See ADR 0039.
+- Existing campaigns can link an already-running OpenCode session from a
+  searchable, paginated chooser before starting chat, and can later switch to
+  another session with confirmation. Linking only stores the campaign mapping
+  (unique per OpenCode session in migration `0016`) and never renames, edits or
+  injects messages into the adopted session; the UI also offers an explicit
+  option to start a new dedicated chat instead. See ADR 0040.
 
 ## [0.4.0] - 2026-12-26
 

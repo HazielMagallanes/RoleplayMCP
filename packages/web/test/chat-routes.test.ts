@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LocalMediaStore,
+  conflict,
   createCampaign,
   createLogger,
   type AppConfig,
@@ -43,15 +44,37 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
   };
 }
 
+function fakeState(campaign: ResolvedCampaign) {
+  return {
+    session: { id: "ses_1", title: `Chat: ${campaign.name}`, agent: "roleplay", model: null },
+    messages: [],
+    permissions: [],
+    forms: [],
+    running: false,
+  };
+}
+
 function fakeChat(overrides: Partial<ChatApi> = {}): ChatApi {
   return {
-    state: vi.fn(async (campaign: ResolvedCampaign) => ({
-      session: { id: "ses_1", title: `Chat: ${campaign.name}`, agent: "roleplay", model: null },
-      messages: [],
-      permissions: [],
-      forms: [],
-      running: false,
+    state: vi.fn(async (campaign: ResolvedCampaign) => fakeState(campaign)),
+    listSessions: vi.fn(async () => ({
+      sessions: [
+        {
+          id: "ses_candidate",
+          title: "Harbor campaign",
+          agent: "roleplay",
+          model: { providerID: "p", id: "m" },
+          createdAt: 1,
+          updatedAt: 2,
+          directory: "/campaigns",
+          running: false,
+          linkedCampaign: null,
+        },
+      ],
+      nextCursor: "next",
     })),
+    ensureLinked: vi.fn(async () => undefined),
+    linkSession: vi.fn(async (campaign: ResolvedCampaign) => fakeState(campaign)),
     send: vi.fn(async () => ({ accepted: true as const, messageId: "msg_1", createdAt: 10 })),
     interrupt: vi.fn(async () => ({ interrupted: true })),
     replyPermission: vi.fn(async () => ({ ok: true as const })),
@@ -157,6 +180,79 @@ describe("chat routes", () => {
       "frm_1",
       { message: "Skip" },
     );
+  });
+
+  it("lists candidate sessions and links existing or new sessions", async () => {
+    const campaign = await createCampaign(testDb.handle.db, { name: "Link Crown" });
+    const chat = fakeChat();
+    const app = makeApp(chat);
+
+    const list = await app.request(
+      `/api/campaigns/${campaign.slug}/chat/sessions?q=harbor&limit=5&cursor=abc`,
+    );
+    expect(list.status).toBe(200);
+    expect(await list.json()).toMatchObject({
+      sessions: [{ id: "ses_candidate", title: "Harbor campaign" }],
+      nextCursor: "next",
+    });
+    expect(chat.listSessions).toHaveBeenCalledWith({ q: "harbor", limit: 5, cursor: "abc" });
+
+    const defaults = await app.request(`/api/campaigns/${campaign.slug}/chat/sessions`);
+    expect(defaults.status).toBe(200);
+    expect(chat.listSessions).toHaveBeenLastCalledWith({ limit: 20 });
+
+    const existing = await app.request(`/api/campaigns/${campaign.slug}/chat/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode: "existing", sessionId: "  ses_1  " }),
+    });
+    expect(existing.status).toBe(200);
+    expect(await existing.json()).toMatchObject({ session: { id: "ses_1" } });
+    expect(chat.linkSession).toHaveBeenCalledWith(expect.objectContaining({ id: campaign.id }), {
+      mode: "existing",
+      sessionId: "ses_1",
+    });
+
+    const created = await app.request(`/api/campaigns/${campaign.slug}/chat/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode: "new" }),
+    });
+    expect(created.status).toBe(200);
+    expect(chat.linkSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: campaign.id }),
+      {
+        mode: "new",
+      },
+    );
+
+    const invalidQuery = await app.request(
+      `/api/campaigns/${campaign.slug}/chat/sessions?limit=500`,
+    );
+    expect(invalidQuery.status).toBe(400);
+
+    const invalidLink = await app.request(`/api/campaigns/${campaign.slug}/chat/session`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode: "existing", sessionId: "   " }),
+    });
+    expect(invalidLink.status).toBe(400);
+    expect(chat.linkSession).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects stream connections for an unlinked campaign", async () => {
+    const campaign = await createCampaign(testDb.handle.db, { name: "Unlinked Crown" });
+    const chat = fakeChat({
+      ensureLinked: vi.fn(async () => {
+        throw conflict("Link this campaign to an OpenCode session first.");
+      }),
+    });
+    const app = makeApp(chat);
+    const response = await app.request(`/api/campaigns/${campaign.slug}/chat/events`);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: "CONFLICT", message: "Link this campaign to an OpenCode session first." },
+    });
   });
 
   it("validates chat bodies and identifiers", async () => {

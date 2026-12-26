@@ -10,7 +10,9 @@ import {
   getSession,
   getWorld,
   interruptChat,
+  linkChatSession,
   listCharacters,
+  listChatSessions,
   listEvents,
   listFactions,
   listItems,
@@ -331,6 +333,56 @@ describe("chat API client", () => {
       code: "INVALID_RESPONSE",
     });
     expect(() => sendChatMessage("demo", "   ")).toThrow();
+  });
+
+  it("lists candidate OpenCode sessions and links existing or new sessions", async () => {
+    const candidate = {
+      id: "ses_candidate",
+      title: "Harbor",
+      agent: "roleplay",
+      model: { providerID: "p", id: "m" },
+      createdAt: 10,
+      updatedAt: 20,
+      directory: "/campaigns",
+      running: false,
+      linkedCampaign: null,
+    };
+    const linkedState = { ...chatState, session: null, messages: [], permissions: [], forms: [] };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.includes("/chat/sessions")) {
+        return jsonResponse({ sessions: [candidate], nextCursor: "next" });
+      }
+      return jsonResponse(linkedState);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      listChatSessions("demo", { q: "har bor", limit: 10, cursor: "cur" }),
+    ).resolves.toEqual({ sessions: [candidate], nextCursor: "next" });
+    await expect(
+      linkChatSession("demo", { mode: "existing", sessionId: "  ses_candidate  " }),
+    ).resolves.toEqual(linkedState);
+    await expect(linkChatSession("demo", { mode: "new" })).resolves.toEqual(linkedState);
+
+    const urls = fetchMock.mock.calls.map(([input]) => requestUrl(input));
+    expect(urls[0]).toBe("/api/campaigns/demo/chat/sessions?q=har+bor&limit=10&cursor=cur");
+    expect(urls[1]).toBe("/api/campaigns/demo/chat/session");
+    expect(urls[2]).toBe("/api/campaigns/demo/chat/session");
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ mode: "existing", sessionId: "ses_candidate" }),
+    });
+    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ mode: "new" }),
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ sessions: [{ id: "bad" }], nextCursor: null })),
+    );
+    await expect(listChatSessions("demo")).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
 });
 

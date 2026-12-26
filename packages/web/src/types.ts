@@ -23,6 +23,9 @@ export interface WebAppOptions {
 export type ChatApi = Pick<
   CampaignChatService,
   | "state"
+  | "listSessions"
+  | "ensureLinked"
+  | "linkSession"
   | "send"
   | "interrupt"
   | "replyPermission"

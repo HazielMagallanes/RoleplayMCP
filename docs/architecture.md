@@ -55,7 +55,15 @@ sequenceDiagram
 
   UI->>API: GET /api/campaigns/:campaign/chat
   API->>DB: read campaign_chat_sessions mapping
-  API->>OC: GET /api/session/:id (create + bind scope on first use)
+  alt unlinked campaign
+    API-->>UI: state snapshot with session: null
+    UI->>API: GET .../chat/sessions?q=&cursor=
+    API->>OC: GET /api/session (root, non-archived)
+    API-->>UI: candidate sessions with running/link status
+    UI->>API: POST .../chat/session { mode: "existing" | "new" }
+    API->>DB: save mapping (existing sessions are not modified)
+  end
+  API->>OC: GET /api/session/:id (create + bind scope only for mode: new)
   API-->>UI: state snapshot (session, messages, asks, running)
   UI->>API: GET .../chat/events (SSE)
   API->>OC: GET /api/event (Basic auth, private password)
@@ -65,13 +73,17 @@ sequenceDiagram
 ```
 
 - One permanent OpenCode session maps to each campaign through
-  `campaign_chat_sessions` (`0015`). A deleted OpenCode session is recreated on
-  next use; the mapping cascades when the campaign is deleted.
+  `campaign_chat_sessions` (`0016` makes the OpenCode session id unique). An
+  unmapped campaign opens a chooser to track an existing local OpenCode session
+  without modifying it, or explicitly start a new dedicated chat. A linked chat
+  can switch sessions with confirmation; the old session stays untouched. A
+  deleted mapped session is recreated on next use, and the mapping cascades
+  when the campaign is deleted.
 - The OpenCode CLI must be installed and signed in locally. `ROLEPLAY_OPENCODE_BIN`
   can override binary discovery; availability/auth failures surface as sanitized
   `503` responses.
 - Chat requires the desktop runtime: browser/web hosting hides the page and does
-  not register chat routes. See ADR 0039.
+  not register chat routes. See ADRs 0039 and 0040.
 
 ## Packages
 

@@ -110,6 +110,13 @@ export async function startMockOpenCode(
         sendJson(res, 200, { data: state.active });
         return;
       }
+      if (method === "GET" && path === "/api/session") {
+        sendJson(res, 200, {
+          data: [...state.sessions.values()],
+          cursor: { next: null },
+        });
+        return;
+      }
       const sessionMatch = /^\/api\/session\/([^/]+)$/.exec(path);
       if (method === "GET" && sessionMatch) {
         const session = state.sessions.get(decodeURIComponent(sessionMatch[1]!));

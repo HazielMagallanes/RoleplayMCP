@@ -35,10 +35,13 @@ Desktop sidecar details:
 - Desktop campaign chat lazily starts the locally installed OpenCode CLI
   (`opencode serve` on loopback with a random per-launch password) and stops it
   when the sidecar shuts down. It reuses the user's OpenCode configuration,
-  agent and provider authentication; RoleplayMCP stores no provider keys. Chat
-  requires `opencode` on `PATH` (or `ROLEPLAY_OPENCODE_BIN`); if the CLI is
-  missing or not signed in, chat routes return a sanitized `503` and the UI
-  explains the unavailable state. Browser hosting has no chat routes.
+  agent and provider authentication; RoleplayMCP stores no provider keys. For
+  campaigns already in progress, Chat offers a searchable chooser of existing
+  local OpenCode sessions; linking only updates the campaign mapping and never
+  edits the session itself. Chat requires `opencode` on `PATH` (or
+  `ROLEPLAY_OPENCODE_BIN`); if the CLI is missing or not signed in, chat routes
+  return a sanitized `503` and the UI explains the unavailable state. Browser
+  hosting has no chat routes.
 - Closing the app terminates the Node sidecar gracefully while leaving the
   per-user PostgreSQL process available for OpenCode; `roleplaymcp stop` stops
   the database. Startup/backend logs go to `<data-dir>/desktop.log`.

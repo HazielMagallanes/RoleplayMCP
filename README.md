@@ -47,7 +47,7 @@ AI agents are brilliant improvisers and terrible record keepers. Once the contex
 - **A memory your agent can use.** 41 MCP tools cover campaigns, characters, relationships, factions, events, stats, skills, items, inventory and world state. Names and aliases resolve naturally; ambiguous references come back with candidate IDs.
 - **One atomic save per turn.** When the fiction changes, the agent calls `turn_commit` once. Stats, inventory, skills, relationships, faction standing, world sections and time apply together in a single PostgreSQL transaction — and retries are deduplicated.
 - **A campaign you can see.** The desktop codex turns your canon into character sheets, hero placeholder and portrait cards, faction emblems, item and skill cards, a curated timeline, world pages and a searchable, paginated campaign view.
-- **Chat inside the campaign.** The desktop app includes a Campaign Chat page backed by your local OpenCode installation: one persistent session per campaign, streaming replies and tool activity, permission approvals and OpenCode question forms. Browser hosting keeps chat disabled, and no provider keys are stored by RoleplayMCP.
+- **Chat inside the campaign.** The desktop app includes a Campaign Chat page backed by your local OpenCode installation: one persistent session per campaign, streaming replies and tool activity, permission approvals and OpenCode question forms. Existing campaigns can link an already-running OpenCode session without modifying it (or start a new dedicated chat), and can switch sessions later with confirmation. Browser hosting keeps chat disabled, and no provider keys are stored by RoleplayMCP.
 - **Rules that fit your table.** Freeform per-campaign stats, skills, items, relationships and factions work for D&D, Call of Cthulhu or a system you invented last night.
 - **Art when you want it, safely.** Agents can illustrate NPCs, factions, items and skills through `image_attach`. Each campaign has its own editable allowed-domain list; remote fetches are deny-by-default unless a campaign opts into allowing any public host with a confirmation and persistent warning. Private addresses stay blocked, and player-character portraits remain user-uploaded only.
 
@@ -97,9 +97,13 @@ Open OpenCode, choose the **Roleplay** agent and start playing:
 The desktop app also ships a native **Chat** page for each campaign. It talks to
 your locally installed and signed-in OpenCode through a private loopback server
 started by the app sidecar, keeping one persistent session per campaign with
-streaming replies, tool activity, permission approvals and question forms. Set
-`ROLEPLAY_OPENCODE_BIN` if `opencode` is not on `PATH`; browser hosting keeps
-chat disabled. See [docs/adr/0039-desktop-campaign-chat/README.md](docs/adr/0039-desktop-campaign-chat/README.md).
+streaming replies, tool activity, permission approvals and question forms.
+Existing campaigns can choose an already-running OpenCode session to follow
+without modifying it, or start a new dedicated chat; sessions can be switched
+later with confirmation. Set `ROLEPLAY_OPENCODE_BIN` if `opencode` is not on
+`PATH`; browser hosting keeps chat disabled. See
+[docs/adr/0039-desktop-campaign-chat/README.md](docs/adr/0039-desktop-campaign-chat/README.md)
+and [docs/adr/0040-existing-opencode-session-linking/README.md](docs/adr/0040-existing-opencode-session-linking/README.md).
 
 Roleplay-only play needs PostgreSQL, not the desktop window or web server. The packaged installer opens the Tauri desktop app via `roleplaymcp start`. From a checkout, `pnpm dev` runs the shared React UI in a browser for development, while `roleplaymcp web` is the explicit browser-hosting mode. Add the optional persistence enforcer after the base setup works with `pnpm opencode:install --apply --with-plugin`.
 

@@ -278,7 +278,152 @@ describe("chat mapping helpers", () => {
 });
 
 describe("CampaignChatService", () => {
-  it("creates and persists one OpenCode session per campaign and returns chat state", async () => {
+  it("returns unlinked state without starting OpenCode and requires linking for actions", async () => {
+    const chatCampaign = await campaign("Unlinked Crown");
+    const connect = vi.fn(async () => ({ baseUrl: server.url, password: server.password }));
+    const service = makeService({ connect });
+
+    await expect(service.state(chatCampaign)).resolves.toEqual({
+      session: null,
+      messages: [],
+      permissions: [],
+      forms: [],
+      running: false,
+    });
+    expect(connect).not.toHaveBeenCalled();
+    expect(server.calls).toHaveLength(0);
+    await expect(service.ensureLinked(chatCampaign)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Link this campaign to an OpenCode session first.",
+    });
+    await expect(service.send(chatCampaign, { text: "Hello" })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(service.interrupt(chatCampaign)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(
+      service.replyPermission(chatCampaign, "per_1", { decision: "once" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(
+      service.replyForm(chatCampaign, "frm_1", { answer: { q0: "x" } }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(service.cancelForm(chatCampaign, "frm_1", {})).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(service.events(chatCampaign).next()).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("links an existing OpenCode session without modifying it and is idempotent", async () => {
+    const chatCampaign = await campaign("Running Crown");
+    const target = {
+      id: "ses_existing",
+      title: "Existing campaign",
+      agent: "roleplay",
+      model: { providerID: "test-provider", id: "test-model" },
+      location: { directory: "/campaigns/demo" },
+      metadata: { note: "keep me" },
+      time: { created: 10, updated: 20 },
+    };
+    server.state.sessions.set("ses_existing", target);
+    server.state.messages = [
+      { id: "msg_u", type: "user", text: "Before the update", time: { created: 11 } },
+    ];
+    const service = makeService();
+
+    await expect(service.state(chatCampaign)).resolves.toMatchObject({ session: null });
+    const linked = await service.linkSession(chatCampaign, {
+      mode: "existing",
+      sessionId: "  ses_existing  ",
+    });
+    expect(linked).toMatchObject({
+      session: {
+        id: "ses_existing",
+        title: "Existing campaign",
+        agent: "roleplay",
+        model: { providerID: "test-provider", id: "test-model" },
+      },
+      messages: [{ id: "msg_u", role: "user", text: "Before the update", createdAt: 11 }],
+      running: false,
+    });
+    expect(server.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+    expect(server.calls.some((call) => call.path.endsWith("/synthetic"))).toBe(false);
+    expect(server.state.sessions.get("ses_existing")).toEqual(target);
+    expect(
+      (await getCampaignChatSession(testDb.handle.db, chatCampaign.id))?.opencodeSessionId,
+    ).toBe("ses_existing");
+    await expect(service.ensureLinked(chatCampaign)).resolves.toBeUndefined();
+
+    await expect(
+      service.linkSession(chatCampaign, { mode: "existing", sessionId: "ses_existing" }),
+    ).resolves.toMatchObject({ session: { id: "ses_existing" } });
+    expect(server.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
+  });
+
+  it("rejects missing, child, already-linked and busy-switch sessions while leaving old sessions intact", async () => {
+    const first = await campaign("First Crown");
+    const second = await campaign("Second Crown");
+    server.state.sessions.set("ses_child", { id: "ses_child", parentID: "ses_parent" });
+    const service = makeService();
+
+    await expect(
+      service.linkSession(first, { mode: "existing", sessionId: "ses_missing" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      service.linkSession(first, { mode: "existing", sessionId: "ses_child" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    server.state.sessions.set("ses_shared", { id: "ses_shared" });
+    await saveCampaignChatSession(testDb.handle.db, first.id, "ses_shared");
+    await expect(
+      service.linkSession(second, { mode: "existing", sessionId: "ses_shared" }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This OpenCode session is already linked to another campaign.",
+    });
+
+    const switching = await campaign("Switching Crown");
+    server.state.sessions.set("ses_current", { id: "ses_current" });
+    server.state.sessions.set("ses_other", { id: "ses_other" });
+    await saveCampaignChatSession(testDb.handle.db, switching.id, "ses_current");
+    server.state.active = { ses_current: { type: "running" } };
+    await expect(
+      service.linkSession(switching, { mode: "existing", sessionId: "ses_other" }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Stop the current chat before changing its linked session.",
+    });
+    await expect(service.linkSession(switching, { mode: "new" })).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Stop the current chat before starting a new session.",
+    });
+    server.state.active = {};
+
+    const switched = await service.linkSession(switching, {
+      mode: "existing",
+      sessionId: "ses_other",
+    });
+    expect(switched.session?.id).toBe("ses_other");
+    expect(server.state.sessions.has("ses_current")).toBe(true);
+
+    server.state.nextSessionId = "ses_brand_new";
+    const created = await service.linkSession(switching, { mode: "new" });
+    expect(created.session?.id).toBe("ses_brand_new");
+    expect(server.state.sessions.has("ses_other")).toBe(true);
+
+    const concurrentA = await campaign("Concurrent A");
+    const concurrentB = await campaign("Concurrent B");
+    server.state.sessions.set("ses_contended", { id: "ses_contended" });
+    const results = await Promise.allSettled([
+      service.linkSession(concurrentA, { mode: "existing", sessionId: "ses_contended" }),
+      service.linkSession(concurrentB, { mode: "existing", sessionId: "ses_contended" }),
+    ]);
+    expect(results[0]?.status).toBe("fulfilled");
+    expect(results[1]).toMatchObject({
+      status: "rejected",
+      reason: { code: "CONFLICT" },
+    });
+  });
+
+  it("creates and persists one dedicated OpenCode session per campaign when requested", async () => {
     const chatCampaign = await campaign();
     server.state.nextSessionId = "ses_campaign";
     server.state.messages = [
@@ -303,7 +448,7 @@ describe("CampaignChatService", () => {
     server.state.active = { ses_campaign: { type: "running" } };
     const service = makeService();
 
-    const state = await service.state(chatCampaign);
+    const state = await service.linkSession(chatCampaign, { mode: "new" });
     expect(state).toEqual({
       session: {
         id: "ses_campaign",
@@ -374,14 +519,15 @@ describe("CampaignChatService", () => {
     server.state.sessions.delete("ses_existing");
     server.state.nextSessionId = "ses_replacement";
     const replaced = await service.state(chatCampaign);
-    expect(replaced.session.id).toBe("ses_replacement");
+    expect(replaced.session?.id).toBe("ses_replacement");
     expect(
       (await getCampaignChatSession(testDb.handle.db, chatCampaign.id))?.opencodeSessionId,
     ).toBe("ses_replacement");
   });
 
-  it("coalesces concurrent session creation and reports truncated histories", async () => {
+  it("coalesces concurrent deleted-session recovery and reports truncated histories", async () => {
     const chatCampaign = await campaign("Concurrent Crown");
+    await saveCampaignChatSession(testDb.handle.db, chatCampaign.id, "ses_deleted");
     server.state.nextSessionId = "ses_concurrent";
     const service = makeService({ maxMessagePages: 1 });
     server.state.messagePages = {
@@ -394,17 +540,109 @@ describe("CampaignChatService", () => {
       service.state(chatCampaign),
       service.state(chatCampaign),
     ]);
-    expect(one.session.id).toBe("ses_concurrent");
-    expect(two.session.id).toBe("ses_concurrent");
+    expect(one.session?.id).toBe("ses_concurrent");
+    expect(two.session?.id).toBe("ses_concurrent");
     expect(one.truncated).toEqual(["messages"]);
     expect(
       server.calls.filter((call) => call.method === "POST" && call.path === "/api/session"),
     ).toHaveLength(1);
   });
 
+  it("lists root OpenCode sessions with link status, activity and pagination", async () => {
+    const linked = await campaign("Linked Crown");
+    await saveCampaignChatSession(testDb.handle.db, linked.id, "ses_linked");
+    server.state.sessions.set("ses_linked", {
+      id: "ses_linked",
+      title: "Linked campaign",
+      agent: "roleplay",
+      model: { providerID: "provider", id: "model" },
+      location: { directory: "/campaigns" },
+      time: { created: 100, updated: 200 },
+    });
+    server.state.sessions.set("ses_bare", { id: "ses_bare" });
+    server.state.active = { ses_linked: { type: "running" } };
+    const service = makeService();
+    intercept = (_req, res, url) => {
+      if (url.pathname !== "/api/session") return false;
+      const search = url.searchParams.get("search");
+      const cursor = url.searchParams.get("cursor");
+      res.writeHead(200, { "content-type": "application/json" });
+      if (search) {
+        res.end(
+          JSON.stringify({
+            data: [server.state.sessions.get("ses_linked")],
+            cursor: { next: "next-search" },
+          }),
+        );
+        return true;
+      }
+      if (cursor) {
+        res.end(
+          JSON.stringify({
+            data: [server.state.sessions.get("ses_bare")],
+            cursor: { next: null },
+          }),
+        );
+        return true;
+      }
+      res.end(
+        JSON.stringify({
+          data: [...server.state.sessions.values()],
+          cursor: { next: "next-page" },
+        }),
+      );
+      return true;
+    };
+
+    const firstPage = await service.listSessions({ limit: 5 });
+    expect(firstPage).toEqual({
+      sessions: [
+        {
+          id: "ses_linked",
+          title: "Linked campaign",
+          agent: "roleplay",
+          model: { providerID: "provider", id: "model" },
+          createdAt: 100,
+          updatedAt: 200,
+          directory: "/campaigns",
+          running: true,
+          linkedCampaign: { slug: linked.slug, name: linked.name },
+        },
+        {
+          id: "ses_bare",
+          title: null,
+          agent: null,
+          model: null,
+          createdAt: 0,
+          updatedAt: 0,
+          directory: null,
+          running: false,
+          linkedCampaign: null,
+        },
+      ],
+      nextCursor: "next-page",
+    });
+    const firstCall = server.calls.filter((call) => call.path === "/api/session").at(-1);
+    expect(firstCall?.query.get("limit")).toBe("5");
+    expect(firstCall?.query.get("search")).toBeNull();
+    expect(firstCall?.query.get("cursor")).toBeNull();
+
+    const searched = await service.listSessions({ q: "linked", cursor: "cursor-1" });
+    expect(searched.sessions.map((session) => session.id)).toEqual(["ses_linked"]);
+    expect(searched.nextCursor).toBe("next-search");
+    const searchCall = server.calls.filter((call) => call.path === "/api/session").at(-1);
+    expect(searchCall?.query.get("search")).toBe("linked");
+    expect(searchCall?.query.get("cursor")).toBe("cursor-1");
+
+    const nextPage = await service.listSessions({ cursor: "next-page" });
+    expect(nextPage.sessions.map((session) => session.id)).toEqual(["ses_bare"]);
+    expect(nextPage.nextCursor).toBeNull();
+  });
+
   it("sends prompts, rejects concurrent sends, interrupts and answers asks", async () => {
     const chatCampaign = await campaign("Action Crown");
-    server.state.nextSessionId = "ses_actions";
+    server.state.sessions.set("ses_actions", { id: "ses_actions" });
+    await saveCampaignChatSession(testDb.handle.db, chatCampaign.id, "ses_actions");
     const service = makeService();
     await service.state(chatCampaign);
 
@@ -444,9 +682,9 @@ describe("CampaignChatService", () => {
 
   it("streams mapped campaign events and filters other sessions", async () => {
     const chatCampaign = await campaign("Stream Crown");
-    server.state.nextSessionId = "ses_stream";
+    server.state.sessions.set("ses_stream", { id: "ses_stream" });
+    await saveCampaignChatSession(testDb.handle.db, chatCampaign.id, "ses_stream");
     const service = makeService();
-    await service.state(chatCampaign);
     server.state.sse = (_req, res) => {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write('data: {"type":"session.execution.started","data":{"sessionID":"ses_stream"}}\n\n');
@@ -472,13 +710,15 @@ describe("CampaignChatService", () => {
 
   it("translates OpenCode failures into safe chat errors and retries failed connections", async () => {
     const chatCampaign = await campaign("Failure Crown");
+    server.state.sessions.set("ses_failure", { id: "ses_failure" });
+    await saveCampaignChatSession(testDb.handle.db, chatCampaign.id, "ses_failure");
     const unauthorized = makeService({
       connect: async () => ({ baseUrl: server.url, password: "wrong" }),
     });
     await expect(unauthorized.state(chatCampaign)).rejects.toThrow(/authentication failed/i);
 
     intercept = (_req, res, url) => {
-      if (url.pathname === "/api/session" && url.search === "") {
+      if (url.pathname === "/api/session/ses_failure") {
         res.writeHead(403, { "content-type": "application/json" });
         res.end("{}");
         return true;
@@ -488,7 +728,7 @@ describe("CampaignChatService", () => {
     const forbidden = makeService();
     await expect(forbidden.state(chatCampaign)).rejects.toBeInstanceOf(ChatUnavailableError);
     intercept = (_req, res, url) => {
-      if (url.pathname === "/api/session") {
+      if (url.pathname === "/api/session/ses_failure") {
         res.writeHead(500, { "content-type": "application/json" });
         res.end("{}");
         return true;
@@ -513,10 +753,9 @@ describe("CampaignChatService", () => {
         return { baseUrl: server.url, password: server.password };
       },
     });
-    server.state.nextSessionId = "ses_retry";
     await expect(retrying.state(chatCampaign)).rejects.toBeInstanceOf(ChatUnavailableError);
     await expect(retrying.state(chatCampaign)).resolves.toMatchObject({
-      session: { id: "ses_retry" },
+      session: { id: "ses_failure" },
     });
     expect(attempts).toBe(2);
   });
