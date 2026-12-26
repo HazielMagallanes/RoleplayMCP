@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import "../src/i18n";
@@ -33,6 +33,10 @@ beforeEach(() => {
   mediaQuery(false);
   vi.mocked(api.getCampaignMeta).mockResolvedValue(campaignShell);
   vi.mocked(api.listCampaigns).mockResolvedValue({ campaigns: [campaignSummary] });
+});
+
+afterEach(() => {
+  delete (globalThis as { __ROLEPLAY_DESKTOP__?: unknown }).__ROLEPLAY_DESKTOP__;
 });
 
 function layout() {
@@ -151,5 +155,19 @@ describe("CampaignLayout", () => {
     layout();
     expect(await screen.findByRole("heading", { name: "Demo Crown" })).toBeInTheDocument();
     expect(screen.getByText("D20")).toBeInTheDocument();
+  });
+
+  it("shows the chat navigation item only in the desktop runtime", async () => {
+    const view = layout();
+    await screen.findByRole("heading", { name: "Demo Crown" });
+    expect(screen.queryByRole("link", { name: "Chat" })).not.toBeInTheDocument();
+    view.unmount();
+
+    (globalThis as { __ROLEPLAY_DESKTOP__?: { apiBaseUrl: string } }).__ROLEPLAY_DESKTOP__ = {
+      apiBaseUrl: "http://127.0.0.1:51234",
+    };
+    layout();
+    const chatLink = await screen.findByRole("link", { name: "Chat" });
+    expect(chatLink).toHaveAttribute("href", "/c/demo/chat");
   });
 });

@@ -3,6 +3,7 @@ export * from "./theme.js";
 export * from "./campaign.js";
 export * from "./character.js";
 export * from "./world.js";
+export * from "./chat.js";
 export * from "./relationship.js";
 export * from "./event.js";
 export * from "./stats.js";

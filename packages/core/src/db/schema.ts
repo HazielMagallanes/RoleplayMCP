@@ -85,6 +85,19 @@ export const campaigns = pgTable(
   (table) => [uniqueIndex("campaigns_slug_idx").on(table.slug)],
 );
 
+export const campaignChatSessions = pgTable(
+  "campaign_chat_sessions",
+  {
+    campaignId: uuid("campaign_id")
+      .primaryKey()
+      .references(() => campaigns.id, { onDelete: "cascade" }),
+    opencodeSessionId: text("opencode_session_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("campaign_chat_sessions_opencode_idx").on(table.opencodeSessionId)],
+);
+
 export const worldSections = pgTable(
   "world_sections",
   {

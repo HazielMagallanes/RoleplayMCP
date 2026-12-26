@@ -39,15 +39,49 @@ flowchart LR
   of the transaction, so concurrent turns and domain tools cannot lose each
   other's changes. Reads stay concurrent; see ADR 0012.
 
+### Desktop campaign chat
+
+The Tauri desktop app adds a campaign-scoped **Chat** page. The embedded UI talks
+only to the loopback Node sidecar; the sidecar lazily starts a private
+`opencode serve` process and proxies narrow campaign-chat routes to it. The
+OpenCode process URL/password never leave the sidecar.
+
+```mermaid
+sequenceDiagram
+  participant UI as React ChatPage
+  participant API as Node desktop sidecar
+  participant DB as PostgreSQL
+  participant OC as opencode serve (loopback)
+
+  UI->>API: GET /api/campaigns/:campaign/chat
+  API->>DB: read campaign_chat_sessions mapping
+  API->>OC: GET /api/session/:id (create + bind scope on first use)
+  API-->>UI: state snapshot (session, messages, asks, running)
+  UI->>API: GET .../chat/events (SSE)
+  API->>OC: GET /api/event (Basic auth, private password)
+  OC-->>API: text/tool/permission/form/execution events
+  API-->>UI: mapped campaign-scoped ChatEvent frames
+  UI->>API: POST .../messages | .../interrupt | asks replies
+```
+
+- One permanent OpenCode session maps to each campaign through
+  `campaign_chat_sessions` (`0015`). A deleted OpenCode session is recreated on
+  next use; the mapping cascades when the campaign is deleted.
+- The OpenCode CLI must be installed and signed in locally. `ROLEPLAY_OPENCODE_BIN`
+  can override binary discovery; availability/auth failures surface as sanitized
+  `503` responses.
+- Chat requires the desktop runtime: browser/web hosting hides the page and does
+  not register chat routes. See ADR 0039.
+
 ## Packages
 
-| Package               | Responsibility                                                          |
-| --------------------- | ----------------------------------------------------------------------- |
-| `@roleplay/contracts` | zod inputs/outputs, theme schema, shared DTO types                      |
-| `@roleplay/core`      | Drizzle schema/migrations, services, resolvers, media pipeline, logging |
-| `@roleplay/mcp`       | MCP tool registration, server instructions, prompts, stdio entry        |
-| `@roleplay/web`       | Hono app, OpenAPI, REST, uploads, HTTP MCP, static SPA                  |
-| `@roleplay/ui`        | React codex, i18n, theme editor, cards                                  |
+| Package               | Responsibility                                                             |
+| --------------------- | -------------------------------------------------------------------------- |
+| `@roleplay/contracts` | zod inputs/outputs, theme schema, shared DTO types                         |
+| `@roleplay/core`      | Drizzle schema/migrations, services, resolvers, media pipeline, logging    |
+| `@roleplay/mcp`       | MCP tool registration, server instructions, prompts, stdio entry           |
+| `@roleplay/web`       | Hono app, OpenAPI, REST, uploads, HTTP MCP, desktop chat proxy, static SPA |
+| `@roleplay/ui`        | React codex, i18n, theme editor, cards, campaign chat                      |
 
 ## Persistence model
 
@@ -168,7 +202,9 @@ React 19 + Vite + Tailwind 4. TanStack Query handles server state and refetches 
 focus. `CampaignLayout` loads the overview and applies the campaign palette as CSS
 variables. All labels go through i18next (EN/ES); campaign content is not
 translated. The theme editor and MCP `campaign_set_theme` share the same contrast
-rules.
+rules. The desktop-only Chat page streams assistant text and tool activity,
+renders permission approvals and OpenCode question forms, and reloads a state
+snapshot after reconnecting; browser hosting keeps chat disabled.
 
 ## Testing
 

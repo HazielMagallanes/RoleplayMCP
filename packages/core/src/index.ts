@@ -12,6 +12,7 @@ export * from "./resolvers.js";
 export * from "./stat-rules.js";
 export * from "./services/campaigns.js";
 export * from "./services/characters.js";
+export * from "./services/chat-sessions.js";
 export * from "./services/context.js";
 export * from "./services/events.js";
 export * from "./services/factions.js";

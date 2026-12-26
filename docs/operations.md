@@ -32,6 +32,13 @@ Desktop sidecar details:
   keeps `same-origin`.
 - The desktop sidecar strips `ROLEPLAY_API_TOKEN` and
   `ROLEPLAY_OPEN_BROWSER`; token-based auth remains for explicit web hosting.
+- Desktop campaign chat lazily starts the locally installed OpenCode CLI
+  (`opencode serve` on loopback with a random per-launch password) and stops it
+  when the sidecar shuts down. It reuses the user's OpenCode configuration,
+  agent and provider authentication; RoleplayMCP stores no provider keys. Chat
+  requires `opencode` on `PATH` (or `ROLEPLAY_OPENCODE_BIN`); if the CLI is
+  missing or not signed in, chat routes return a sanitized `503` and the UI
+  explains the unavailable state. Browser hosting has no chat routes.
 - Closing the app terminates the Node sidecar gracefully while leaving the
   per-user PostgreSQL process available for OpenCode; `roleplaymcp stop` stops
   the database. Startup/backend logs go to `<data-dir>/desktop.log`.
@@ -55,6 +62,7 @@ Copy `.env.example` to `.env` and adjust:
 | `ROLEPLAY_ALLOWED_HOSTS`           | —                                                         | extra proxy Host names, comma separated                                                                                                                                                                                           |
 | `ROLEPLAY_ALLOWED_ORIGINS`         | —                                                         | exact mutation origins, comma separated                                                                                                                                                                                           |
 | `ROLEPLAY_IMAGE_ALLOWED_HOSTS`     | —                                                         | deployment-wide default agent remote-image host allowlist (`cdn.example.com,*.example.org`), combined with each campaign's `imageAllowedHosts`; empty denies remote fetches unless the campaign opts out with `allowAnyImageHost` |
+| `ROLEPLAY_OPENCODE_BIN`            | discovered `opencode` on `PATH` / common paths            | optional override for the local OpenCode CLI used by desktop campaign chat                                                                                                                                                        |
 | `ROLEPLAY_TRUST_PROXY`             | `false`                                                   | trust `X-Forwarded-For` from a reverse proxy                                                                                                                                                                                      |
 | `ROLEPLAY_TRUST_PROXY_HOPS`        | `1`                                                       | number of trusted proxies that append `X-Forwarded-For`                                                                                                                                                                           |
 | `LOG_LEVEL`                        | `info`                                                    | pino level                                                                                                                                                                                                                        |

@@ -3,16 +3,22 @@ import { render, screen } from "@testing-library/react";
 import "../src/i18n";
 import {
   ApiError,
+  cancelChatForm,
   clearSession,
   createSession,
+  getChatState,
   getSession,
   getWorld,
+  interruptChat,
   listCharacters,
   listEvents,
   listFactions,
   listItems,
   listSkills,
   removeImage,
+  replyChatForm,
+  replyChatPermission,
+  sendChatMessage,
   updateSettings,
   updateTheme,
   uploadImage,
@@ -243,6 +249,88 @@ describe("ErrorBoundary", () => {
     screen.getByRole("button", { name: "Retry" }).click();
     consoleErrorSpy.mockRestore();
     consoleError.mockRestore();
+  });
+});
+
+describe("chat API client", () => {
+  const chatState = {
+    session: { id: "ses_1", title: "Chat", agent: "roleplay", model: null },
+    messages: [
+      { id: "msg_1", role: "user", text: "Hello", createdAt: 1 },
+      { id: "msg_2", role: "assistant", text: "Hi", createdAt: 2 },
+    ],
+    permissions: [],
+    forms: [],
+    running: false,
+  };
+
+  it("reads chat state and serializes chat actions", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = requestUrl(input);
+      if (url.endsWith("/chat")) return jsonResponse(chatState);
+      if (url.endsWith("/messages")) {
+        return jsonResponse({ accepted: true, messageId: "msg_3", createdAt: 3 });
+      }
+      if (url.endsWith("/interrupt")) return jsonResponse({ interrupted: true });
+      return jsonResponse({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getChatState("demo")).resolves.toEqual(chatState);
+    await expect(sendChatMessage("demo", "  Continue  ")).resolves.toEqual({
+      accepted: true,
+      messageId: "msg_3",
+      createdAt: 3,
+    });
+    await expect(interruptChat("demo")).resolves.toEqual({ interrupted: true });
+    await expect(replyChatPermission("demo", "per 1", "always")).resolves.toEqual({ ok: true });
+    await expect(replyChatForm("demo", "frm 1", { q0: "Blue", q1: 2 })).resolves.toEqual({
+      ok: true,
+    });
+    await expect(cancelChatForm("demo", "frm 1", "not now")).resolves.toEqual({ ok: true });
+    await expect(cancelChatForm("demo", "frm 1")).resolves.toEqual({ ok: true });
+
+    const urls = fetchMock.mock.calls.map(([input]) => requestUrl(input));
+    expect(urls).toEqual([
+      "/api/campaigns/demo/chat",
+      "/api/campaigns/demo/chat/messages",
+      "/api/campaigns/demo/chat/interrupt",
+      "/api/campaigns/demo/chat/permissions/per%201",
+      "/api/campaigns/demo/chat/forms/frm%201",
+      "/api/campaigns/demo/chat/forms/frm%201/cancel",
+      "/api/campaigns/demo/chat/forms/frm%201/cancel",
+    ]);
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ text: "Continue" }),
+    });
+    expect(fetchMock.mock.calls[3]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ decision: "always" }),
+    });
+    expect(fetchMock.mock.calls[4]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ answer: { q0: "Blue", q1: 2 } }),
+    });
+    expect(fetchMock.mock.calls[5]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ message: "not now" }),
+    });
+    expect(fetchMock.mock.calls[6]?.[1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  });
+
+  it("rejects malformed chat responses and trims message input", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ session: { id: "missing-fields" } })),
+    );
+    await expect(getChatState("demo")).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+    expect(() => sendChatMessage("demo", "   ")).toThrow();
   });
 });
 

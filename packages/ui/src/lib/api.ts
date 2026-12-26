@@ -6,6 +6,14 @@ import {
   campaignSummarySchema,
   characterDetailSchema,
   characterPageSchema,
+  chatFormCancelSchema,
+  chatInterruptResultSchema,
+  chatMessageInputSchema,
+  chatOkSchema,
+  chatPermissionReplySchema,
+  chatSendResultSchema,
+  chatStateSchema,
+  type ChatFormReplyInput,
   eventPageSchema,
   eventSchema,
   factionDetailSchema,
@@ -15,6 +23,18 @@ import {
   skillPageSchema,
   worldSectionSchema,
   type Theme,
+} from "@roleplay/contracts";
+
+export type {
+  ChatEvent,
+  ChatForm,
+  ChatFormField,
+  ChatMessage,
+  ChatPermission,
+  ChatSendResult,
+  ChatSession,
+  ChatState,
+  ChatTool,
 } from "@roleplay/contracts";
 import { backendUrl, getDesktopConfig } from "./backend.js";
 
@@ -313,5 +333,81 @@ export function removeImage(input: {
     `/api/campaigns/${encodeURIComponent(input.campaign)}/images/${input.entityType}/${encodeURIComponent(input.entity)}`,
     { method: "DELETE" },
     okSchema,
+  );
+}
+
+export type ChatPermissionDecision = z.input<typeof chatPermissionReplySchema>["decision"];
+export type ChatFormAnswer = ChatFormReplyInput["answer"];
+
+export function getChatState(campaign: string): Promise<z.output<typeof chatStateSchema>> {
+  return request(`/api/campaigns/${encodeURIComponent(campaign)}/chat`, undefined, chatStateSchema);
+}
+
+export function sendChatMessage(
+  campaign: string,
+  text: string,
+): Promise<z.output<typeof chatSendResultSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify(chatMessageInputSchema.parse({ text })),
+    },
+    chatSendResultSchema,
+  );
+}
+
+export function interruptChat(
+  campaign: string,
+): Promise<z.output<typeof chatInterruptResultSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/interrupt`,
+    { method: "POST" },
+    chatInterruptResultSchema,
+  );
+}
+
+export function replyChatPermission(
+  campaign: string,
+  permissionId: string,
+  decision: ChatPermissionDecision,
+): Promise<z.output<typeof chatOkSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/permissions/${encodeURIComponent(permissionId)}`,
+    {
+      method: "POST",
+      body: JSON.stringify(chatPermissionReplySchema.parse({ decision })),
+    },
+    chatOkSchema,
+  );
+}
+
+export function replyChatForm(
+  campaign: string,
+  formId: string,
+  answer: ChatFormAnswer,
+): Promise<z.output<typeof chatOkSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/forms/${encodeURIComponent(formId)}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ answer }),
+    },
+    chatOkSchema,
+  );
+}
+
+export function cancelChatForm(
+  campaign: string,
+  formId: string,
+  message?: string,
+): Promise<z.output<typeof chatOkSchema>> {
+  return request(
+    `/api/campaigns/${encodeURIComponent(campaign)}/chat/forms/${encodeURIComponent(formId)}/cancel`,
+    {
+      method: "POST",
+      body: JSON.stringify(chatFormCancelSchema.parse(message === undefined ? {} : { message })),
+    },
+    chatOkSchema,
   );
 }

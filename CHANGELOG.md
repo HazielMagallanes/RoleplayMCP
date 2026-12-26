@@ -8,6 +8,17 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Native **Campaign Chat** in the desktop app: one persistent OpenCode session
+  per campaign (mapped in `campaign_chat_sessions`, migration `0015`), streaming
+  replies and tool activity over SSE, Stop/interrupt, OpenCode permission
+  approvals (once/always/reject) and question-form answers/cancel. A sidecar-owned
+  `opencode serve` process on loopback with a random per-launch password reuses
+  your local OpenCode login/configuration without storing provider keys; missing
+  or unauthenticated CLI returns a clear unavailable state. Chat is desktop-only;
+  browser hosting remains read-only and hides it. See ADR 0039.
+
 ## [0.4.0] - 2026-12-26
 
 ### Changed

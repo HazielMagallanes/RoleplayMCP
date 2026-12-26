@@ -23,6 +23,7 @@ import {
 } from "./http/security.js";
 import { PUBLIC_API_PATHS } from "./public-paths.js";
 import { registerRoutes } from "./routes.js";
+import { registerChatRoute } from "./routes/chat.js";
 import type { AppVariables, WebAppOptions } from "./types.js";
 
 export type { WebAppOptions } from "./types.js";
@@ -322,6 +323,7 @@ export function createWebApp(options: WebAppOptions) {
   });
 
   registerRoutes(app, { ...options, authFailureLimiter: authFailures });
+  registerChatRoute(app, { ...options, authFailureLimiter: authFailures });
 
   // Built SPA. In development Vite proxies /api and /media to this server.
   // Serve index.html with no-cache; only hashed /assets files are immutable.

@@ -37,6 +37,6 @@ describe("schema column defaults", () => {
         invoked += 1;
       }
     }
-    expect(invoked).toBe(32);
+    expect(invoked).toBe(33);
   });
 });

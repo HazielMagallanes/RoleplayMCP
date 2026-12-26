@@ -1,0 +1,391 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { CheckCircle2, CircleDashed, MessageSquare, Send, Square, XCircle } from "lucide-react";
+import { CHAT_MESSAGE_MAX_LENGTH, type ChatTool } from "@roleplay/contracts";
+import { useCampaign } from "@/components/CampaignLayout";
+import { ChatFormCard } from "@/components/ChatFormCard";
+import { Markdown } from "@/components/Markdown";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState, ErrorState, PageLoading } from "@/components/States";
+import {
+  cancelChatForm,
+  getChatState,
+  interruptChat,
+  replyChatForm,
+  replyChatPermission,
+  sendChatMessage,
+  type ChatFormAnswer,
+  type ChatPermissionDecision,
+} from "@/lib/api";
+import { getDesktopConfig } from "@/lib/backend";
+import { openChatEventStream } from "@/lib/chat-stream";
+import { applyChatEvent, chatViewState, type ChatViewState } from "@/lib/chat-state";
+import { cn } from "@/lib/format";
+
+const RECONNECT_DELAY_MS = 2_000;
+
+const EMPTY_CHAT_VIEW: ChatViewState = {
+  session: { id: "", title: null, agent: null, model: null },
+  messages: [],
+  permissions: [],
+  forms: [],
+  running: false,
+  truncated: [],
+  liveTools: [],
+};
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function ToolActivity({ tools }: { tools: ChatTool[] }) {
+  const { t } = useTranslation();
+  return (
+    <ul aria-label={t("chat.toolActivity")} className="mt-3 space-y-1.5">
+      {tools.map((tool) => (
+        <li
+          key={tool.id}
+          className="flex items-center gap-2 text-xs text-[var(--muted)]"
+          data-status={tool.status}
+        >
+          {tool.status === "completed" ? (
+            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+          ) : tool.status === "failed" ? (
+            <XCircle className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
+          ) : (
+            <CircleDashed
+              className="h-3.5 w-3.5 animate-spin text-[var(--accent)]"
+              aria-hidden="true"
+            />
+          )}
+          <span className="font-mono text-[var(--text)]">{tool.name}</span>
+          <span>{t(`chat.toolStatus.${tool.status}`)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ChatPage() {
+  const { campaign: slug } = useCampaign();
+  const { t } = useTranslation();
+  const desktop = getDesktopConfig() !== undefined;
+  const [state, setState] = useState<ChatViewState>(EMPTY_CHAT_VIEW);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const refresh = async (reportError: boolean): Promise<boolean> => {
+      try {
+        const snapshot = await getChatState(slug);
+        if (!cancelled) {
+          setState(chatViewState(snapshot));
+          setLoadError(null);
+        }
+        return true;
+      } catch (error) {
+        if (!cancelled && reportError) setLoadError(error);
+        return false;
+      }
+    };
+
+    const stream = async () => {
+      const loaded = await refresh(true);
+      if (cancelled) return;
+      setLoading(false);
+      if (!loaded) return;
+      while (!cancelled) {
+        try {
+          await openChatEventStream(slug, controller.signal, (event) => {
+            if (cancelled) return;
+            setState((current) => applyChatEvent(current, event));
+            if (event.type === "status" && !event.running) void refresh(false);
+          });
+        } catch {
+          if (cancelled) return;
+        }
+        if (cancelled) return;
+        await wait(RECONNECT_DELAY_MS);
+        if (cancelled) return;
+        await refresh(false);
+      }
+    };
+    void stream();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [slug, desktop, reloadKey]);
+
+  const runAction = async (action: () => Promise<void>): Promise<boolean> => {
+    if (pending) return false;
+    setPending(true);
+    setActionError(null);
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("chat.actionFailed"));
+      return false;
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const handleSend = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (text === "" || pending || state.running) return;
+    void runAction(async () => {
+      await sendChatMessage(slug, text);
+      setDraft("");
+      setState((current) => ({ ...current, running: true }));
+    });
+  };
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError(null);
+    setReloadKey((value) => value + 1);
+  };
+
+  const handleInterrupt = async () => {
+    await runAction(async () => {
+      await interruptChat(slug);
+      setState((current) => ({ ...current, running: false }));
+    });
+  };
+
+  const handlePermission = async (permissionId: string, decision: ChatPermissionDecision) => {
+    await runAction(async () => {
+      await replyChatPermission(slug, permissionId, decision);
+      setState((current) => ({
+        ...current,
+        permissions: current.permissions.filter((entry) => entry.id !== permissionId),
+      }));
+    });
+  };
+
+  const handleFormSubmit = async (formId: string, answer: ChatFormAnswer) => {
+    await runAction(async () => {
+      await replyChatForm(slug, formId, answer);
+      setState((current) => ({
+        ...current,
+        forms: current.forms.filter((entry) => entry.id !== formId),
+      }));
+    });
+  };
+
+  const handleFormCancel = async (formId: string) => {
+    await runAction(async () => {
+      await cancelChatForm(slug, formId);
+      setState((current) => ({
+        ...current,
+        forms: current.forms.filter((entry) => entry.id !== formId),
+      }));
+    });
+  };
+
+  const hasPending = state.permissions.length > 0 || state.forms.length > 0;
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow={t("app.subtitle")}
+        title={t("chat.title")}
+        subtitle={t("chat.subtitle")}
+      />
+      {!desktop ? (
+        <EmptyState
+          title={t("chat.desktopOnlyTitle")}
+          body={t("chat.desktopOnlyBody")}
+          icon={<MessageSquare className="h-9 w-9" />}
+        />
+      ) : loading ? (
+        <PageLoading />
+      ) : loadError !== null ? (
+        <ErrorState error={loadError} onRetry={retryLoad} />
+      ) : (
+        <>
+          {actionError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-sm text-[var(--text)]"
+            >
+              {actionError}
+            </div>
+          )}
+          <div className={cn("grid gap-6", hasPending && "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
+            <section className="min-w-0 space-y-4" aria-label={t("chat.conversation")}>
+              {state.running && (
+                <p role="status" className="text-sm text-[var(--accent)]">
+                  {t("chat.thinking")}
+                </p>
+              )}
+              {state.truncated.includes("messages") && (
+                <p className="text-xs text-[var(--muted)]">{t("chat.historyTruncated")}</p>
+              )}
+              {state.messages.length === 0 ? (
+                <EmptyState
+                  title={t("chat.emptyTitle")}
+                  body={t("chat.emptyBody")}
+                  icon={<MessageSquare className="h-9 w-9" />}
+                />
+              ) : (
+                <div className="space-y-4">
+                  {state.messages.map((message) => (
+                    <article
+                      key={message.id}
+                      className={cn(
+                        "panel p-4",
+                        message.role === "user" ? "border-[var(--accent)]/40" : "",
+                      )}
+                      aria-label={message.role === "user" ? t("chat.you") : t("chat.agent")}
+                    >
+                      <p className="mb-2 text-[0.65rem] uppercase tracking-[0.18em] text-[var(--muted)]">
+                        {message.role === "user" ? t("chat.you") : t("chat.agent")}
+                      </p>
+                      {message.role === "assistant" ? (
+                        <Markdown>{message.text}</Markdown>
+                      ) : (
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                          {message.text}
+                        </p>
+                      )}
+                      {message.tools && message.tools.length > 0 && (
+                        <ToolActivity tools={message.tools} />
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+              {state.liveTools.length > 0 && (
+                <div role="status" aria-live="polite" className="panel p-4">
+                  <h2 className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">
+                    {t("chat.activity")}
+                  </h2>
+                  <ToolActivity tools={state.liveTools} />
+                </div>
+              )}
+              <form
+                className="panel space-y-3 p-4"
+                onSubmit={handleSend}
+                aria-label={t("chat.composer")}
+              >
+                <label htmlFor="chat-message" className="block text-sm">
+                  {t("chat.messageLabel")}
+                </label>
+                <textarea
+                  id="chat-message"
+                  className="input min-h-24 resize-y"
+                  rows={3}
+                  maxLength={CHAT_MESSAGE_MAX_LENGTH}
+                  value={draft}
+                  placeholder={t("chat.messagePlaceholder")}
+                  onChange={(event) => setDraft(event.target.value)}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={pending || state.running || draft.trim() === ""}
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    {t("chat.send")}
+                  </button>
+                  {state.running && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={pending}
+                      onClick={() => void handleInterrupt()}
+                    >
+                      <Square className="h-4 w-4" aria-hidden="true" />
+                      {t("chat.stop")}
+                    </button>
+                  )}
+                </div>
+              </form>
+            </section>
+
+            {hasPending && (
+              <aside className="space-y-4" aria-label={t("chat.pending")}>
+                {state.permissions.length > 0 && (
+                  <section className="space-y-3" aria-label={t("chat.permissions")}>
+                    <h2 className="font-display text-xl">{t("chat.permissions")}</h2>
+                    {state.permissions.map((permission) => (
+                      <article key={permission.id} className="card space-y-3 p-4">
+                        <p className="text-sm">{t("chat.permissionPrompt")}</p>
+                        <code className="block break-all text-xs text-[var(--accent)]">
+                          {permission.action}
+                        </code>
+                        {permission.resources.length > 0 && (
+                          <p className="break-all text-xs text-[var(--muted)]">
+                            {t("chat.permissionResources")}: {permission.resources.join(", ")}
+                          </p>
+                        )}
+                        {permission.message && (
+                          <p className="text-xs text-[var(--muted)]">{permission.message}</p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={pending}
+                            onClick={() => void handlePermission(permission.id, "once")}
+                          >
+                            {t("chat.permissionAllowOnce")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={pending}
+                            onClick={() => void handlePermission(permission.id, "always")}
+                          >
+                            {t("chat.permissionAllowAlways")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={pending}
+                            onClick={() => void handlePermission(permission.id, "reject")}
+                          >
+                            {t("chat.permissionReject")}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </section>
+                )}
+                {state.forms.length > 0 && (
+                  <section className="space-y-3" aria-label={t("chat.questions")}>
+                    <h2 className="font-display text-xl">{t("chat.questions")}</h2>
+                    {state.forms.map((form) => (
+                      <ChatFormCard
+                        key={form.id}
+                        form={form}
+                        busy={pending}
+                        onSubmit={(answer) => void handleFormSubmit(form.id, answer)}
+                        onCancel={() => void handleFormCancel(form.id)}
+                      />
+                    ))}
+                  </section>
+                )}
+              </aside>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

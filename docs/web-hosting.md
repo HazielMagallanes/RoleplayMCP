@@ -26,7 +26,9 @@ pnpm start:web
 built web UI, REST API, `/media`, `/api/openapi.json`, `/api/docs` and `/mcp` on
 the configured host and port. It explicitly sets `ROLEPLAY_DESKTOP=0`; the
 desktop sidecar uses `ROLEPLAY_DESKTOP=1` and serves only the API for the Tauri
-frontend.
+frontend. Desktop campaign chat is disabled in web mode: the Chat navigation
+entry is hidden and no chat API routes are registered, keeping browser hosting
+read-only for campaign data.
 
 ## Docker Compose
 

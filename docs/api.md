@@ -78,6 +78,32 @@ Partial updates accept `null` to clear long-text fields (campaign premise,
 description and story, character bio sections and relationship notes). Omitting
 a field leaves it unchanged.
 
+## Desktop campaign chat
+
+These routes are registered only when the Node API runs in desktop mode with
+the chat backend (`ROLEPLAY_DESKTOP=1`). Browser/web hosting returns `404` and
+keeps the UI read-only. They inherit the same `/api/*` auth/session, mutation
+origin, rate-limit and JSON body-limit middleware as the rest of the API.
+
+| Endpoint                                                       | Request / response                                                                                                                   |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/campaigns/:campaign/chat`                            | State snapshot: `{ session, messages, permissions, forms, running, truncated? }`                                                     |
+| `POST /api/campaigns/:campaign/chat/messages`                  | `{ "text": "…" }` (1–50,000 chars) → `{ accepted: true, messageId, createdAt }`; `409 CONFLICT` if the agent is already replying     |
+| `POST /api/campaigns/:campaign/chat/interrupt`                 | — → `{ interrupted: boolean }`                                                                                                       |
+| `POST /api/campaigns/:campaign/chat/permissions/:permissionId` | `{ "decision": "once" \| "always" \| "reject" }` → `{ ok: true }`                                                                    |
+| `POST /api/campaigns/:campaign/chat/forms/:formId`             | `{ "answer": { [fieldKey]: string \| number \| boolean \| string[] } }` → `{ ok: true }`                                             |
+| `POST /api/campaigns/:campaign/chat/forms/:formId/cancel`      | `{ "message"?: "…" }` → `{ ok: true }`                                                                                               |
+| `GET /api/campaigns/:campaign/chat/events`                     | `text/event-stream` of JSON `ChatEvent` frames: `status`, `text`, `tool`, `permission`, `permission_replied`, `form`, `form_settled` |
+
+The sidecar lazily starts a loopback `opencode serve` process with a random
+per-launch password and uses the installed OpenCode configuration/agent
+credentials. Chat sessions are campaign-scoped and persisted 1:1 in
+`campaign_chat_sessions`; push `resume: false` campaign scope on creation, and
+recover only if OpenCode reports the mapped session missing (`404`). OpenCode
+unavailability/authentication failures return a sanitized
+`503 SERVICE_UNAVAILABLE`. Streams are live-only: reload the snapshot after
+reconnecting or when execution ends.
+
 ## Media
 
 `GET /media/:mediaId/:variant` (`full`, `card`, `thumb`) serves immutable WebP

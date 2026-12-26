@@ -8,6 +8,7 @@ import {
   Globe2,
   LayoutDashboard,
   Menu,
+  MessageSquare,
   Package,
   ScrollText,
   Settings,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { getCampaignMeta, listCampaigns } from "@/lib/api";
+import { getDesktopConfig } from "@/lib/backend";
 import type { CampaignShell } from "@/lib/types";
 import { applyTheme } from "@/lib/theme";
 import { cn, formatDate, formatWorldDate } from "@/lib/format";
@@ -109,6 +111,9 @@ export function CampaignLayout() {
     { to: `/c/${campaign.slug}/skills`, label: t("nav.skills"), icon: Sparkles },
     { to: `/c/${campaign.slug}/timeline`, label: t("nav.timeline"), icon: ScrollText },
     { to: `/c/${campaign.slug}/world`, label: t("nav.world"), icon: Globe2 },
+    ...(getDesktopConfig()
+      ? [{ to: `/c/${campaign.slug}/chat`, label: t("nav.chat"), icon: MessageSquare }]
+      : []),
     { to: `/c/${campaign.slug}/settings`, label: t("nav.settings"), icon: Settings },
   ];
 

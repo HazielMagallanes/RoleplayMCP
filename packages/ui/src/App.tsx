@@ -36,6 +36,7 @@ const SettingsPage = lazy(() =>
 const NotFoundPage = lazy(() =>
   import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
 );
+const ChatPage = lazy(() => import("@/pages/ChatPage").then((m) => ({ default: m.ChatPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -125,6 +126,7 @@ export function App() {
                 <Route path="factions/:faction" element={<FactionDetailPage />} />
                 <Route path="timeline" element={<TimelinePage />} />
                 <Route path="world" element={<WorldPage />} />
+                <Route path="chat" element={<ChatPage />} />
                 <Route path="settings" element={<SettingsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>

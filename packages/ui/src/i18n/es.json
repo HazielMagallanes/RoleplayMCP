@@ -15,7 +15,8 @@
     "settings": "Ajustes",
     "main": "Navegación principal",
     "campaignSidebar": "Navegación de campaña",
-    "campaigns": "Campañas"
+    "campaigns": "Campañas",
+    "chat": "Chat"
   },
   "common": {
     "loading": "Cargando…",
@@ -250,6 +251,45 @@
     "undated": "Sin fecha",
     "turnsHidden": "Las entradas de turno están ocultas por defecto.",
     "loadMore": "Cargar más"
+  },
+  "chat": {
+    "title": "Chat de campaña",
+    "subtitle": "Hablá con el agente de Roleplay dentro de esta campaña. Un chat persistente acompaña a cada campaña.",
+    "desktopOnlyTitle": "El chat vive en la app de escritorio",
+    "desktopOnlyBody": "Instalá la app de escritorio de RoleplayMCP para chatear con tu agente local de OpenCode. El alojamiento web sigue siendo de solo lectura.",
+    "conversation": "Conversación",
+    "thinking": "El agente de Roleplay está respondiendo…",
+    "historyTruncated": "Los mensajes más antiguos de este chat se acortaron para mostrarlos.",
+    "emptyTitle": "La mesa está en silencio",
+    "emptyBody": "Enviá un mensaje para continuar la historia. El agente conserva el contexto de esta campaña en memoria.",
+    "activity": "Actividad de herramientas",
+    "toolActivity": "Actividad de herramientas",
+    "toolStatus": {
+      "running": "en curso",
+      "completed": "completada",
+      "failed": "falló"
+    },
+    "composer": "Redacción de mensaje",
+    "messageLabel": "Mensaje",
+    "messagePlaceholder": "Describí qué pasa después…",
+    "send": "Enviar",
+    "stop": "Detener",
+    "you": "Vos",
+    "agent": "Agente de Roleplay",
+    "pending": "Aprobaciones y preguntas pendientes",
+    "permissions": "Permisos",
+    "permissionPrompt": "El agente quiere ejecutar:",
+    "permissionResources": "Recursos",
+    "permissionAllowOnce": "Permitir una vez",
+    "permissionAllowAlways": "Permitir siempre",
+    "permissionReject": "Rechazar",
+    "questions": "Preguntas",
+    "actionFailed": "No se pudo completar esa acción.",
+    "form": {
+      "choose": "Elegí…",
+      "submit": "Responder",
+      "cancel": "Descartar"
+    }
   },
   "world": {
     "title": "Mundo",

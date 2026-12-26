@@ -9,6 +9,8 @@ import {
 import { serve } from "@hono/node-server";
 import { spawn } from "node:child_process";
 import { createWebApp } from "./app.js";
+import { OpenCodeServer, chatWorkspaceDirectory } from "./chat/opencode-server.js";
+import { CampaignChatService } from "./chat/service.js";
 
 function openBrowser(url: string): void {
   const [command, args] =
@@ -29,6 +31,22 @@ const logger = createLogger(config.logLevel, 1);
 const database = createDatabase(config.databaseUrl, { max: 10 });
 const mediaStore = new LocalMediaStore(config.mediaDir);
 const desktop = process.env.ROLEPLAY_DESKTOP === "1";
+const chat = desktop
+  ? (() => {
+      const workspaceDir = chatWorkspaceDirectory(config.importDir);
+      const openCode = new OpenCodeServer({
+        cwd: workspaceDir,
+        env: process.env,
+      });
+      return new CampaignChatService({
+        db: database.db,
+        connect: () => openCode.ensureStarted(),
+        closeConnection: () => openCode.stop(),
+        workspaceDir,
+        logger,
+      });
+    })()
+  : undefined;
 const { app } = createWebApp({
   db: database.db,
   config,
@@ -36,6 +54,7 @@ const { app } = createWebApp({
   logger,
   desktop,
   serveUi: !desktop,
+  ...(chat ? { chat } : {}),
 });
 
 const server = serve(
@@ -77,6 +96,11 @@ async function shutdown(signal: string, exitCode = 0): Promise<void> {
       timer.unref?.();
     }),
   ]);
+  try {
+    await chat?.close();
+  } catch (error) {
+    logger.error({ err: error }, "chat close failed");
+  }
   try {
     await database.close();
   } catch (error) {

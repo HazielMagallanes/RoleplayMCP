@@ -137,6 +137,14 @@ hosting hardening in [web-hosting.md](web-hosting.md). See
 
 ## OpenCode integration
 
+The desktop app's **Chat** page lets you talk to the Roleplay agent inside each
+campaign using your locally installed OpenCode: install/sign in to OpenCode as
+usual, and RoleplayMCP starts a private loopback `opencode serve` process as
+needed without storing provider keys. One persistent OpenCode session follows
+each campaign, with streaming replies, tool activity, permission approvals and
+OpenCode question forms. Set `ROLEPLAY_OPENCODE_BIN` if `opencode` is not on
+`PATH`. Browser hosting keeps chat disabled. See ADR 0039.
+
 `setup` detects the standard OpenCode config directory for your OS (or uses
 `OPENCODE_CONFIG_DIR` / `--config-dir`) and:
 

@@ -154,6 +154,7 @@ describe("App shell", () => {
       "/c/demo/factions/00000000-0000-4000-8000-000000000008",
       "/c/demo/timeline",
       "/c/demo/world",
+      "/c/demo/chat",
       "/c/demo/settings",
       "/c/demo/does-not-exist",
     ];

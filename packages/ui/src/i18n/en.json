@@ -15,7 +15,8 @@
     "settings": "Settings",
     "main": "Main navigation",
     "campaignSidebar": "Campaign navigation",
-    "campaigns": "Campaigns"
+    "campaigns": "Campaigns",
+    "chat": "Chat"
   },
   "common": {
     "loading": "Loading…",
@@ -250,6 +251,45 @@
     "undated": "Undated",
     "turnsHidden": "Turn entries are hidden by default.",
     "loadMore": "Load more"
+  },
+  "chat": {
+    "title": "Campaign Chat",
+    "subtitle": "Talk with the Roleplay agent inside this campaign. One persistent chat follows every campaign.",
+    "desktopOnlyTitle": "Chat lives in the desktop app",
+    "desktopOnlyBody": "Install the RoleplayMCP desktop app to chat with your local OpenCode agent. Browser hosting stays read-only.",
+    "conversation": "Conversation",
+    "thinking": "The Roleplay agent is replying…",
+    "historyTruncated": "Older messages in this chat were shortened for display.",
+    "emptyTitle": "The table is quiet",
+    "emptyBody": "Send a message to continue the story. The agent keeps this campaign’s context in memory.",
+    "activity": "Tool activity",
+    "toolActivity": "Tool activity",
+    "toolStatus": {
+      "running": "running",
+      "completed": "completed",
+      "failed": "failed"
+    },
+    "composer": "Message composer",
+    "messageLabel": "Message",
+    "messagePlaceholder": "Describe what happens next…",
+    "send": "Send",
+    "stop": "Stop",
+    "you": "You",
+    "agent": "Roleplay agent",
+    "pending": "Pending approvals and questions",
+    "permissions": "Permissions",
+    "permissionPrompt": "The agent wants to run:",
+    "permissionResources": "Resources",
+    "permissionAllowOnce": "Allow once",
+    "permissionAllowAlways": "Always allow",
+    "permissionReject": "Reject",
+    "questions": "Questions",
+    "actionFailed": "That action could not be completed.",
+    "form": {
+      "choose": "Choose…",
+      "submit": "Submit",
+      "cancel": "Dismiss"
+    }
   },
   "world": {
     "title": "World",
