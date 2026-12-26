@@ -363,13 +363,13 @@ describe("stat edge coverage", () => {
         sortOrder: 2,
       },
     ]);
-    expect(defined[0]).toMatchObject({ minValue: 0, maxValue: 100, defaultValue: 0 });
+    expect(defined[0]).toMatchObject({ minValue: "0", maxValue: "100", defaultValue: "0" });
     const adjusted = await adjustCharacterStats(db, {
       campaign: campaignRow.id,
       character: pc.name,
       stats: [{ key: "rage", delta: 2 }],
     });
-    expect(adjusted.find((stat) => stat.key === "rage")?.value).toBe(7);
+    expect(adjusted.find((stat) => stat.key === "rage")?.value).toBe("7");
     await expect(
       setCharacterStats(db, {
         campaign: campaignRow.id,
@@ -382,7 +382,7 @@ describe("stat edge coverage", () => {
       character: pc.name,
       stats: [{ key: "rage", value: 8, notes: "Charged" }],
     });
-    expect(noted.find((stat) => stat.key === "rage")?.value).toBe(8);
+    expect(noted.find((stat) => stat.key === "rage")?.value).toBe("8");
   });
 });
 
@@ -1289,7 +1289,7 @@ describe("character edge coverage", () => {
     await setCharacterStats(db, {
       campaign: campaignRow.id,
       character: kael.name,
-      stats: [{ key: "hp", value: 7, maxValue: 20 }],
+      stats: [{ key: "hp", value: 7, maxValue: 15 }],
     });
     const skillOne = await createSkill(db, {
       campaign: campaignRow.id,
@@ -1356,6 +1356,7 @@ describe("character edge coverage", () => {
     ]);
     const kaelView = bulk.find((row) => row.id === kael.id)!;
     expect(kaelView.stats).toHaveLength(2);
+    expect(kaelView.stats.find((stat) => stat.key === "hp")?.maxValue).toBe("15");
     expect(kaelView.skills).toHaveLength(2);
     expect(kaelView.inventory).toHaveLength(2);
     expect(kaelView.factions).toHaveLength(2);

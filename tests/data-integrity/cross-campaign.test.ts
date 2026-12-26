@@ -183,7 +183,7 @@ describe("database campaign-scope invariants", () => {
         db.insert(characterStats).values({
           characterId: a.character.id,
           statId: b.stat.id,
-          value: 5,
+          value: 5n,
         }),
     },
     {
@@ -265,7 +265,7 @@ describe("database campaign-scope invariants", () => {
     await db.insert(characterStats).values({
       characterId: a.character.id,
       statId: a.stat.id,
-      value: 5,
+      value: 5n,
     });
     await db.insert(inventory).values({
       characterId: a.character.id,

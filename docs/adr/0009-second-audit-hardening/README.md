@@ -1,6 +1,6 @@
 # 0009 — Second audit hardening: bounded reads, canonical retries and media maintenance
 
-- **Status:** Accepted
+- **Status:** Partially superseded by 0038
 - **Date:** 2026-12-08
 
 ## Context

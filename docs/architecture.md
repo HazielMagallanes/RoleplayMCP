@@ -114,7 +114,8 @@ Key choices:
   triggers reject cross-campaign references that bypass the services.
 - **UUIDv7 primary keys** for time-sortable, non-enumerable IDs.
 - **Freeform stats.** `stat_definitions` is campaign-owned; `character_stats`
-  stores values and optional per-character max (HP/Mana bars).
+  stores values and optional per-character max (HP/Mana bars) as signed 64-bit
+  `bigint` values serialized as decimal strings at API/MCP boundaries.
 - **Skills and items are catalogs**, joined to characters; mastery lives on the
   join row, inventory quantity/equipped state on its own row.
 - **Relationships are directed**; faction relations and reputation are separate

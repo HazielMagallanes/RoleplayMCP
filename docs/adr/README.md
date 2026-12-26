@@ -13,7 +13,7 @@ superseded rather than rewriting history.
 | [0006](0006-slate-default-and-flat-overview/README.md)              | Accepted                     | Slate default, flat overview hero, quieter navigation                 |
 | [0007](0007-local-boundary-and-http-hardening/README.md)            | Accepted                     | Host/token boundary, SSRF pinning, rate limits, CSP and DB integrity  |
 | [0008](0008-proxy-origins-idempotency-and-media/README.md)          | Accepted                     | Proxy origins, retry-safe turns, global media quota and stricter a11y |
-| [0009](0009-second-audit-hardening/README.md)                       | Accepted                     | Bounded reads, canonical retries and media maintenance                |
+| [0009](0009-second-audit-hardening/README.md)                       | Partially superseded by 0038 | Bounded reads, canonical retries and media maintenance                |
 | [0010](0010-scoped-opencode-roleplay-agent/README.md)               | Accepted                     | Scoped Roleplay agent and local-stdio OpenCode installer              |
 | [0011](0011-public-distribution-license-and-translations/README.md) | Accepted                     | MIT license, translations layout and community files                  |
 | [0012](0012-serialized-campaign-writes/README.md)                   | Accepted                     | Serialized campaign writes and atomic deltas                          |
@@ -42,3 +42,4 @@ superseded rather than rewriting history.
 | [0035](0035-self-contained-packaged-installer/README.md)            | Partially superseded by 0037 | Self-contained bundled Node.js + PostgreSQL per-user installer        |
 | [0036](0036-per-campaign-image-host-allowlist/README.md)            | Accepted                     | Per-campaign editable image host allowlist and settings UI            |
 | [0037](0037-tauri-desktop-app/README.md)                            | Accepted                     | Tauri desktop app as default UI with explicit web hosting mode        |
+| [0038](0038-bigint-stat-values/README.md)                           | Accepted                     | Signed 64-bit stat values with decimal-string API boundaries          |

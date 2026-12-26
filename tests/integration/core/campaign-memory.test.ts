@@ -105,7 +105,7 @@ describe("campaign memory", () => {
     expect(result.applied).toBe(3);
 
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(16);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("16");
     expect(sheet.relationships[0]?.trust).toBe(35);
 
     const defaultTimeline = await listEvents(db, { campaign: campaign.id });
@@ -215,7 +215,7 @@ describe("campaign memory", () => {
     expect(retry.eventId).toBe(first.eventId);
 
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(16);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("16");
     const turns = await listEvents(db, { campaign: campaign.id, includeTurns: true });
     expect(turns.items).toHaveLength(1);
   });
@@ -246,7 +246,7 @@ describe("campaign memory", () => {
     expect(retry.deduplicated).toBe(true);
     expect(retry.eventId).toBe(first.eventId);
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(17);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("17");
   });
 
   it("rejects oversized turn change payloads", async () => {
@@ -288,7 +288,7 @@ describe("campaign memory", () => {
     expect(first.deduplicated).not.toBe(true);
     expect(retry.deduplicated).toBe(true);
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(15);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("15");
   });
 
   it("deduplicates curated events with a clientEventId", async () => {
@@ -337,7 +337,7 @@ describe("campaign memory", () => {
     ).rejects.toBeInstanceOf(AppError);
 
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(20);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("20");
     const timeline = await listEvents(db, { campaign: campaign.id, includeTurns: true });
     expect(timeline.items).toHaveLength(0);
   });
@@ -384,7 +384,7 @@ describe("campaign memory", () => {
     });
 
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "will")?.value).toBe(8);
+    expect(sheet.stats.find((stat) => stat.key === "will")?.value).toBe("8");
     expect(sheet.skills[0]?.mastery).toBe(80);
     expect(sheet.skills[0]?.rank).toBe("Expert");
     expect(sheet.inventory[0]?.quantity).toBe(2);

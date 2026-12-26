@@ -3089,16 +3089,19 @@
                                 "type": "string"
                               },
                               "value": {
-                                "type": "integer"
+                                "type": "string",
+                                "pattern": "^-?(?:0|[1-9]\\d{0,18})$"
                               },
                               "maxValue": {
                                 "type": [
-                                  "integer",
+                                  "string",
                                   "null"
-                                ]
+                                ],
+                                "pattern": "^-?(?:0|[1-9]\\d{0,18})$"
                               },
                               "minValue": {
-                                "type": "integer"
+                                "type": "string",
+                                "pattern": "^-?(?:0|[1-9]\\d{0,18})$"
                               },
                               "category": {
                                 "type": [

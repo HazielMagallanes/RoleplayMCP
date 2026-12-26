@@ -90,7 +90,7 @@ describe("concurrent writes", () => {
     );
 
     const detail = await getCharacterById(suite.handle.db, campaign.id, "Kael");
-    expect(detail.stats.find((stat) => stat.key === "hp")?.value).toBe(10);
+    expect(detail.stats.find((stat) => stat.key === "hp")?.value).toBe("10");
   });
 
   it("applies every inventory delta in concurrent turns", async () => {
@@ -226,7 +226,7 @@ describe("concurrent writes", () => {
     ]);
 
     const detail = await getCharacterById(suite.handle.db, campaign.id, "Kael");
-    expect(detail.stats.find((stat) => stat.key === "mana")?.value).toBe(10);
+    expect(detail.stats.find((stat) => stat.key === "mana")?.value).toBe("10");
     expect(detail.inventory.find((entry) => entry.name === "Herb")?.quantity).toBe(10);
     expect(detail.skills.find((skill) => skill.name === "Herbalism")?.mastery).toBe(50);
   });

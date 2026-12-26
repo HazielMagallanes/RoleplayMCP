@@ -16,7 +16,7 @@ export function registerStatTools(server: McpServer, context: ToolContext): void
     {
       title: "Define stats",
       description:
-        "Define or update the campaign's freeform stat system. Each stat has a key, name, range, default and category. Use this during campaign setup or when the rules change.",
+        "Define or update the campaign's freeform stat system. Each stat has a key, name, range, default and category. Stat bounds accept safe integers or decimal strings and outputs use decimal strings. Use this during campaign setup or when the rules change.",
       inputSchema: z.object({
         campaign: referenceSchema.optional(),
         definitions: z.array(statDefinitionInputSchema).min(1).max(50),
@@ -47,7 +47,7 @@ export function registerStatTools(server: McpServer, context: ToolContext): void
     {
       title: "Set stats",
       description:
-        "Set absolute stat values (and optional max values) for a character. Use stats_adjust for damage/healing deltas.",
+        "Set absolute stat values (and optional max values) for a character. Values accept safe integers or decimal strings for signed 64-bit stats. Use stats_adjust for damage/healing deltas.",
       inputSchema: statsSetInputSchema,
       annotations: {
         readOnlyHint: false,
@@ -68,7 +68,7 @@ export function registerStatTools(server: McpServer, context: ToolContext): void
     {
       title: "Adjust stats",
       description:
-        "Apply deltas to character stats, clamped to the configured range. Use for damage, healing, resource spending and similar changes.",
+        "Apply deltas to character stats, clamped to the configured range. Deltas accept safe integers or decimal strings for signed 64-bit stats. Use for damage, healing, resource spending and similar changes.",
       inputSchema: statsAdjustInputSchema,
       annotations: {
         readOnlyHint: false,

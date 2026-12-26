@@ -239,7 +239,7 @@ describe("commitTurn operations", () => {
     const turns = await listEvents(db, { campaign: campaign.id, kind: "turn", includeTurns: true });
     expect(turns.items).toHaveLength(1);
     const kael = await getCharacterById(db, campaign.id, "Kael");
-    expect(kael.stats.find((stat) => stat.key === "hp")?.value).toBe(9);
+    expect(kael.stats.find((stat) => stat.key === "hp")?.value).toBe("9");
   });
 });
 
@@ -268,7 +268,10 @@ describe("commitTurn edge branches", () => {
     });
     expect(result.applied).toBe(6);
     const kael = await getCharacterById(db, campaign.id, "Kael");
-    expect(kael.stats.find((stat) => stat.key === "hp")).toMatchObject({ value: 5, maxValue: 15 });
+    expect(kael.stats.find((stat) => stat.key === "hp")).toMatchObject({
+      value: "5",
+      maxValue: "15",
+    });
     expect(kael.inventory.find((entry) => entry.name === "Torch")?.quantity).toBe(6);
     expect(kael.skills.find((entry) => entry.name === "Stealth")?.mastery).toBe(40);
   });

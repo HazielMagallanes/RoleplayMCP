@@ -8,6 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- Character stats now support signed 64-bit values (`-9223372036854775808` to
+  `9223372036854775807`) instead of a 1,000,000 cap. Stat values, bounds and
+  maxima are stored as PostgreSQL `bigint` and serialized as decimal strings in
+  API/MCP responses; inputs accept safe integer numbers or decimal strings, and
+  the UI progress bars use BigInt arithmetic.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

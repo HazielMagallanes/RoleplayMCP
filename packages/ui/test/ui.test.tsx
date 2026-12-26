@@ -130,9 +130,9 @@ describe("StatBar", () => {
     const stat: CharacterStat = {
       key: "temperature",
       name: "Temperature",
-      value: 0,
-      minValue: -100,
-      maxValue: 100,
+      value: "0",
+      minValue: "-100",
+      maxValue: "100",
       category: null,
       description: null,
       sortOrder: 0,
@@ -142,6 +142,26 @@ describe("StatBar", () => {
     expect(bar).toHaveAttribute("aria-valuemin", "-100");
     expect(bar).toHaveAttribute("aria-valuemax", "100");
     expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(bar).toHaveStyle({ width: "50%" });
+  });
+
+  it("computes progress with bigint precision for values beyond JavaScript safe integers", () => {
+    render(
+      <StatBar
+        stat={{
+          key: "cosmic",
+          name: "Cosmic",
+          value: "9007199254740993",
+          minValue: "0",
+          maxValue: "18014398509481986",
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    const bar = screen.getByRole("progressbar", { name: "Cosmic" });
+    expect(bar).toHaveAttribute("aria-valuetext", "9007199254740993 / 18014398509481986");
     expect(bar).toHaveStyle({ width: "50%" });
   });
 });
@@ -214,9 +234,9 @@ describe("display formatting branches", () => {
         stat={{
           key: "hp",
           name: "Health",
-          value: 30,
-          maxValue: 20,
-          minValue: 0,
+          value: "30",
+          maxValue: "20",
+          minValue: "0",
           category: null,
           description: null,
           sortOrder: 0,
@@ -229,9 +249,58 @@ describe("display formatting branches", () => {
         stat={{
           key: "open",
           name: "Open",
-          value: 5,
+          value: "5",
           maxValue: null,
-          minValue: 0,
+          minValue: "0",
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    rerender(
+      <StatBar
+        stat={{
+          key: "huge",
+          name: "Huge",
+          value: "1000001",
+          maxValue: "2000002",
+          minValue: "0",
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.getByRole("progressbar", { name: "Huge" })).toHaveStyle({ width: "50%" });
+    expect(screen.getByRole("progressbar", { name: "Huge" })).toHaveAttribute(
+      "aria-valuetext",
+      "1000001 / 2000002",
+    );
+    rerender(
+      <StatBar
+        stat={{
+          key: "below",
+          name: "Below",
+          value: "-1",
+          maxValue: "10",
+          minValue: "0",
+          category: null,
+          description: null,
+          sortOrder: 0,
+        }}
+      />,
+    );
+    expect(screen.getByRole("progressbar", { name: "Below" })).toHaveStyle({ width: "0%" });
+    rerender(
+      <StatBar
+        stat={{
+          key: "flat",
+          name: "Flat",
+          value: "5",
+          maxValue: "5",
+          minValue: "5",
           category: null,
           description: null,
           sortOrder: 0,

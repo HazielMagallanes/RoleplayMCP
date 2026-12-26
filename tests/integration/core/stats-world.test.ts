@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AppError,
+  adjustCharacterStats,
   commitTurn,
   createCampaign,
   createCharacter,
@@ -68,9 +69,9 @@ describe("stat definitions", () => {
       name: "Health",
       description: "Physical resilience.",
       category: "Vitals",
-      minValue: 0,
-      maxValue: 25,
-      defaultValue: 18,
+      minValue: "0",
+      maxValue: "25",
+      defaultValue: "18",
       sortOrder: 3,
     });
   });
@@ -106,7 +107,7 @@ describe("stat definitions", () => {
     ).rejects.toBeInstanceOf(AppError);
 
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(20);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("20");
   });
 
   it("rejects a turn stat max below the definition minimum", async () => {
@@ -126,7 +127,7 @@ describe("stat definitions", () => {
     ).rejects.toBeInstanceOf(AppError);
 
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe(20);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.value).toBe("20");
   });
 
   it("repairs per-character maxima when a definition range shrinks", async () => {
@@ -146,7 +147,7 @@ describe("stat definitions", () => {
       { key: "hp", name: "Health", minValue: 0, maxValue: 10, defaultValue: 5 },
     ]);
     const sheet = await getCharacterById(db, campaign.id, pc.name);
-    expect(sheet.stats.find((stat) => stat.key === "hp")?.maxValue).toBe(10);
+    expect(sheet.stats.find((stat) => stat.key === "hp")?.maxValue).toBe("10");
   });
 
   it("clears a per-character max and allows a value above the old cap", async () => {
@@ -168,7 +169,7 @@ describe("stat definitions", () => {
       stats: [{ key: "hp", value: 25, maxValue: null }],
     });
     expect(updated.find((stat) => stat.key === "hp")).toMatchObject({
-      value: 25,
+      value: "25",
       maxValue: null,
     });
 
@@ -179,7 +180,7 @@ describe("stat definitions", () => {
     });
     const sheet = await getCharacterById(db, campaign.id, pc.name);
     expect(sheet.stats.find((stat) => stat.key === "hp")).toMatchObject({
-      value: 30,
+      value: "30",
       maxValue: null,
     });
   });
@@ -209,12 +210,97 @@ describe("stat definitions", () => {
     ).rejects.toBeInstanceOf(AppError);
   });
 
-  it("rejects stat bounds outside the supported integer range", async () => {
+  it("supports stat values above one million and full signed 64-bit bounds", async () => {
+    const db = suite.handle.db;
+    const campaign = await campaignFixture();
+    const pc = await createCharacter(db, { campaign: campaign.id, name: "Kael", role: "pc" });
+    const [definition] = await defineStats(db, [
+      {
+        key: "power",
+        name: "Power",
+        minValue: "-9223372036854775808",
+        maxValue: "9223372036854775807",
+        defaultValue: "1000001",
+      },
+    ]);
+    expect(definition).toMatchObject({
+      minValue: "-9223372036854775808",
+      maxValue: "9223372036854775807",
+      defaultValue: "1000001",
+    });
+
+    const maximum = await setCharacterStats(db, {
+      campaign: campaign.id,
+      character: pc.name,
+      stats: [{ key: "power", value: "9223372036854775807", maxValue: "9223372036854775807" }],
+    });
+    expect(maximum.find((stat) => stat.key === "power")).toMatchObject({
+      value: "9223372036854775807",
+      maxValue: "9223372036854775807",
+      minValue: "-9223372036854775808",
+    });
+
+    const adjusted = await adjustCharacterStats(db, {
+      campaign: campaign.id,
+      character: pc.name,
+      stats: [{ key: "power", delta: "-9223372036854775807" }],
+    });
+    expect(adjusted.find((stat) => stat.key === "power")?.value).toBe("0");
+
+    const minimum = await setCharacterStats(db, {
+      campaign: campaign.id,
+      character: pc.name,
+      stats: [{ key: "power", value: "-9223372036854775808", maxValue: null }],
+    });
+    expect(minimum.find((stat) => stat.key === "power")).toMatchObject({
+      value: "-9223372036854775808",
+      maxValue: null,
+    });
+
+    const committed = await commitTurn(db, {
+      campaign: campaign.id,
+      summary: "Power surges beyond one million.",
+      changes: [
+        {
+          op: "stat",
+          character: pc.name,
+          key: "power",
+          value: "1000001",
+          maxValue: "9223372036854775807",
+        },
+      ],
+    });
+    expect(committed.applied).toBe(1);
+    const sheet = await getCharacterById(db, campaign.id, pc.name);
+    expect(sheet.stats.find((stat) => stat.key === "power")).toMatchObject({
+      value: "1000001",
+      maxValue: "9223372036854775807",
+    });
+  });
+
+  it("rejects stat bounds outside the signed 64-bit range", async () => {
     const db = suite.handle.db;
     await campaignFixture();
     await expect(
       defineStats(db, [
-        { key: "huge", name: "Huge", minValue: 0, maxValue: 3_000_000_000, defaultValue: 0 },
+        {
+          key: "huge",
+          name: "Huge",
+          minValue: "0",
+          maxValue: "9223372036854775808",
+          defaultValue: "0",
+        },
+      ]),
+    ).rejects.toThrow();
+    await expect(
+      defineStats(db, [
+        {
+          key: "tiny",
+          name: "Tiny",
+          minValue: "-9223372036854775809",
+          maxValue: "0",
+          defaultValue: "0",
+        },
       ]),
     ).rejects.toThrow();
   });

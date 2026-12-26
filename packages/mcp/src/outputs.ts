@@ -21,6 +21,7 @@ import {
   overviewCountsSchema,
   relationshipSchema,
   skillViewSchema,
+  statIntegerOutputSchema,
   worldSectionSchema,
 } from "@roleplay/contracts";
 import { z } from "zod";
@@ -41,9 +42,9 @@ const statDefinitionViewSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   category: z.string().nullable(),
-  minValue: z.number().int(),
-  maxValue: z.number().int(),
-  defaultValue: z.number().int(),
+  minValue: statIntegerOutputSchema,
+  maxValue: statIntegerOutputSchema,
+  defaultValue: statIntegerOutputSchema,
   sortOrder: z.number().int(),
 });
 

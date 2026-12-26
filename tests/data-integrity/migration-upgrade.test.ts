@@ -134,6 +134,64 @@ describe("database upgrade migrations", () => {
     },
   );
 
+  it("widens stat columns to bigint without losing existing values", async () => {
+    const partialMigrations = await migrationsThrough(13);
+    const logger = createLogger("silent", 1);
+    try {
+      await withScratchDatabase(async (database) => {
+        await runMigrations({
+          databaseUrl: database.connectionString,
+          migrationsFolder: partialMigrations,
+          logger,
+        });
+        const campaignId = "00000000-0000-4000-8000-0000000000e1";
+        const characterId = "00000000-0000-4000-8000-0000000000e2";
+        const statId = "00000000-0000-4000-8000-0000000000e3";
+        await database.handle.sql`
+          insert into campaigns (id, name, slug, theme)
+          values (${campaignId}, 'Legacy Stats', 'legacy-stats', '{}'::jsonb)
+        `;
+        await database.handle.sql`
+          insert into characters (id, campaign_id, name, role)
+          values (${characterId}, ${campaignId}, 'Legacy Hero', 'pc')
+        `;
+        await database.handle.sql`
+          insert into stat_definitions (id, campaign_id, key, name, min_value, max_value, default_value)
+          values (${statId}, ${campaignId}, 'hp', 'Health', 0, 20, 20)
+        `;
+        await database.handle.sql`
+          insert into character_stats (character_id, stat_id, value, max_value)
+          values (${characterId}, ${statId}, 17, 20)
+        `;
+
+        await runMigrations({
+          databaseUrl: database.connectionString,
+          migrationsFolder: fullMigrations,
+          logger,
+        });
+
+        const columns = await database.handle.sql<
+          { table_name: string; column_name: string; data_type: string }[]
+        >`
+          select table_name, column_name, data_type
+          from information_schema.columns
+          where (table_name = 'stat_definitions' and column_name in ('min_value', 'max_value', 'default_value'))
+             or (table_name = 'character_stats' and column_name in ('value', 'max_value'))
+          order by table_name, column_name
+        `;
+        expect(columns).toHaveLength(5);
+        expect(columns.every((column) => column.data_type === "bigint")).toBe(true);
+        const [stat] = await database.handle.sql<{ value: string; max_value: string }[]>`
+          select value::text, max_value::text from character_stats
+          where character_id = ${characterId} and stat_id = ${statId}
+        `;
+        expect(stat).toEqual({ value: "17", max_value: "20" });
+      });
+    } finally {
+      await rm(partialMigrations, { recursive: true, force: true });
+    }
+  });
+
   it("rolls back a failed migration without losing data or advance the journal", async () => {
     const partialMigrations = await migrationsThrough(10);
     const failingMigrations = await mkdtemp(join(tmpdir(), "roleplay-failing-migrations-"));

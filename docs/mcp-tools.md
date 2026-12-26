@@ -83,6 +83,12 @@ Without a session id, identical payloads are deduplicated for five minutes; pass
 | `stats_set`    | Set absolute character values/max values; idempotent                     |
 | `stats_adjust` | Apply clamped deltas (damage, healing, resources)                        |
 
+Stat values, bounds, defaults and deltas accept safe integer numbers or decimal
+strings within the signed 64-bit range (`-9223372036854775808` to
+`9223372036854775807`). Responses serialize stat values and bounds as canonical
+decimal strings; `turn_commit` stores the same canonical strings in its change
+payload.
+
 ## Skills
 
 | Tool           | Purpose                                               |

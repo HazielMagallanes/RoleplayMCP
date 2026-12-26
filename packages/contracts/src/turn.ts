@@ -1,16 +1,16 @@
 import { z } from "zod";
 import { referenceSchema } from "./common.js";
 import { MAX_INVENTORY_QUANTITY } from "./item.js";
-import { MAX_STAT_VALUE } from "./stats.js";
+import { statIntegerInputSchema } from "./stats.js";
 
 const statChangeSchema = z
   .object({
     op: z.literal("stat"),
     character: referenceSchema,
     key: referenceSchema,
-    value: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).optional(),
-    delta: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).optional(),
-    maxValue: z.number().int().min(-MAX_STAT_VALUE).max(MAX_STAT_VALUE).nullable().optional(),
+    value: statIntegerInputSchema.optional(),
+    delta: statIntegerInputSchema.optional(),
+    maxValue: statIntegerInputSchema.nullable().optional(),
     notes: z.string().trim().max(2_000).nullable().optional(),
   })
   .refine((value) => value.value !== undefined || value.delta !== undefined, {

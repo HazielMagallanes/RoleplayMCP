@@ -697,9 +697,12 @@ export async function getCharacterDetailsByIds(
       return {
         key: definition.key,
         name: definition.name,
-        value: value?.value ?? definition.defaultValue,
-        maxValue: storedMax == null ? null : Math.min(storedMax, definition.maxValue),
-        minValue: definition.minValue,
+        value: (value?.value ?? definition.defaultValue).toString(),
+        maxValue:
+          storedMax == null
+            ? null
+            : (storedMax < definition.maxValue ? storedMax : definition.maxValue).toString(),
+        minValue: definition.minValue.toString(),
         category: definition.category,
         description: preview(definition.description),
         sortOrder: definition.sortOrder,

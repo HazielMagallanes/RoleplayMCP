@@ -174,7 +174,13 @@ async function applyChange(
           ),
         )
         .limit(1);
-      const resolved = resolveStatChange(change.key, definition, current, change);
+      const resolved = resolveStatChange(change.key, definition, current, {
+        ...(change.value !== undefined ? { value: BigInt(change.value) } : {}),
+        ...(change.delta !== undefined ? { delta: BigInt(change.delta) } : {}),
+        ...(change.maxValue !== undefined
+          ? { maxValue: change.maxValue === null ? null : BigInt(change.maxValue) }
+          : {}),
+      });
       await tx
         .insert(characterStats)
         .values({

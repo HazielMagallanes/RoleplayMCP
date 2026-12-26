@@ -1,6 +1,7 @@
 import type { Theme, TurnChange } from "@roleplay/contracts";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -301,9 +302,15 @@ export const statDefinitions = pgTable(
     name: text("name").notNull(),
     description: text("description"),
     category: text("category"),
-    minValue: integer("min_value").notNull().default(0),
-    maxValue: integer("max_value").notNull().default(100),
-    defaultValue: integer("default_value").notNull().default(0),
+    minValue: bigint("min_value", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
+    maxValue: bigint("max_value", { mode: "bigint" })
+      .notNull()
+      .default(sql`100`),
+    defaultValue: bigint("default_value", { mode: "bigint" })
+      .notNull()
+      .default(sql`0`),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -329,8 +336,8 @@ export const characterStats = pgTable(
     statId: uuid("stat_id")
       .notNull()
       .references(() => statDefinitions.id, { onDelete: "cascade" }),
-    value: integer("value").notNull(),
-    maxValue: integer("max_value"),
+    value: bigint("value", { mode: "bigint" }).notNull(),
+    maxValue: bigint("max_value", { mode: "bigint" }),
     notes: text("notes"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

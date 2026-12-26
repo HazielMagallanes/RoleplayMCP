@@ -168,12 +168,12 @@ describe("roleplay MCP", () => {
     const context = contextResult.structuredContent as {
       campaign: { name: string; worldDateLabel: string };
       latestTurn: { title: string } | null;
-      playerCharacters: { stats: { key: string; value: number }[] }[];
+      playerCharacters: { stats: { key: string; value: string }[] }[];
     };
     expect(context.campaign.name).toBe("MCP Crown");
     expect(context.campaign.worldDateLabel).toBe("Long Night");
     expect(context.latestTurn).not.toBeNull();
-    expect(context.playerCharacters[0]?.stats.find((stat) => stat.key === "hp")?.value).toBe(17);
+    expect(context.playerCharacters[0]?.stats.find((stat) => stat.key === "hp")?.value).toBe("17");
     expectValidOutput("campaign_context", contextResult.structuredContent);
 
     const hidden = await client.callTool({
@@ -198,6 +198,79 @@ describe("roleplay MCP", () => {
       (relationships.structuredContent as { relationships: unknown[]; nextCursor: null })
         .relationships,
     ).toHaveLength(0);
+
+    await client.close();
+    await server.close();
+  });
+
+  it("supports signed 64-bit stat values as decimal strings", async () => {
+    const { client, server } = await connect();
+    const campaignResult = await client.callTool({
+      name: "campaign_create",
+      arguments: { name: "Big Stat Crown" },
+    });
+    const campaign = campaignResult.structuredContent as { slug: string };
+    await client.callTool({
+      name: "character_create",
+      arguments: { campaign: campaign.slug, name: "Kael", role: "pc" },
+    });
+    const defineResult = await client.callTool({
+      name: "stats_define",
+      arguments: {
+        campaign: campaign.slug,
+        definitions: [
+          {
+            key: "power",
+            name: "Power",
+            minValue: "-9223372036854775808",
+            maxValue: "9223372036854775807",
+            defaultValue: "1000001",
+          },
+        ],
+      },
+    });
+    expect(defineResult.isError).not.toBe(true);
+    expectValidOutput("stats_define", defineResult.structuredContent);
+    expect(
+      (
+        defineResult.structuredContent as {
+          definitions: { minValue: string; maxValue: string; defaultValue: string }[];
+        }
+      ).definitions[0],
+    ).toMatchObject({
+      minValue: "-9223372036854775808",
+      maxValue: "9223372036854775807",
+      defaultValue: "1000001",
+    });
+
+    const setResult = await client.callTool({
+      name: "stats_set",
+      arguments: {
+        campaign: campaign.slug,
+        character: "Kael",
+        stats: [{ key: "power", value: "9223372036854775807", maxValue: "9223372036854775807" }],
+      },
+    });
+    expect(setResult.isError).not.toBe(true);
+    expectValidOutput("stats_set", setResult.structuredContent);
+    expect(
+      (setResult.structuredContent as { stats: { key: string; value: string }[] }).stats[0]?.value,
+    ).toBe("9223372036854775807");
+
+    const adjustResult = await client.callTool({
+      name: "stats_adjust",
+      arguments: {
+        campaign: campaign.slug,
+        character: "Kael",
+        stats: [{ key: "power", delta: "-9223372036854775807" }],
+      },
+    });
+    expect(adjustResult.isError).not.toBe(true);
+    expectValidOutput("stats_adjust", adjustResult.structuredContent);
+    expect(
+      (adjustResult.structuredContent as { stats: { key: string; value: string }[] }).stats[0]
+        ?.value,
+    ).toBe("0");
 
     await client.close();
     await server.close();
@@ -232,9 +305,9 @@ describe("roleplay MCP", () => {
     });
     expectValidOutput("stats_adjust", adjustResult.structuredContent);
     expect(
-      (adjustResult.structuredContent as { stats: { key: string; value: number }[] }).stats[0]
+      (adjustResult.structuredContent as { stats: { key: string; value: string }[] }).stats[0]
         ?.value,
-    ).toBe(12);
+    ).toBe("12");
 
     await client.callTool({
       name: "skill_create",

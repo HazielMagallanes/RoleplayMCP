@@ -22,9 +22,9 @@ export interface StatDefinitionView {
   name: string;
   description: string | null;
   category: string | null;
-  minValue: number;
-  maxValue: number;
-  defaultValue: number;
+  minValue: string;
+  maxValue: string;
+  defaultValue: string;
   sortOrder: number;
 }
 
@@ -61,9 +61,18 @@ export async function defineStats(
     const results: StatDefinitionView[] = [];
     for (const definition of parsed) {
       const existing = existingByKey.get(definition.key);
-      const minValue = definition.minValue ?? existing?.minValue ?? 0;
-      const maxValue = definition.maxValue ?? existing?.maxValue ?? 100;
-      const defaultValue = definition.defaultValue ?? existing?.defaultValue ?? 0;
+      const minValue =
+        definition.minValue !== undefined
+          ? BigInt(definition.minValue)
+          : (existing?.minValue ?? 0n);
+      const maxValue =
+        definition.maxValue !== undefined
+          ? BigInt(definition.maxValue)
+          : (existing?.maxValue ?? 100n);
+      const defaultValue =
+        definition.defaultValue !== undefined
+          ? BigInt(definition.defaultValue)
+          : (existing?.defaultValue ?? 0n);
       const sortOrder = definition.sortOrder ?? existing?.sortOrder ?? 0;
 
       if (minValue > maxValue) {
@@ -135,9 +144,9 @@ export async function defineStats(
         name: row!.name,
         description: row!.description,
         category: row!.category,
-        minValue: row!.minValue,
-        maxValue: row!.maxValue,
-        defaultValue: row!.defaultValue,
+        minValue: row!.minValue.toString(),
+        maxValue: row!.maxValue.toString(),
+        defaultValue: row!.defaultValue.toString(),
         sortOrder: row!.sortOrder,
       });
     }
@@ -179,12 +188,12 @@ export async function getCharacterStats(
   return capRows(rows, 500, "stats", truncated).map((row) => ({
     key: row.key,
     name: row.name,
-    value: row.value ?? row.defaultValue,
+    value: (row.value ?? row.defaultValue).toString(),
     maxValue:
       row.characterMax === null || row.characterMax === undefined
         ? null
-        : Math.min(row.characterMax, row.maxValue),
-    minValue: row.minValue,
+        : (row.characterMax < row.maxValue ? row.characterMax : row.maxValue).toString(),
+    minValue: row.minValue.toString(),
     category: row.category,
     description: row.description,
     sortOrder: row.sortOrder,
@@ -217,8 +226,8 @@ async function applyStats(
 
     const updates: {
       statId: string;
-      value: number;
-      maxValue: number | null | undefined;
+      value: bigint;
+      maxValue: bigint | null | undefined;
       writeMaxValue: boolean;
       notes: string | null | undefined;
     }[] = [];
@@ -232,7 +241,14 @@ async function applyStats(
         );
       }
       const current = currentByStat.get(definition.id);
-      const resolved = resolveStatChange(entry.key, definition, current, entry);
+      const change =
+        "value" in entry ? { value: BigInt(entry.value) } : { delta: BigInt(entry.delta) };
+      const resolved = resolveStatChange(entry.key, definition, current, {
+        ...change,
+        ...(entry.maxValue !== undefined
+          ? { maxValue: entry.maxValue === null ? null : BigInt(entry.maxValue) }
+          : {}),
+      });
       updates.push({
         statId: definition.id,
         value: resolved.value,

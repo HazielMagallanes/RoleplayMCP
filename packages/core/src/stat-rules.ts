@@ -1,27 +1,40 @@
 import { badRequest } from "./errors.js";
-import { clamp } from "./utils.js";
 
 export interface StatDefinitionRule {
-  minValue: number;
-  maxValue: number;
-  defaultValue: number;
+  minValue: bigint;
+  maxValue: bigint;
+  defaultValue: bigint;
 }
 
 export interface StatValueRule {
-  value: number;
-  maxValue: number | null;
+  value: bigint;
+  maxValue: bigint | null;
 }
 
 export interface StatChangeRule {
-  value?: number;
-  delta?: number;
-  maxValue?: number | null;
+  value?: bigint;
+  delta?: bigint;
+  maxValue?: bigint | null;
 }
 
 export interface StatResolution {
-  value: number;
-  maxValue: number | null;
+  value: bigint;
+  maxValue: bigint | null;
   writeMaxValue: boolean;
+}
+
+function minBigInt(left: bigint, right: bigint): bigint {
+  return left < right ? left : right;
+}
+
+function maxBigInt(left: bigint, right: bigint): bigint {
+  return left > right ? left : right;
+}
+
+function clampBigInt(value: bigint, min: bigint, max: bigint): bigint {
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
 }
 
 /**
@@ -48,16 +61,23 @@ export function resolveStatChange(
     change.maxValue !== undefined
       ? (change.maxValue ?? definition.maxValue)
       : (current?.maxValue ?? definition.maxValue);
-  const requested = change.value ?? base + (change.delta ?? 0);
+  const requested = change.value ?? base + (change.delta ?? 0n);
   if (change.maxValue !== undefined && change.maxValue !== null && change.maxValue < requested) {
     throw badRequest(`Stat "${key}" maxValue cannot be below its value.`);
   }
-  const value = clamp(requested, definition.minValue, Math.min(definition.maxValue, effectiveMax));
+  const value = clampBigInt(
+    requested,
+    definition.minValue,
+    minBigInt(definition.maxValue, effectiveMax),
+  );
   const maxValue =
     change.maxValue !== undefined
       ? change.maxValue
       : current?.maxValue !== undefined && current.maxValue !== null
-        ? Math.min(definition.maxValue, Math.max(definition.minValue, current.maxValue, value))
+        ? minBigInt(
+            definition.maxValue,
+            maxBigInt(definition.minValue, maxBigInt(current.maxValue, value)),
+          )
         : null;
   return {
     value,

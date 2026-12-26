@@ -175,9 +175,9 @@ export const characterDetail: CharacterDetail = {
     {
       key: "hp",
       name: "Health",
-      value: 16,
-      maxValue: 20,
-      minValue: 0,
+      value: "16",
+      maxValue: "20",
+      minValue: "0",
       category: null,
       description: null,
       sortOrder: 0,

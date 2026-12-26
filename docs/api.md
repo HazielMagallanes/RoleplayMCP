@@ -37,6 +37,11 @@ models preview long prose; detail and update responses keep the full text.
 a shell without the long description/story fields; the overview returns
 character summaries plus a short world-section preview.
 
+Character stat `value`, `maxValue` and `minValue` fields, and stat definition
+bounds, are signed 64-bit integers serialized as decimal strings so large
+values do not lose JavaScript precision. Stat writes through MCP accept safe
+integer numbers or decimal strings; responses always use canonical strings.
+
 ## Writes (UI scope)
 
 | Endpoint                                                     | Purpose                                                             |

@@ -2,14 +2,23 @@ import type { CharacterStat } from "@roleplay/contracts";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/format";
 
+function percentFor(stat: CharacterStat): number | null {
+  if (stat.maxValue === null) return null;
+  const min = BigInt(stat.minValue);
+  const max = BigInt(stat.maxValue);
+  const range = max - min;
+  if (range <= 0n) return null;
+  const offset = BigInt(stat.value) - min;
+  if (offset <= 0n) return 0;
+  if (offset >= range) return 100;
+  return Number((offset * 10_000n) / range) / 100;
+}
+
 export function StatBar({ stat, className }: { stat: CharacterStat; className?: string }) {
   const min = stat.minValue;
   const max = stat.maxValue;
-  const range = max === null ? 0 : max - min;
-  const percent =
-    max !== null && range > 0
-      ? Math.min(100, Math.max(0, ((stat.value - min) / range) * 100))
-      : null;
+  const percent = percentFor(stat);
+  const valueText = max === null ? stat.value : `${stat.value} / ${max}`;
   return (
     <div className={cn("space-y-1.5", className)}>
       <div className="flex items-baseline justify-between gap-2 text-sm">
@@ -25,9 +34,10 @@ export function StatBar({ stat, className }: { stat: CharacterStat; className?: 
             className="h-full rounded-full bg-[var(--accent)] transition-[width]"
             style={{ width: `${percent}%` }}
             role="progressbar"
-            aria-valuemin={min}
-            aria-valuemax={max!}
-            aria-valuenow={stat.value}
+            aria-valuemin={Number(min)}
+            aria-valuemax={Number(max!)}
+            aria-valuenow={Number(stat.value)}
+            aria-valuetext={valueText}
             aria-label={stat.name}
           />
         </div>
