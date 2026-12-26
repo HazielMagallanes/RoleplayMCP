@@ -47,7 +47,7 @@ export function createRoleplayServer(options: CreateRoleplayServerOptions): McpS
   const server = new McpServer(
     {
       name: "roleplay",
-      version: "0.3.0",
+      version: "0.4.0",
     },
     {
       instructions: SERVER_INSTRUCTIONS,

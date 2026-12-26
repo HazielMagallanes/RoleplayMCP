@@ -75,7 +75,7 @@ curl -fsSL https://github.com/HazielMagallanes/RoleplayMCP/releases/latest/downl
 
 You can also set `ROLEPLAY_INSTALL_DIR` to choose the install root,
 `OPENCODE_CONFIG_DIR` / `OPENCODE_STATE_DIR` for non-standard OpenCode paths,
-`ROLEPLAY_VERSION=v0.3.0` to download a specific release, or
+`ROLEPLAY_VERSION=v0.4.0` to download a specific release, or
 `ROLEPLAY_BUNDLE_BASE_URL` to point at a mirror or local `file://` directory.
 
 ## Default locations

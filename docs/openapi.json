@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "RoleplayMCP API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Local campaign codex: read models, image uploads and theme editing."
   },
   "components": {
