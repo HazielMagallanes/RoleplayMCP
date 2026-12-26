@@ -300,56 +300,6 @@ export function ChatPage() {
               )}
               <div className={cn("grid gap-6", hasPending && "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
                 <section className="min-w-0 space-y-4" aria-label={t("chat.conversation")}>
-                  {state.running && (
-                    <p role="status" className="text-sm text-[var(--accent)]">
-                      {t("chat.thinking")}
-                    </p>
-                  )}
-                  {state.truncated.includes("messages") && (
-                    <p className="text-xs text-[var(--muted)]">{t("chat.historyTruncated")}</p>
-                  )}
-                  {state.messages.length === 0 ? (
-                    <EmptyState
-                      title={t("chat.emptyTitle")}
-                      body={t("chat.emptyBody")}
-                      icon={<MessageSquare className="h-9 w-9" />}
-                    />
-                  ) : (
-                    <div className="space-y-4">
-                      {state.messages.map((message) => (
-                        <article
-                          key={message.id}
-                          className={cn(
-                            "panel p-4",
-                            message.role === "user" ? "border-[var(--accent)]/40" : "",
-                          )}
-                          aria-label={message.role === "user" ? t("chat.you") : t("chat.agent")}
-                        >
-                          <p className="mb-2 text-[0.65rem] uppercase tracking-[0.18em] text-[var(--muted)]">
-                            {message.role === "user" ? t("chat.you") : t("chat.agent")}
-                          </p>
-                          {message.role === "assistant" ? (
-                            <Markdown>{message.text}</Markdown>
-                          ) : (
-                            <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                              {message.text}
-                            </p>
-                          )}
-                          {message.tools && message.tools.length > 0 && (
-                            <ToolActivity tools={message.tools} />
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                  {state.liveTools.length > 0 && (
-                    <div role="status" aria-live="polite" className="panel p-4">
-                      <h2 className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">
-                        {t("chat.activity")}
-                      </h2>
-                      <ToolActivity tools={state.liveTools} />
-                    </div>
-                  )}
                   <form
                     className="panel space-y-3 p-4"
                     onSubmit={handleSend}
@@ -389,6 +339,56 @@ export function ChatPage() {
                       )}
                     </div>
                   </form>
+                  {state.running && (
+                    <p role="status" className="text-sm text-[var(--accent)]">
+                      {t("chat.thinking")}
+                    </p>
+                  )}
+                  {state.liveTools.length > 0 && (
+                    <div role="status" aria-live="polite" className="panel p-4">
+                      <h2 className="text-xs uppercase tracking-[0.18em] text-[var(--muted)]">
+                        {t("chat.activity")}
+                      </h2>
+                      <ToolActivity tools={state.liveTools} />
+                    </div>
+                  )}
+                  {state.truncated.includes("messages") && (
+                    <p className="text-xs text-[var(--muted)]">{t("chat.historyTruncated")}</p>
+                  )}
+                  {state.messages.length === 0 ? (
+                    <EmptyState
+                      title={t("chat.emptyTitle")}
+                      body={t("chat.emptyBody")}
+                      icon={<MessageSquare className="h-9 w-9" />}
+                    />
+                  ) : (
+                    <div className="space-y-4">
+                      {[...state.messages].reverse().map((message) => (
+                        <article
+                          key={message.id}
+                          className={cn(
+                            "panel p-4",
+                            message.role === "user" ? "border-[var(--accent)]/40" : "",
+                          )}
+                          aria-label={message.role === "user" ? t("chat.you") : t("chat.agent")}
+                        >
+                          <p className="mb-2 text-[0.65rem] uppercase tracking-[0.18em] text-[var(--muted)]">
+                            {message.role === "user" ? t("chat.you") : t("chat.agent")}
+                          </p>
+                          {message.role === "assistant" ? (
+                            <Markdown>{message.text}</Markdown>
+                          ) : (
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                              {message.text}
+                            </p>
+                          )}
+                          {message.tools && message.tools.length > 0 && (
+                            <ToolActivity tools={message.tools} />
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
                 </section>
 
                 {hasPending && (

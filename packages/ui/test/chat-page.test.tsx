@@ -216,6 +216,31 @@ describe("ChatPage", () => {
     expect(toolList).toHaveTextContent("roleplay_imagefailed");
     expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Change session" })).toBeDisabled();
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    const composer = within(conversation).getByRole("form", { name: "Message composer" });
+    const articles = within(conversation).getAllByRole("article");
+    expect(articles.map((article) => article.getAttribute("aria-label"))).toEqual([
+      "Roleplay agent",
+      "You",
+    ]);
+    expect(composer.compareDocumentPosition(articles[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("renders new streamed messages above older history", async () => {
+    await renderLoaded(
+      chatState({
+        messages: [{ id: "msg_old", role: "user", text: "Older message", createdAt: 1 }],
+      }),
+    );
+    const handle = streams[0]!;
+    await emit(handle, { type: "text", messageId: "msg_newest", delta: "Newest reply" });
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    const articles = within(conversation).getAllByRole("article");
+    expect(articles).toHaveLength(2);
+    expect(articles[0]).toHaveTextContent("Newest reply");
+    expect(articles[1]).toHaveTextContent("Older message");
   });
 
   it("applies streamed events and refreshes state when execution ends", async () => {
@@ -229,6 +254,7 @@ describe("ChatPage", () => {
       }),
     );
     const handle = streams[0]!;
+    const conversation = screen.getByRole("region", { name: "Conversation" });
 
     await emit(handle, { type: "status", running: true });
     expect(screen.getByText("The Roleplay agent is replying…")).toBeInTheDocument();
@@ -273,6 +299,7 @@ describe("ChatPage", () => {
     await emit(handle, { type: "status", running: false, outcome: "succeeded" });
     await waitFor(() => expect(api.getChatState).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("Hello back")).toBeInTheDocument();
+    expect(within(conversation).getAllByRole("article")[0]).toHaveTextContent("Hello back");
     expect(screen.queryByText("The Roleplay agent is replying…")).not.toBeInTheDocument();
     expect(screen.queryByText("Tool activity", { selector: "h2" })).not.toBeInTheDocument();
   });

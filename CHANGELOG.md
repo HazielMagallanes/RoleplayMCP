@@ -25,6 +25,12 @@ and this project adheres to
   injects messages into the adopted session; the UI also offers an explicit
   option to start a new dedicated chat instead. See ADR 0040.
 
+### Changed
+
+- Desktop campaign chat now places the message composer at the top with the
+  newest message beneath it and older history below; the desktop Chat sidebar
+  link sits between Overview and Characters.
+
 ## [0.4.0] - 2026-12-26
 
 ### Changed

@@ -105,15 +105,15 @@ export function CampaignLayout() {
   const campaign = overview;
   const navItems = [
     { to: `/c/${campaign.slug}`, label: t("nav.overview"), icon: LayoutDashboard, end: true },
+    ...(getDesktopConfig()
+      ? [{ to: `/c/${campaign.slug}/chat`, label: t("nav.chat"), icon: MessageSquare }]
+      : []),
     { to: `/c/${campaign.slug}/characters`, label: t("nav.characters"), icon: Users },
     { to: `/c/${campaign.slug}/factions`, label: t("nav.factions"), icon: Flag },
     { to: `/c/${campaign.slug}/items`, label: t("nav.items"), icon: Package },
     { to: `/c/${campaign.slug}/skills`, label: t("nav.skills"), icon: Sparkles },
     { to: `/c/${campaign.slug}/timeline`, label: t("nav.timeline"), icon: ScrollText },
     { to: `/c/${campaign.slug}/world`, label: t("nav.world"), icon: Globe2 },
-    ...(getDesktopConfig()
-      ? [{ to: `/c/${campaign.slug}/chat`, label: t("nav.chat"), icon: MessageSquare }]
-      : []),
     { to: `/c/${campaign.slug}/settings`, label: t("nav.settings"), icon: Settings },
   ];
 
