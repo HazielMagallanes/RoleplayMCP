@@ -149,7 +149,7 @@ export function registerOpenApi(app: App): void {
       openapi: "3.1.0",
       info: {
         title: "RoleplayMCP API",
-        version: "0.4.0",
+        version: "0.5.0",
         description: "Local campaign codex: read models, image uploads and theme editing.",
       },
     });
