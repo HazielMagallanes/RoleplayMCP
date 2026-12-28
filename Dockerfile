@@ -1,4 +1,4 @@
-FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 
 RUN npm install -g pnpm@11.23.0
 WORKDIR /app
@@ -15,7 +15,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS prod-deps
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS prod-deps
 
 RUN npm install -g pnpm@11.23.0
 WORKDIR /app
@@ -29,7 +29,7 @@ COPY integrations/opencode/plugins/roleplay-enforcer/package.json integrations/o
 RUN printf '\nnodeLinker: hoisted\n' >> pnpm-workspace.yaml \
   && pnpm install --prod --frozen-lockfile --filter "@roleplay/web..." --filter "@roleplay/mcp..."
 
-FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
 
 ENV NODE_ENV=production
 # Wildcard bind: set ROLEPLAY_API_TOKEN, or opt in with
