@@ -1,6 +1,6 @@
 [package]
 name = "roleplaymcp-desktop"
-version = "0.5.0"
+version = "0.5.1"
 description = "RoleplayMCP desktop application"
 authors = ["Haziel Magallanes"]
 license = "MIT"

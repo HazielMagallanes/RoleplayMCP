@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
 ### Fixed
 
 - Desktop campaign chat now updates reliably after sending a message: the user
@@ -413,7 +415,8 @@ and this project adheres to
   templates, agent instructions and Dependabot/CodeQL configuration.
 - Spanish README moved under `translations/es/`.
 
-[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/HazielMagallanes/RoleplayMCP/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.5.1
 [0.5.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.5.0
 [0.4.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.4.0
 [0.3.0]: https://github.com/HazielMagallanes/RoleplayMCP/releases/tag/v0.3.0
