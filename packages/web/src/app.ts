@@ -5,6 +5,7 @@ import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -12,6 +13,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { ZodError } from "zod";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { apiError, validationMessage } from "./http/errors.js";
+import { requestRoutePath } from "./http/route-path.js";
 import { TokenFailureLimiter } from "./http/auth-limit.js";
 import { RateLimiter } from "./http/rate-limit.js";
 import {
@@ -110,7 +112,7 @@ export function createWebApp(options: WebAppOptions) {
     const fields = {
       requestId,
       method: c.req.method,
-      path: c.req.routePath,
+      path: requestRoutePath(c),
       status: c.res.status,
       durationMs: Date.now() - startedAt,
     };
@@ -257,7 +259,7 @@ export function createWebApp(options: WebAppOptions) {
     const requestId = c.get("requestId");
     if (error instanceof HTTPException) {
       if (error.status >= 500) {
-        logger.error({ requestId, err: error, path: c.req.routePath }, "http exception");
+        logger.error({ requestId, err: error, path: routePath(c) }, "http exception");
       }
       const status = error.status;
       const code =
@@ -293,7 +295,7 @@ export function createWebApp(options: WebAppOptions) {
       return apiError(c, 400, "BAD_REQUEST", validationMessage(error));
     }
     if (isDatabaseBusy(error)) {
-      logger.warn({ requestId, path: c.req.routePath }, "database busy");
+      logger.warn({ requestId, path: routePath(c) }, "database busy");
       return apiError(c, 503, "SERVICE_UNAVAILABLE", "The database is busy; retry shortly.");
     }
     if (isAppError(error)) {
@@ -309,7 +311,7 @@ export function createWebApp(options: WebAppOptions) {
         error.status as ContentfulStatusCode,
       );
     }
-    logger.error({ requestId, err: error, path: c.req.routePath }, "unhandled http error");
+    logger.error({ requestId, err: error, path: routePath(c) }, "unhandled http error");
     return c.json(
       {
         error: {
