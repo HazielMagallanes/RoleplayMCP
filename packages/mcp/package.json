@@ -27,7 +27,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@roleplay/contracts": "workspace:*",
     "@roleplay/core": "workspace:*",
     "pino": "^10.4.0",
