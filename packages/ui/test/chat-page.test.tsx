@@ -139,11 +139,12 @@ afterEach(() => {
   delete (globalThis as { __ROLEPLAY_DESKTOP__?: unknown }).__ROLEPLAY_DESKTOP__;
 });
 
-async function renderLoaded(state: ChatState = chatState()): Promise<void> {
+async function renderLoaded(state: ChatState = chatState()) {
   vi.mocked(api.getChatState).mockResolvedValue(state);
-  renderWithProviders(<ChatPage />);
+  const view = renderWithProviders(<ChatPage />);
   await screen.findByRole("form", { name: "Message composer" });
   await waitFor(() => expect(streams).toHaveLength(1));
+  return view;
 }
 
 async function emit(handle: StreamHandle, event: ChatEvent): Promise<void> {
@@ -333,6 +334,176 @@ describe("ChatPage", () => {
     await waitFor(() => expect(api.interruptChat).toHaveBeenCalledWith("demo"));
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+  });
+
+  it("polls snapshots to show the reply when the event stream stays silent", async () => {
+    const oldReply = {
+      id: "msg_old",
+      role: "assistant" as const,
+      text: "Old reply",
+      createdAt: 1,
+    };
+    await renderLoaded(chatState({ messages: [oldReply] }));
+    vi.useFakeTimers();
+    vi.mocked(api.sendChatMessage).mockResolvedValue({
+      accepted: true,
+      messageId: "msg_send",
+      createdAt: 100,
+    });
+    vi.mocked(api.getChatState)
+      .mockReset()
+      .mockRejectedValueOnce(new Error("poll failed"))
+      .mockResolvedValueOnce(chatState({ running: false, messages: [oldReply] }))
+      .mockResolvedValueOnce(
+        chatState({
+          running: true,
+          messages: [oldReply, { id: "msg_user", role: "user", text: "Ping", createdAt: 100 }],
+        }),
+      )
+      .mockResolvedValue(
+        chatState({
+          running: false,
+          messages: [
+            oldReply,
+            { id: "msg_user", role: "user", text: "Ping", createdAt: 100 },
+            { id: "msg_reply", role: "assistant", text: "Pong", createdAt: 200 },
+          ],
+        }),
+      );
+
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Ping" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText("Ping")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Ping")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Ping")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText("Pong")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(4);
+    expect(screen.getByText("Pong")).toBeInTheDocument();
+    const conversation = screen.getByRole("region", { name: "Conversation" });
+    expect(within(conversation).getAllByRole("article")[0]).toHaveTextContent("Pong");
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(4);
+  });
+
+  it("stops reply polling after the timeout", async () => {
+    await renderLoaded();
+    vi.useFakeTimers();
+    vi.mocked(api.sendChatMessage).mockResolvedValue({
+      accepted: true,
+      messageId: "msg_send",
+      createdAt: 1,
+    });
+    vi.mocked(api.getChatState)
+      .mockReset()
+      .mockResolvedValue(chatState({ running: true }));
+
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Wait" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(api.getChatState).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(api.getChatState).not.toHaveBeenCalled();
+  });
+
+  it("stops polling and ignores late poll failures after unmount", async () => {
+    const view = await renderLoaded();
+    vi.useFakeTimers();
+    const pending = deferred<ChatState>();
+    vi.mocked(api.sendChatMessage).mockResolvedValue({
+      accepted: true,
+      messageId: "msg_send",
+      createdAt: 1,
+    });
+    vi.mocked(api.getChatState).mockReset().mockReturnValueOnce(pending.promise);
+
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Ping" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    await act(async () => {
+      pending.reject(new Error("late poll failure"));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a resolved poll snapshot after unmount", async () => {
+    const view = await renderLoaded();
+    vi.useFakeTimers();
+    const pending = deferred<ChatState>();
+    vi.mocked(api.sendChatMessage).mockResolvedValue({
+      accepted: true,
+      messageId: "msg_send",
+      createdAt: 1,
+    });
+    vi.mocked(api.getChatState).mockReset().mockReturnValueOnce(pending.promise);
+
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Ping" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    view.unmount();
+    await act(async () => {
+      pending.resolve(chatState({ running: false }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(api.getChatState).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces action errors without losing the draft", async () => {

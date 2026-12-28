@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatState } from "@roleplay/contracts";
-import { applyChatEvent, chatViewState } from "../src/lib/chat-state";
+import { applyChatEvent, chatViewState, mergeChatSnapshot } from "../src/lib/chat-state";
 
 const baseState: ChatState = {
   session: { id: "ses_1", title: "Chat", agent: "roleplay", model: null },
@@ -128,5 +128,92 @@ describe("chat view state", () => {
     view = applyChatEvent(view, { type: "status", running: false, outcome: "succeeded" });
     expect(view.running).toBe(false);
     expect(view.liveTools).toEqual([]);
+  });
+
+  it("merges polled snapshots without losing streamed text or pending optimistic messages", () => {
+    const current = chatViewState({
+      ...baseState,
+      running: true,
+      messages: [
+        { id: "msg_u", role: "user", text: "Hello", createdAt: 1 },
+        { id: "msg_a", role: "assistant", text: "Streamed answer", createdAt: 2 },
+        { id: "pending:msg_p", role: "user", text: "Pending user", createdAt: 3 },
+      ],
+    });
+    current.liveTools = [{ id: "tool_live", name: "read", status: "running" }];
+
+    const runningSnapshot: ChatState = {
+      ...baseState,
+      running: true,
+      messages: [
+        { id: "msg_u", role: "user", text: "Hello", createdAt: 1 },
+        { id: "msg_a", role: "assistant", text: "Streamed", createdAt: 2 },
+      ],
+    };
+    const merged = mergeChatSnapshot(current, runningSnapshot);
+    expect(merged.running).toBe(true);
+    expect(merged.messages).toEqual([
+      { id: "msg_u", role: "user", text: "Hello", createdAt: 1 },
+      { id: "msg_a", role: "assistant", text: "Streamed answer", createdAt: 2 },
+      { id: "pending:msg_p", role: "user", text: "Pending user", createdAt: 3 },
+    ]);
+    expect(merged.liveTools).toEqual([{ id: "tool_live", name: "read", status: "running" }]);
+
+    const completedSnapshot: ChatState = {
+      ...baseState,
+      running: false,
+      messages: [
+        { id: "msg_u", role: "user", text: "Hello", createdAt: 1 },
+        { id: "msg_a", role: "assistant", text: "Final answer from server", createdAt: 2 },
+        { id: "msg_p", role: "user", text: "Pending user", createdAt: 3 },
+      ],
+    };
+    const completed = mergeChatSnapshot(current, completedSnapshot);
+    expect(completed.messages).toEqual(completedSnapshot.messages);
+    expect(completed.liveTools).toEqual([]);
+
+    const withUserSnapshot: ChatState = {
+      ...baseState,
+      running: true,
+      messages: [
+        { id: "msg_u", role: "user", text: "Hello", createdAt: 1 },
+        { id: "msg_p", role: "user", text: "Pending user", createdAt: 3 },
+      ],
+    };
+    expect(mergeChatSnapshot(current, withUserSnapshot).messages).toEqual(
+      withUserSnapshot.messages,
+    );
+
+    const trailingAssistant = {
+      ...current,
+      messages: [
+        { id: "msg_u", role: "user" as const, text: "Hello", createdAt: 1 },
+        { id: "msg_stream", role: "assistant" as const, text: "Live", createdAt: 4 },
+      ],
+    };
+    expect(mergeChatSnapshot(trailingAssistant, runningSnapshot).messages.at(-1)).toEqual({
+      id: "msg_stream",
+      role: "assistant",
+      text: "Live",
+      createdAt: 4,
+    });
+    expect(
+      mergeChatSnapshot(
+        {
+          ...current,
+          messages: [
+            { id: "msg_u", role: "user", text: "Hello", createdAt: 1 },
+            { id: "pending:msg_x", role: "user", text: "Pending", createdAt: 2 },
+          ],
+        },
+        runningSnapshot,
+      ).messages.map((message) => message.id),
+    ).toEqual(["msg_u", "msg_a", "pending:msg_x"]);
+    expect(
+      mergeChatSnapshot(
+        { ...current, messages: [{ id: "msg_stream", role: "user", text: "Live", createdAt: 4 }] },
+        runningSnapshot,
+      ).messages,
+    ).toEqual(runningSnapshot.messages);
   });
 });

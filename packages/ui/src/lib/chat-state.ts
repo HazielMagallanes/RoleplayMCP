@@ -22,6 +22,50 @@ export function chatViewState(state: ChatState): ChatViewState {
   };
 }
 
+export function mergeChatSnapshot(current: ChatViewState, snapshot: ChatState): ChatViewState {
+  const next = chatViewState(snapshot);
+  const currentById = new Map(current.messages.map((message) => [message.id, message]));
+  const messages = next.messages.map((message) => {
+    const existing = currentById.get(message.id);
+    if (
+      existing &&
+      existing.role === "assistant" &&
+      message.role === "assistant" &&
+      existing.text.length > message.text.length &&
+      existing.text.startsWith(message.text)
+    ) {
+      return { ...message, text: existing.text };
+    }
+    return message;
+  });
+  const snapshotUserTexts = new Set(
+    next.messages
+      .filter((message) => message.role === "user")
+      .map((message) => message.text.trim()),
+  );
+  for (const message of current.messages) {
+    if (message.id.startsWith("pending:") && !snapshotUserTexts.has(message.text.trim())) {
+      messages.push(message);
+    }
+  }
+  if (snapshot.running) {
+    const last = current.messages.at(-1);
+    if (
+      last &&
+      last.role === "assistant" &&
+      !last.id.startsWith("pending:") &&
+      !next.messages.some((message) => message.id === last.id)
+    ) {
+      messages.push(last);
+    }
+  }
+  return {
+    ...next,
+    messages,
+    liveTools: snapshot.running ? current.liveTools : [],
+  };
+}
+
 function appendAssistantDelta(
   messages: ChatMessage[],
   messageId: string,

@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop campaign chat now updates reliably after sending a message: the user
+  message appears immediately, replies are fetched through snapshot polling as a
+  fallback if SSE events are missed or delayed, and live events are consumed via
+  native `EventSource` connections.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

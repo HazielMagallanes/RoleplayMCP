@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, CircleDashed, MessageSquare, Send, Square, XCircle } from "lucide-react";
 import { CHAT_MESSAGE_MAX_LENGTH, type ChatState, type ChatTool } from "@roleplay/contracts";
@@ -22,10 +22,17 @@ import {
 } from "@/lib/api";
 import { getDesktopConfig } from "@/lib/backend";
 import { openChatEventStream } from "@/lib/chat-stream";
-import { applyChatEvent, chatViewState, type ChatViewState } from "@/lib/chat-state";
+import {
+  applyChatEvent,
+  chatViewState,
+  mergeChatSnapshot,
+  type ChatViewState,
+} from "@/lib/chat-state";
 import { cn } from "@/lib/format";
 
 const RECONNECT_DELAY_MS = 2_000;
+const REPLY_POLL_INTERVAL_MS = 1_000;
+const REPLY_POLL_TIMEOUT_MS = 5 * 60_000;
 
 const EMPTY_CHAT_VIEW: ChatViewState = {
   session: null,
@@ -84,6 +91,10 @@ export function ChatPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [changingSession, setChangingSession] = useState(false);
   const [streamKey, setStreamKey] = useState(0);
+  const [awaitingReply, setAwaitingReply] = useState(false);
+  const replyBaselineRef = useRef<Set<string>>(new Set());
+  const replyStartedAtRef = useRef(0);
+  const sawRunningRef = useRef(false);
 
   useEffect(() => {
     if (!desktop) return;
@@ -113,6 +124,10 @@ export function ChatPage() {
         try {
           await openChatEventStream(slug, controller.signal, (event) => {
             if (cancelled) return;
+            if (event.type === "status") {
+              if (event.running) sawRunningRef.current = true;
+              else setAwaitingReply(false);
+            }
             setState((current) => applyChatEvent(current, event));
             if (event.type === "status" && !event.running) void refresh(false);
           });
@@ -131,6 +146,47 @@ export function ChatPage() {
       controller.abort();
     };
   }, [slug, desktop, reloadKey, streamKey]);
+
+  const hasSession = state.session !== null;
+
+  useEffect(() => {
+    if (!desktop || !hasSession || !awaitingReply) return;
+    let cancelled = false;
+    let timer = 0;
+    const poll = async () => {
+      if (Date.now() - replyStartedAtRef.current >= REPLY_POLL_TIMEOUT_MS) {
+        setAwaitingReply(false);
+        setState((current) => ({ ...current, running: false }));
+        return;
+      }
+      try {
+        const snapshot = await getChatState(slug);
+        if (cancelled) return;
+        if (snapshot.running) sawRunningRef.current = true;
+        const hasNewAssistant = snapshot.messages.some(
+          (message) => message.role === "assistant" && !replyBaselineRef.current.has(message.id),
+        );
+        const finished = !snapshot.running && (sawRunningRef.current || hasNewAssistant);
+        setState((current) => {
+          const merged = mergeChatSnapshot(current, snapshot);
+          return !finished && !snapshot.running ? { ...merged, running: true } : merged;
+        });
+        if (finished) {
+          setAwaitingReply(false);
+          return;
+        }
+      } catch {
+        // Keep polling; the SSE stream may still deliver the reply.
+      }
+      if (cancelled) return;
+      timer = window.setTimeout(() => void poll(), REPLY_POLL_INTERVAL_MS);
+    };
+    timer = window.setTimeout(() => void poll(), REPLY_POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [slug, desktop, awaitingReply, hasSession]);
 
   const runAction = async (action: () => Promise<void>): Promise<boolean> => {
     if (pending) return false;
@@ -151,10 +207,31 @@ export function ChatPage() {
     event.preventDefault();
     const text = draft.trim();
     if (text === "" || pending || state.running) return;
+    const baseline = new Set(
+      state.messages
+        .filter((message) => !message.id.startsWith("pending:"))
+        .map((message) => message.id),
+    );
     void runAction(async () => {
-      await sendChatMessage(slug, text);
+      const result = await sendChatMessage(slug, text);
+      replyBaselineRef.current = baseline;
+      replyStartedAtRef.current = Date.now();
+      sawRunningRef.current = false;
       setDraft("");
-      setState((current) => ({ ...current, running: true }));
+      setAwaitingReply(true);
+      setState((current) => ({
+        ...current,
+        running: true,
+        messages: [
+          ...current.messages,
+          {
+            id: `pending:${result.messageId}`,
+            role: "user",
+            text,
+            createdAt: result.createdAt,
+          },
+        ],
+      }));
     });
   };
 
@@ -167,6 +244,7 @@ export function ChatPage() {
   const handleInterrupt = async () => {
     await runAction(async () => {
       await interruptChat(slug);
+      setAwaitingReply(false);
       setState((current) => ({ ...current, running: false }));
     });
   };

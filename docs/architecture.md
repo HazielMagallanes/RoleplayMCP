@@ -216,7 +216,9 @@ variables. All labels go through i18next (EN/ES); campaign content is not
 translated. The theme editor and MCP `campaign_set_theme` share the same contrast
 rules. The desktop-only Chat page streams assistant text and tool activity,
 renders permission approvals and OpenCode question forms, and reloads a state
-snapshot after reconnecting; browser hosting keeps chat disabled.
+snapshot after reconnecting. While awaiting a reply it also polls snapshots so a
+missed or buffered SSE event cannot leave the conversation stale; browser
+hosting keeps chat disabled.
 
 ## Testing
 
