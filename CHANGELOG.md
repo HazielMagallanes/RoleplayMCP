@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Item and skill catalogue cards now open an accessible detail dialog with the
+  full description, lore, modifiers and holders, including keyboard focus
+  trapping, Escape/backdrop dismissal and focus restoration to the card.
+
 ## [0.5.1] - 2026-12-28
 
 ### Fixed

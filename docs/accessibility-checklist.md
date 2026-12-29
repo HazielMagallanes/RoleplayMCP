@@ -16,6 +16,8 @@ on a desktop browser and a narrow viewport.
       timeline controls are reachable in visual order.
 - [ ] Character/faction sheets, settings, theme controls, token entry and
       upload/remove image controls are operable without a pointer.
+- [ ] Item and skill cards open their detail dialog from the keyboard; Escape,
+      backdrop click and Close dismiss it and restore focus to the card.
 - [ ] Focus rings remain visible on every button, link, input and select in
       both themes.
 - [ ] No keyboard trap exists in dialogs, menus or the token unlock screen.

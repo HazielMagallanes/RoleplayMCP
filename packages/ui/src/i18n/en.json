@@ -28,6 +28,7 @@
     "all": "All",
     "none": "None",
     "close": "Close",
+    "openDetails": "Open details for {{name}}",
     "cancel": "Cancel",
     "upload": "Upload",
     "replace": "Replace image",

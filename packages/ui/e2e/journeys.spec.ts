@@ -43,3 +43,29 @@ test("uploads and removes a player-character portrait from a character sheet", a
   await expect(page.getByText("Image removed.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload portrait" })).toBeVisible();
 });
+
+test("opens item and skill cards to read full details", async ({ page }) => {
+  await page.goto(`/c/${E2E_DEMO_SLUG}/items`);
+  const itemTrigger = page.getByRole("button", { name: "Open details for Guild token" });
+  await itemTrigger.click();
+  const itemDialog = page.getByRole("dialog", { name: "Guild token" });
+  await expect(itemDialog).toBeVisible();
+  await expect(
+    itemDialog.getByText(
+      "Given to those who did the Guild a favor it cannot publicly acknowledge.",
+    ),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(itemDialog).toBeHidden();
+  await expect(itemTrigger).toBeFocused();
+
+  await page.goto(`/c/${E2E_DEMO_SLUG}/skills`);
+  const skillTrigger = page.getByRole("button", { name: "Open details for Shadowstep" });
+  await skillTrigger.click();
+  const skillDialog = page.getByRole("dialog", { name: "Shadowstep" });
+  await expect(skillDialog).toBeVisible();
+  await expect(skillDialog.getByText("Move unseen through crowds and alleys.")).toBeVisible();
+  await skillDialog.getByRole("button", { name: "Close" }).click();
+  await expect(skillDialog).toBeHidden();
+  await expect(skillTrigger).toBeFocused();
+});
